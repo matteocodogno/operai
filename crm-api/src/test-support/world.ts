@@ -443,6 +443,16 @@ export async function makeCompany(overrides: Record<string, unknown> = {}, as: P
   return res.json;
 }
 
+/** Creates a contact through the API (an `email` of `null`/omitted leaves it without one) and returns its body. */
+export async function makeContact(companyId: string | null, overrides: Record<string, unknown> = {}, as: PersonaName = "admin") {
+  const res = await call("POST", "/contacts", {
+    as,
+    body: { firstName: "Mia", lastName: `Rossi ${crypto.randomUUID().slice(0, 8)}`, companyId, ...overrides },
+  });
+  if (res.status !== 201) throw new Error(`makeContact: ${res.status} ${JSON.stringify(res.json)}`);
+  return res.json;
+}
+
 /**
  * Links a ready estimate to a deal straight in the database, for tests about
  * something other than the estimate flow (specs/20261101-crm-sales-flow gate, AC-3.4).

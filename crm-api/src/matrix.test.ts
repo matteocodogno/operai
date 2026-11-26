@@ -33,6 +33,8 @@ const PUBLIC = new Set([
 const HOST_CONTRACT = new Set([
   "POST /meeting-host/v1/resolve",
   "POST /system/meeting-host/v1/notices",
+  // specs/20261126-meeting-scheduling T36: same shape as resolve, a 200 `closed` without crm:access.
+  "POST /meeting-host/v1/invitees",
   // specs/20261110-activities T4: same shape as the meeting-host resolve — `reader:false` (a 200) without crm:access.
   "POST /activity-host/v1/resolve",
 ]);
@@ -119,6 +121,19 @@ describe("authorization matrix", () => {
     const res = await call("POST", "/meeting-host/v1/resolve", { as: "outsider", body });
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ items: [{ id: "some-id", state: "missing" }] });
+  });
+
+  it("POST /meeting-host/v1/invitees: a user-JWT route, 401 without a token, a 200 `closed` (never a contact) without crm:access (T36)", async () => {
+    const company = (await call("POST", "/companies", { as: "admin", body: { name: "Matrix Co", status: "prospect", entity: "welld_ch" } })).json;
+    await call("POST", "/contacts", { as: "admin", body: { firstName: "Mia", lastName: "Rossi", email: "mia@matrix.test", companyId: company.id } });
+    const body = { entityType: "company", id: company.id };
+    expect((await call("POST", "/meeting-host/v1/invitees", { as: null, body })).status).toBe(401);
+    const res = await call("POST", "/meeting-host/v1/invitees", { as: "outsider", body });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ state: "closed" });
+    expect(JSON.stringify(res.json)).not.toContain("mia@matrix.test");
+    // A service credential is no user JWT: the route takes the caller's own token only.
+    expect((await call("POST", "/meeting-host/v1/invitees", { as: "admin", body, headers: { Authorization: "Bearer not-a-jwt" } })).status).toBe(401);
   });
 
   it("POST /activity-host/v1/resolve: 401 without a token, a 200 `reader:false` (not 403) without crm:access", async () => {

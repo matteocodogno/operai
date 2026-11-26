@@ -21,6 +21,7 @@ import { offerSequencesRouter } from "./offer-sequences/offerSequences.routes";
 import { sourceDetailsRouter } from "./source-details/sourceDetails.routes";
 import { meetingHostResolveRouter } from "./meeting-host/resolve.routes";
 import { meetingHostNoticesRouter } from "./meeting-host/notices.routes";
+import { meetingHostInviteesRouter } from "./meeting-host/invitees.routes";
 import { activityHostResolveRouter } from "./activity-host/resolve.routes";
 import { systemCompaniesRouter } from "./system/companies.routes";
 import { systemContactsRouter } from "./system/contacts.routes";
@@ -95,6 +96,7 @@ app.route("/", offerSequencesRouter);
 app.route("/", sourceDetailsRouter);
 app.route("/", meetingHostResolveRouter);
 app.route("/", meetingHostNoticesRouter);
+app.route("/", meetingHostInviteesRouter);
 app.route("/", activityHostResolveRouter);
 // Service-to-service routes: their own credential (a scoped service JWT), not the user guards.
 app.route("/", systemCompaniesRouter);
