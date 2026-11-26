@@ -154,6 +154,54 @@ export interface ListEventsResult {
   readonly nextSyncToken?: string;
 }
 
+/**
+ * The window read of the Calendar page (plan § Amendments during implementation, 4). `listEvents` is the sync's read only; this
+ * is the page's, so the sync's masks and the window's masks are never mixed. Everything but the window and the page token is
+ * fixed by the adapter (`singleEvents=true`, `orderBy=startTime`, `showDeleted=false`, `maxAttendees=1`, `maxResults=250`) and is
+ * not an option of the caller.
+ */
+export interface ListWindowInput {
+  /** RFC 3339 instant with an offset; the route has already checked `timeMax - timeMin <= 8 days`. Events ending after it are included. */
+  readonly timeMin: string;
+  /** RFC 3339 instant with an offset. Events starting before it are included. */
+  readonly timeMax: string;
+  /** The `nextPageToken` of the previous page, with the same window. */
+  readonly pageToken?: string;
+}
+
+/** One event (or one instance of a recurring event) of the window: title and time only, nothing else of the event. */
+export interface WindowEvent {
+  readonly id: string;
+  /** Cancelled instances are not returned (`showDeleted=false`). */
+  readonly status: "confirmed" | "tentative";
+  /** Absent when Google gives none (shown as the UI's "(no title)"). */
+  readonly summary?: string;
+  /** `date` (and no `dateTime`) is an all-day event; `end.date` is exclusive. */
+  readonly start: { readonly dateTime?: string; readonly date?: string };
+  readonly end: { readonly dateTime?: string; readonly date?: string };
+  /** `default`, `outOfOffice`, `focusTime`, `workingLocation`, ... as Google names it. */
+  readonly eventType?: string;
+  /** The caller's own attendee entry (`self: true`), if the event has one; `declined` is kept. No other attendee data survives. */
+  readonly selfResponse?: ResponseStatus;
+}
+
+export interface ListWindowResult {
+  readonly items: readonly WindowEvent[];
+  readonly nextPageToken?: string;
+}
+
+const RFC3339_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** True for an RFC 3339 instant WITH an offset (Google refuses one without) that is a real date. */
+export function isRfc3339Instant(value: string): boolean {
+  return RFC3339_WITH_OFFSET.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+/** True for a usable window: both ends are RFC 3339 instants with an offset and `timeMin` is before `timeMax`. */
+export function isValidWindow(input: Pick<ListWindowInput, "timeMin" | "timeMax">): boolean {
+  return isRfc3339Instant(input.timeMin) && isRfc3339Instant(input.timeMax) && Date.parse(input.timeMin) < Date.parse(input.timeMax);
+}
+
 export interface WatchInput {
   /** A random UUID chosen by the caller. */
   readonly id: string;
@@ -193,10 +241,12 @@ export interface CalendarClient {
   /** 404 / 410 (already gone) are `refused` with that status: the caller treats them as success (plan § Cancel). */
   deleteEvent(subject: string, eventId: string, sendUpdates: SendUpdates): Promise<void>;
   listEvents(subject: string, input: ListEventsInput): Promise<ListEventsResult>;
+  /** The Calendar page's read: the instances of `calendars/primary` inside the window, ordered by start (T65). */
+  listWindow(subject: string, input: ListWindowInput): Promise<ListWindowResult>;
   watchEvents(subject: string, input: WatchInput): Promise<WatchResult>;
   stopChannel(subject: string, channel: { readonly id: string; readonly resourceId: string }): Promise<void>;
   freeBusy(subject: string, input: FreeBusyInput): Promise<FreeBusyResult>;
 }
 
 /** The method names of `CalendarClient`, for failure injection and call logs. */
-export type CalendarMethod = "insertEvent" | "getEvent" | "patchEvent" | "deleteEvent" | "listEvents" | "watchEvents" | "stopChannel" | "freeBusy";
+export type CalendarMethod = "insertEvent" | "getEvent" | "patchEvent" | "deleteEvent" | "listEvents" | "listWindow" | "watchEvents" | "stopChannel" | "freeBusy";

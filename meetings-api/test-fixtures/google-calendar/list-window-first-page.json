@@ -1,0 +1,65 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p2\"",
+  "summary": "organiser@example.test",
+  "description": "Calendar-level text that the mask never asks for",
+  "timeZone": "Europe/Rome",
+  "nextPageToken": "WINDOW-PAGE-TOKEN-2",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "id": "opdeadbeef0meeting1",
+      "etag": "\"3501000000000000\"",
+      "status": "confirmed",
+      "summary": "Kick-off Example Srl",
+      "description": "Agenda text that must never be copied",
+      "location": "Via Esempio 1, Milano",
+      "start": { "dateTime": "2026-12-01T09:00:00+01:00", "timeZone": "Europe/Rome" },
+      "end": { "dateTime": "2026-12-01T10:00:00+01:00", "timeZone": "Europe/Rome" },
+      "eventType": "default",
+      "extendedProperties": { "private": { "operaiMeetingId": "cmeetingfixture01", "otherApp": "secret-of-another-app" } },
+      "conferenceData": { "entryPoints": [{ "entryPointType": "video", "uri": "https://meet.example.test/abc-defg-hij" }] },
+      "attendees": [
+        { "email": "organiser@example.test", "displayName": "Organiser Example", "self": true, "organizer": true, "responseStatus": "accepted" },
+        { "email": "guest@example.test", "displayName": "Guest Example", "responseStatus": "declined" }
+      ]
+    },
+    {
+      "id": "opdeadbeef0weekly_20261201T101500Z",
+      "status": "tentative",
+      "summary": "Weekly sync",
+      "start": { "dateTime": "2026-12-01T10:15:00Z" },
+      "end": { "dateTime": "2026-12-01T10:45:00Z" },
+      "eventType": "default",
+      "attendees": [{ "self": true, "responseStatus": "needsAction" }]
+    },
+    {
+      "id": "opdeadbeef0declined1",
+      "status": "confirmed",
+      "summary": "Board review Q4",
+      "start": { "dateTime": "2026-12-01T14:00:00+01:00" },
+      "end": { "dateTime": "2026-12-01T15:00:00+01:00" },
+      "eventType": "default",
+      "attendees": [
+        { "email": "alice.rossi@example.test", "responseStatus": "accepted" },
+        { "self": true, "responseStatus": "declined" }
+      ]
+    },
+    {
+      "id": "opdeadbeef0allday1",
+      "status": "confirmed",
+      "start": { "date": "2026-12-02" },
+      "end": { "date": "2026-12-03" },
+      "eventType": "outOfOffice",
+      "attendees": [{ "self": true, "responseStatus": "accepted" }]
+    },
+    {
+      "id": "opdeadbeef0workloc1",
+      "status": "confirmed",
+      "summary": "Home",
+      "start": { "date": "2026-12-02" },
+      "end": { "date": "2026-12-03" },
+      "eventType": "workingLocation"
+    }
+  ]
+}

@@ -14,6 +14,8 @@ import {
   Lru,
   REQUEST_TIMEOUT_MS,
   TOKEN_TIMEOUT_MS,
+  WINDOW_FIELDS,
+  WINDOW_PAGE_SIZE,
   WRITE_FIELDS,
   createGoogleCalendar,
   type GoogleCalendar,
@@ -346,6 +348,248 @@ describe("events.list", () => {
   });
 });
 
+// ─── events.list of a window (the Calendar page) ─────────────────────────────────────────────────────────────────────
+
+describe("events.list of a window (listWindow)", () => {
+  const WINDOW = { timeMin: "2026-12-01T00:00:00+01:00", timeMax: "2026-12-08T00:00:00+01:00" };
+
+  it("the request: calendars/primary/events, exactly the fixed parameters plus the window, and the WINDOW_FIELDS mask", async () => {
+    const s = stub({ answers: [json(await fixture("list-window-first-page"))] });
+    await make(s).listWindow(ORGANISER, WINDOW);
+    const [req] = s.api();
+    expect(s.api()).toHaveLength(1);
+    expect(req!.method).toBe("GET");
+    expect(req!.url.origin + req!.url.pathname).toBe(`${CALENDAR_API_BASE}/calendars/primary/events`);
+    expect(req!.body).toBe("");
+    // exactly these parameters: no syncToken, no pageToken on the first page, nothing a caller could have added
+    expect([...req!.url.searchParams.keys()].sort()).toEqual(["fields", "maxAttendees", "maxResults", "orderBy", "showDeleted", "singleEvents", "timeMax", "timeMin"]);
+    expect(Object.fromEntries(req!.url.searchParams)).toEqual({
+      timeMin: "2026-12-01T00:00:00+01:00",
+      timeMax: "2026-12-08T00:00:00+01:00",
+      singleEvents: "true",
+      orderBy: "startTime",
+      showDeleted: "false",
+      maxAttendees: "1",
+      maxResults: "250",
+      fields: "items(id,status,summary,start,end,eventType,attendees(self,responseStatus)),nextPageToken",
+    });
+    // a `+` of an offset travels as %2B, never as a space
+    expect(req!.url.search).toContain("timeMin=2026-12-01T00%3A00%3A00%2B01%3A00");
+    expect(WINDOW_PAGE_SIZE).toBe(250);
+    expect(req!.headers.get("authorization")).toBe("Bearer ya29.fixture");
+    expect(req!.redirect).toBe("error");
+  });
+
+  it("WINDOW_FIELDS is the plan's mask: no extendedProperties, description, location, conferenceData or attendee email; the sync masks are untouched", () => {
+    expect(WINDOW_FIELDS).toBe("items(id,status,summary,start,end,eventType,attendees(self,responseStatus)),nextPageToken");
+    for (const never of ["extendedProperties", "description", "location", "conferenceData", "email", "displayName", "organizer", "recurrence", "etag", "updated"]) {
+      expect(WINDOW_FIELDS).not.toContain(never);
+    }
+    expect(WINDOW_FIELDS).not.toBe(LIST_FIELDS);
+    expect(LIST_FIELDS).toBe(
+      "items(id,etag,status,updated,summary,start,end,recurrence,recurringEventId,attendees(email,responseStatus,self,organizer)),nextPageToken,nextSyncToken",
+    );
+  });
+
+  it("the page token is sent as pageToken with the same fixed parameters; pages are followed until none is left", async () => {
+    const s = stub({ answers: [json(await fixture("list-window-first-page")), json(await fixture("list-window-last-page"))] });
+    const calendar = make(s);
+    const first = await calendar.listWindow(ORGANISER, WINDOW);
+    expect(first.nextPageToken).toBe("WINDOW-PAGE-TOKEN-2");
+    const last = await calendar.listWindow(ORGANISER, { ...WINDOW, pageToken: first.nextPageToken! });
+    const [a, b] = s.api();
+    expect(a!.url.searchParams.has("pageToken")).toBe(false);
+    expect(b!.url.searchParams.get("pageToken")).toBe("WINDOW-PAGE-TOKEN-2");
+    expect([...b!.url.searchParams.keys()].sort()).toEqual(["fields", "maxAttendees", "maxResults", "orderBy", "pageToken", "showDeleted", "singleEvents", "timeMax", "timeMin"]);
+    expect(b!.url.searchParams.get("fields")).toBe(WINDOW_FIELDS);
+    expect(last.nextPageToken).toBeUndefined();
+    expect(last.items.map((e) => e.id)).toEqual(["opdeadbeef0focus1"]);
+  });
+
+  it("delegation: the token's sub is the subject (lower-cased), its scope is the events scope only, once per subject", async () => {
+    const s = stub({ answers: [json(await fixture("list-window-last-page"))] });
+    const calendar = make(s);
+    await calendar.listWindow("  Organiser@Example.TEST ", WINDOW);
+    await calendar.listWindow(ORGANISER, WINDOW);
+    const claims = assertionOf(s.tokens()[0]!);
+    expect(claims.sub).toBe(ORGANISER);
+    expect(claims.iss).toBe(key.clientEmail);
+    expect(claims.scope).toBe(EVENTS_SCOPE);
+    expect(claims.scope.split(" ")).toHaveLength(1);
+    expect(s.tokens()).toHaveLength(1);
+    for (const req of s.api()) {
+      expect(req.url.pathname).toBe("/calendar/v3/calendars/primary/events");
+      expect(decodeURIComponent(req.url.href)).not.toContain(`calendars/${ORGANISER}`);
+    }
+  });
+
+  it("the fallback events scope is used (never the free/busy scope); no usable subject sends nothing", async () => {
+    const s = stub({ answers: [json(await fixture("list-window-last-page"))] });
+    await make(s, { scopes: [CALENDAR_EVENT_SCOPES[1], CALENDAR_FREEBUSY_SCOPES[1]] }).listWindow(ORGANISER, WINDOW);
+    expect(s.tokens().map((t) => assertionOf(t).scope)).toEqual([CALENDAR_EVENT_SCOPES[1]]);
+
+    const none = stub();
+    for (const subject of ["", "   ", "not-an-email"]) expect((await catchError(make(none).listWindow(subject, WINDOW))).code).toBe("not_available");
+    expect(none.requests).toHaveLength(0);
+  });
+
+  it("maps every item: title and time, status, kind and the caller's own answer; an all-day item is `date`", async () => {
+    const s = stub({ answers: [json(await fixture("list-window-first-page"))] });
+    const { items, nextPageToken } = await make(s).listWindow(ORGANISER, WINDOW);
+    expect(nextPageToken).toBe("WINDOW-PAGE-TOKEN-2");
+    expect(items).toEqual([
+      {
+        id: "opdeadbeef0meeting1",
+        status: "confirmed",
+        summary: "Kick-off Example Srl",
+        start: { dateTime: "2026-12-01T09:00:00+01:00" },
+        end: { dateTime: "2026-12-01T10:00:00+01:00" },
+        eventType: "default",
+        selfResponse: "accepted",
+      },
+      {
+        id: "opdeadbeef0weekly_20261201T101500Z",
+        status: "tentative",
+        summary: "Weekly sync",
+        start: { dateTime: "2026-12-01T10:15:00Z" },
+        end: { dateTime: "2026-12-01T10:45:00Z" },
+        eventType: "default",
+        selfResponse: "needsAction",
+      },
+      {
+        id: "opdeadbeef0declined1",
+        status: "confirmed",
+        summary: "Board review Q4",
+        start: { dateTime: "2026-12-01T14:00:00+01:00" },
+        end: { dateTime: "2026-12-01T15:00:00+01:00" },
+        eventType: "default",
+        selfResponse: "declined",
+      },
+      {
+        id: "opdeadbeef0allday1",
+        status: "confirmed",
+        start: { date: "2026-12-02" },
+        end: { date: "2026-12-03" },
+        eventType: "outOfOffice",
+        selfResponse: "accepted",
+      },
+      { id: "opdeadbeef0workloc1", status: "confirmed", summary: "Home", start: { date: "2026-12-02" }, end: { date: "2026-12-03" }, eventType: "workingLocation" },
+    ]);
+    // an all-day item has `date` and no `dateTime`; a timed one the opposite
+    expect(items[3]!.start).not.toHaveProperty("dateTime");
+    expect(items[0]!.start).not.toHaveProperty("date");
+    // no summary key at all when Google gave none
+    expect(items[3]).not.toHaveProperty("summary");
+    expect(items[4]).not.toHaveProperty("selfResponse");
+  });
+
+  it("selfResponse is the `self: true` entry's; `declined` is kept; the other attendee data, addresses and names, are dropped", async () => {
+    const s = stub({ answers: [json(await fixture("list-window-first-page"))] });
+    const { items } = await make(s).listWindow(ORGANISER, WINDOW);
+    // item 1 has a declined GUEST and an accepted self: the guest's answer is not the caller's
+    expect(items[0]!.selfResponse).toBe("accepted");
+    // item 3 has an accepted other attendee and a declined self
+    expect(items[2]!.selfResponse).toBe("declined");
+    const everything = JSON.stringify(items);
+    for (const leaked of [
+      "attendees",
+      "organizer@example.test",
+      "guest@example.test",
+      "alice.rossi@example.test",
+      "Organiser Example",
+      "Guest Example",
+      "Agenda text",
+      "Via Esempio",
+      "operaiMeetingId",
+      "secret-of-another-app",
+      "extendedProperties",
+      "meet.example.test",
+      "conferenceData",
+      "description",
+      "location",
+      "timeZone",
+    ]) {
+      expect(everything).not.toContain(leaked);
+    }
+    // only these keys, ever
+    for (const item of items) expect(Object.keys(item).every((k) => ["id", "status", "summary", "start", "end", "eventType", "selfResponse"].includes(k))).toBe(true);
+  });
+
+  it("an answer with no items, a cancelled stray, a free-text eventType and an unknown self answer", async () => {
+    const s = stub({
+      answers: [
+        json(await fixture("list-window-empty")),
+        json({ kind: "calendar#events" }),
+        json({
+          items: [
+            { id: "opdeadbeef0cancelled1", status: "cancelled" },
+            { id: "opdeadbeef0freetext1", status: "confirmed", start: { dateTime: "2026-12-01T09:00:00Z" }, end: { dateTime: "2026-12-01T10:00:00Z" }, eventType: "Alice's private lunch", attendees: [{ self: true, responseStatus: "bogus" }] },
+          ],
+        }),
+      ],
+    });
+    const calendar = make(s);
+    expect(await calendar.listWindow(ORGANISER, WINDOW)).toEqual({ items: [] });
+    expect(await calendar.listWindow(ORGANISER, WINDOW)).toEqual({ items: [] });
+    // the cancelled stray is not listed; the free-text kind and the unknown answer are dropped, the event kept
+    expect(await calendar.listWindow(ORGANISER, WINDOW)).toEqual({
+      items: [{ id: "opdeadbeef0freetext1", status: "confirmed", start: { dateTime: "2026-12-01T09:00:00Z" }, end: { dateTime: "2026-12-01T10:00:00Z" } }],
+    });
+  });
+
+  it("a bad window or page token never reaches Google (refused 400, no token request, no API call)", async () => {
+    const s = stub();
+    const calendar = make(s);
+    const bad = [
+      { timeMin: "2026-12-01T00:00:00", timeMax: "2026-12-02T00:00:00Z" }, // no offset
+      { timeMin: "2026-12-01", timeMax: "2026-12-02T00:00:00Z" },
+      { timeMin: "2026-12-02T00:00:00Z", timeMax: "2026-12-01T00:00:00Z" }, // reversed
+      { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-01T00:00:00Z" }, // empty
+      { timeMin: "not a date", timeMax: "2026-12-01T00:00:00Z" },
+      { timeMin: "2026-13-45T00:00:00Z", timeMax: "2026-14-01T00:00:00Z" },
+      { timeMin: "", timeMax: "" },
+      { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-02T00:00:00Z", pageToken: "" },
+    ];
+    for (const input of bad) {
+      const error = await catchError(calendar.listWindow(ORGANISER, input));
+      expect([error.code, error.status]).toEqual(["refused", 400]);
+    }
+    expect(s.requests).toHaveLength(0);
+  });
+
+  it("a non-object 2xx, an unreadable body, an item with no id or no time is `unavailable` (a broken answer, not an empty page)", async () => {
+    const s = stub({
+      answers: [
+        new Response("<html>", { status: 200 }),
+        json([]),
+        json({ items: [{ status: "confirmed", start: { dateTime: "2026-12-01T09:00:00Z" }, end: { dateTime: "2026-12-01T10:00:00Z" } }] }),
+        json({ items: [{ id: "opdeadbeef0notime1", status: "confirmed" }] }),
+        json({ items: [{ id: "opdeadbeef0badtime1", status: "confirmed", start: { dateTime: "yesterday" }, end: { date: "2026-12-32" } }] }),
+        json({ items: ["not an object"] }),
+      ],
+    });
+    const calendar = make(s);
+    for (let i = 0; i < 6; i += 1) expect((await catchError(calendar.listWindow(ORGANISER, WINDOW))).code).toBe("unavailable");
+  });
+
+  it("an API request has the 8 s deadline", async () => {
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const asked: number[] = [];
+    AbortSignal.timeout = (ms: number) => {
+      asked.push(ms);
+      return original(ms >= 1000 ? 25 : ms);
+    };
+    try {
+      const hang: Answer = (seen) => new Promise<Response>((_resolve, reject) => seen.signal?.addEventListener("abort", () => reject(seen.signal!.reason)));
+      const error = await catchError(make(stub({ answers: [hang] })).listWindow(ORGANISER, WINDOW));
+      expect([error.code, error.status, error.reason]).toEqual(["unavailable", undefined, "timeout"]);
+      expect(asked).toContain(REQUEST_TIMEOUT_MS);
+    } finally {
+      AbortSignal.timeout = original;
+    }
+  });
+});
+
 // ─── events.watch, channels.stop ─────────────────────────────────────────────────────────────────────────────────────
 
 describe("watch and stop", () => {
@@ -586,6 +830,39 @@ describe("error table", () => {
     });
   }
 
+  for (const [name, status, code, kept] of apiRows) {
+    it(`listWindow: ${status} ${name} -> ${code}, no Google text`, async () => {
+      const s = stub({ answers: [json(await fixture(name), status)] });
+      const error = await catchError(make(s).listWindow(ORGANISER, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-08T00:00:00Z" }));
+      expect([error.code as string, error.status]).toEqual([code, kept]);
+      expectNoGoogleText(error);
+      expect(s.api()).toHaveLength(1);
+    });
+  }
+
+  it("listWindow: an error body that is not JSON maps by status alone", async () => {
+    const s = stub({ answers: [new Response("<html>alice.rossi@example.test</html>", { status: 502 }), new Response("", { status: 403 }), new Response("nope", { status: 404 })] });
+    const calendar = make(s);
+    const codes: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const error = await catchError(calendar.listWindow(ORGANISER, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-08T00:00:00Z" }));
+      expectNoGoogleText(error);
+      codes.push(error.code);
+    }
+    expect(codes).toEqual(["unavailable", "not_available", "refused"]);
+  });
+
+  it("listWindow: 412 and 409 cannot come from a read, but map like the rest (changed / refused), and a network failure is `unavailable`", async () => {
+    const s = stub({ answers: [json(await fixture("error-precondition-failed"), 412), json(await fixture("error-duplicate"), 409), new Error("connect ECONNREFUSED alice.rossi@example.test")] });
+    const calendar = make(s);
+    const window = { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-08T00:00:00Z" };
+    expect((await catchError(calendar.listWindow(ORGANISER, window))).code).toBe("changed");
+    expect((await catchError(calendar.listWindow(ORGANISER, window))).code).toBe("refused");
+    const network = await catchError(calendar.listWindow(ORGANISER, window));
+    expect([network.code, network.status, network.reason]).toEqual(["unavailable", undefined, "network"]);
+    expectNoGoogleText(network);
+  });
+
   it("an error body that is not JSON (HTML, empty) maps by status alone", async () => {
     const s = stub({ answers: [new Response("<html>alice.rossi@example.test</html>", { status: 502 }), new Response("", { status: 403 }), new Response("nope", { status: 404 })] });
     const calendar = make(s);
@@ -616,6 +893,17 @@ describe("error table", () => {
       expectNoGoogleText(error);
       expect(s.api()).toHaveLength(0);
       // The library does not retry the exchange either.
+      expect(s.tokens()).toHaveLength(1);
+    });
+  }
+
+  for (const [name, status, code] of tokenRows) {
+    it(`listWindow: token exchange ${status} ${name} -> ${code}, no Google text, no API call`, async () => {
+      const s = stub({ tokenAnswers: [json(await fixture(name), status)] });
+      const error = await catchError(make(s).listWindow(ORGANISER, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-08T00:00:00Z" }));
+      expect(error.code as string).toBe(code);
+      expectNoGoogleText(error);
+      expect(s.api()).toHaveLength(0);
       expect(s.tokens()).toHaveLength(1);
     });
   }

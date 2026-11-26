@@ -44,11 +44,15 @@ import {
   type InsertEventInput,
   type ListEventsInput,
   type ListEventsResult,
+  type ListWindowInput,
+  type ListWindowResult,
   type PatchEventInput,
   type ResponseStatus,
   type SendUpdates,
   type WatchInput,
   type WatchResult,
+  type WindowEvent,
+  isValidWindow,
 } from "./calendarClient";
 
 export const CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3";
@@ -69,6 +73,15 @@ export const TOKEN_ONLY_FIELDS = "nextPageToken,nextSyncToken";
 export const GET_FIELDS = `${ITEM_FIELDS},extendedProperties(private)`;
 /** `events.insert` / `events.patch`: only what the create / change needs back. */
 export const WRITE_FIELDS = "id,etag,updated,status,conferenceData/createRequest/status";
+/**
+ * `events.list` of the Calendar page's window (plan § Amendments during implementation, 4): title, time, kind and the caller's own
+ * answer only. Deliberately NOT read: `extendedProperties` (the Operai join is by event id; a personal event's private properties
+ * are another app's data), `description`, `location`, `conferenceData`, and any attendee `email` (`maxAttendees=1` already keeps
+ * Google to the caller's own entry; the mask keeps its address off the wire as well).
+ */
+export const WINDOW_FIELDS = "items(id,status,summary,start,end,eventType,attendees(self,responseStatus)),nextPageToken";
+/** The window's fixed page size: not an option of the caller. */
+export const WINDOW_PAGE_SIZE = 250;
 export const WATCH_FIELDS = "id,resourceId,expiration";
 export const FREEBUSY_FIELDS = "calendars";
 
@@ -276,6 +289,54 @@ function toEvent(raw: unknown, now: () => number): CalendarEvent {
     ...(privateProps !== undefined ? { extendedProperties: { private: privateProps } } : {}),
     ...(recurrence !== undefined && recurrence.length > 0 ? { recurrence } : {}),
     ...(recurringEventId !== undefined ? { recurringEventId } : {}),
+  };
+}
+
+const ALL_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A window item's `start` / `end`: an instant (`dateTime`) or a day (`date`); `undefined` when it is neither. */
+function toWindowTime(v: unknown): { dateTime?: string; date?: string } | undefined {
+  if (!isRecord(v)) return undefined;
+  const dateTime = str(v["dateTime"]);
+  if (dateTime !== undefined && !Number.isNaN(Date.parse(dateTime))) return { dateTime };
+  const date = str(v["date"]);
+  if (date !== undefined && ALL_DAY.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { date };
+  return undefined;
+}
+
+/**
+ * One item of a window answer as a `WindowEvent`: only the known keys are copied. `selfResponse` comes from the `self: true`
+ * attendee entry; every other attendee datum (an address, a name) is dropped, and so is anything the mask did not ask for but a
+ * response might carry. Returns `null` for an item that must not be listed (a cancelled one, which `showDeleted=false` should not
+ * deliver); an item without an id or a time is a broken answer.
+ */
+function toWindowEvent(raw: unknown): WindowEvent | null {
+  if (!isRecord(raw)) throw new CalendarError("unavailable");
+  const id = str(raw["id"]);
+  if (id === undefined) throw new CalendarError("unavailable");
+  const rawStatus = str(raw["status"]);
+  if (rawStatus === "cancelled") return null;
+  const start = toWindowTime(raw["start"]);
+  const end = toWindowTime(raw["end"]);
+  if (start === undefined || end === undefined) throw new CalendarError("unavailable");
+  const summary = str(raw["summary"]);
+  const eventType = str(raw["eventType"]);
+  let selfResponse: ResponseStatus | undefined;
+  if (Array.isArray(raw["attendees"])) {
+    const self = raw["attendees"].find((a) => isRecord(a) && a["self"] === true);
+    const answer = isRecord(self) ? str(self["responseStatus"]) : undefined;
+    if (answer !== undefined && RESPONSE_STATUSES.includes(answer)) selfResponse = answer as ResponseStatus;
+  }
+  return {
+    id,
+    // Google's `tentative` is kept (the page may show it); anything else live is `confirmed`.
+    status: rawStatus === "tentative" ? "tentative" : "confirmed",
+    ...(summary !== undefined ? { summary } : {}),
+    start,
+    end,
+    // A short machine name (`outOfOffice`), never free text.
+    ...(eventType !== undefined && /^[A-Za-z]{1,40}$/.test(eventType) ? { eventType } : {}),
+    ...(selfResponse !== undefined ? { selfResponse } : {}),
   };
 }
 
@@ -512,6 +573,38 @@ export function createGoogleCalendar(options: GoogleCalendarOptions): GoogleCale
       const nextPageToken = str(raw["nextPageToken"]);
       const nextSyncToken = str(raw["nextSyncToken"]);
       return { items, ...(nextPageToken !== undefined ? { nextPageToken } : {}), ...(nextSyncToken !== undefined ? { nextSyncToken } : {}) };
+    },
+
+    async listWindow(subject, input: ListWindowInput): Promise<ListWindowResult> {
+      // A bad window or token never reaches Google (the route has checked the window; this is the second line).
+      if (!isValidWindow(input) || input.pageToken === "") throw new CalendarError("refused", 400);
+      const raw = await call(subject, {
+        method: "GET",
+        path: "/calendars/primary/events",
+        query: {
+          timeMin: input.timeMin,
+          timeMax: input.timeMax,
+          // Fixed here, not by the caller: instances of recurring events, in start order, live only, the caller's own attendee entry only.
+          singleEvents: "true",
+          orderBy: "startTime",
+          showDeleted: "false",
+          maxAttendees: "1",
+          maxResults: String(WINDOW_PAGE_SIZE),
+          pageToken: input.pageToken,
+          fields: WINDOW_FIELDS,
+        },
+        scope: "events",
+      });
+      if (!isRecord(raw)) throw new CalendarError("unavailable");
+      const items: WindowEvent[] = [];
+      if (Array.isArray(raw["items"])) {
+        for (const item of raw["items"]) {
+          const mapped = toWindowEvent(item);
+          if (mapped !== null) items.push(mapped);
+        }
+      }
+      const nextPageToken = str(raw["nextPageToken"]);
+      return { items, ...(nextPageToken !== undefined ? { nextPageToken } : {}) };
     },
 
     async watchEvents(subject, input: WatchInput): Promise<WatchResult> {

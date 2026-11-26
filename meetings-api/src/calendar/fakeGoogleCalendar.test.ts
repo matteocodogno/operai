@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CalendarError, CALENDAR_ERROR_CODES, type InsertEventInput } from "./calendarClient";
 import { createFakeGoogleCalendar } from "./fakeGoogleCalendar";
+import type { WindowEvent } from "./calendarClient";
 
 const ORG = "anna@welld.ch";
 const GUEST = "bruno@welld.it";
@@ -30,6 +31,7 @@ const failure = async (p: Promise<unknown>): Promise<CalendarError> => {
 };
 
 const ID1 = "opaaaaaaaa01";
+const WINDOW = { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-08T00:00:00Z" };
 const ID2 = "opaaaaaaaa02";
 
 describe("closed error set", () => {
@@ -537,6 +539,7 @@ describe("failure injection", () => {
       ["patchEvent", () => g.patchEvent(ORG, ID1, { sendUpdates: "all" })],
       ["deleteEvent", () => g.deleteEvent(ORG, ID1, "all")],
       ["listEvents", () => g.listEvents(ORG, {})],
+      ["listWindow", () => g.listWindow(ORG, WINDOW)],
       ["watchEvents", () => g.watchEvents(ORG, { id: "55555555-5555-4555-8555-555555555555", address: "https://x.test/h", token: "t", ttlSeconds: 60 })],
       ["stopChannel", () => g.stopChannel(ORG, { id: w.id, resourceId: w.resourceId })],
       ["freeBusy", () => g.freeBusy(ORG, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-02T00:00:00Z", calendars: [GUEST] })],
@@ -589,5 +592,339 @@ describe("call log", () => {
     g.seedEvent(ORG, { id: "opseed0001", start: { dateTime: "2026-12-01T09:00:00Z" }, end: { dateTime: "2026-12-01T10:00:00Z" } });
     g.simulateEdit(ORG, "opseed0001", { summary: "x" });
     expect(g.calls).toEqual([]);
+  });
+});
+
+// ─── listWindow: the Calendar page's read ────────────────────────────────────────────────────────────────────────────
+
+describe("listWindow", () => {
+  const at = (day: number, hour = 9, minute = 0) => `2026-12-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00Z`;
+  const win = (fromDay: number, toDay: number, extra: { pageToken?: string } = {}) => ({ timeMin: at(fromDay, 0), timeMax: at(toDay, 0), ...extra });
+  const seed = (g: ReturnType<typeof createFakeGoogleCalendar>, id: string, day: number, over: { summary?: string; hours?: number; eventType?: string } = {}) =>
+    g.seedEvent(ORG, {
+      id,
+      ...(over.summary !== undefined ? { summary: over.summary } : {}),
+      start: { dateTime: at(day) },
+      end: { dateTime: at(day, 9 + (over.hours ?? 1)) },
+      ...(over.eventType !== undefined ? { eventType: over.eventType } : {}),
+    });
+  const ids = (items: readonly WindowEvent[]) => items.map((e) => e.id);
+  /** A weekly event, Tuesdays 09:00-10:00 UTC from 2026-12-01. */
+  const weekly = async (g: ReturnType<typeof createFakeGoogleCalendar>, rule?: string) => {
+    await g.insertEvent(ORG, insertInput(ID1));
+    g.makeRecurring(ORG, ID1, rule);
+  };
+
+  test("a weekly recurring event is one instance per week inside [timeMin, timeMax) and nothing outside it", async () => {
+    const g = createFakeGoogleCalendar();
+    await weekly(g, "RRULE:FREQ=WEEKLY");
+    const { items, nextPageToken } = await g.listWindow(ORG, win(2, 23));
+    // 8, 15 and 22 December at 09:00 (the 1st is before the window, the 29th after it)
+    expect(ids(items)).toEqual([`${ID1}_20261208T090000Z`, `${ID1}_20261215T090000Z`, `${ID1}_20261222T090000Z`]);
+    expect(items.map((e) => e.start.dateTime)).toEqual([at(8), at(15), at(22)]);
+    expect(items.map((e) => e.end.dateTime)).toEqual([at(8, 10), at(15, 10), at(22, 10)]);
+    for (const item of items) {
+      expect(item).toMatchObject({ status: "confirmed", summary: "Kick-off" });
+      // the recurring event itself (the master) is never listed with singleEvents=true
+      expect(item.id).not.toBe(ID1);
+    }
+    expect(nextPageToken).toBeUndefined();
+    // the instances are not stored: the calendar still holds the one master
+    expect(g.eventsOf(ORG)).toHaveLength(1);
+  });
+
+  test("the window is half-open on the instance's own span: an instance ending at timeMin or starting at timeMax is out", async () => {
+    const g = createFakeGoogleCalendar();
+    await weekly(g, "RRULE:FREQ=WEEKLY");
+    const idsIn = async (timeMin: string, timeMax: string) => ids((await g.listWindow(ORG, { timeMin, timeMax })).items);
+    expect(await idsIn(at(8, 9), at(15, 9))).toEqual([`${ID1}_20261208T090000Z`]); // starts at timeMin: in; the 15th starts at timeMax: out
+    expect(await idsIn(at(8, 10), at(15, 9))).toEqual([]); // ends exactly at timeMin: out
+    expect(await idsIn(at(8, 9, 59), at(15, 9, 1))).toEqual([`${ID1}_20261208T090000Z`, `${ID1}_20261215T090000Z`]); // overlaps either edge: in
+    // an offset window means the same instants
+    expect(ids((await g.listWindow(ORG, { timeMin: "2026-12-08T10:00:00+01:00", timeMax: "2026-12-08T10:30:00+01:00" })).items)).toEqual([`${ID1}_20261208T090000Z`]);
+  });
+
+  test("COUNT and UNTIL end the series, INTERVAL skips weeks, DAILY repeats daily; the master's own occurrence counts", async () => {
+    const g = createFakeGoogleCalendar();
+    await weekly(g, "RRULE:FREQ=WEEKLY;COUNT=3");
+    // 1, 8, 15 December: three occurrences, then none
+    expect(ids((await g.listWindow(ORG, win(1, 31))).items)).toEqual([`${ID1}_20261201T090000Z`, `${ID1}_20261208T090000Z`, `${ID1}_20261215T090000Z`]);
+    expect((await g.listWindow(ORG, { timeMin: "2027-01-01T00:00:00Z", timeMax: "2027-03-01T00:00:00Z" })).items).toEqual([]);
+
+    const u = createFakeGoogleCalendar();
+    await weekly(u, "RRULE:FREQ=WEEKLY;UNTIL=20261215T090000Z");
+    expect(ids((await u.listWindow(ORG, win(1, 31))).items)).toEqual([`${ID1}_20261201T090000Z`, `${ID1}_20261208T090000Z`, `${ID1}_20261215T090000Z`]);
+    const d = createFakeGoogleCalendar();
+    await weekly(d, "RRULE:FREQ=WEEKLY;UNTIL=20261215");
+    expect((await d.listWindow(ORG, win(1, 31))).items).toHaveLength(3);
+
+    const i = createFakeGoogleCalendar();
+    await weekly(i, "RRULE:FREQ=WEEKLY;INTERVAL=2");
+    expect(ids((await i.listWindow(ORG, win(1, 31))).items)).toEqual([`${ID1}_20261201T090000Z`, `${ID1}_20261215T090000Z`, `${ID1}_20261229T090000Z`]);
+
+    const daily = createFakeGoogleCalendar();
+    await weekly(daily, "RRULE:FREQ=DAILY");
+    expect((await daily.listWindow(ORG, win(3, 6))).items.map((e) => e.start.dateTime)).toEqual([at(3), at(4), at(5)]);
+    // a window long after the first occurrence still finds its instances
+    expect((await daily.listWindow(ORG, { timeMin: "2031-03-04T00:00:00Z", timeMax: "2031-03-06T00:00:00Z" })).items).toHaveLength(2);
+  });
+
+  test("a rule the fake does not expand is a test-setup error (a plain Error, not a Google failure)", async () => {
+    for (const rule of ["RRULE:FREQ=MONTHLY", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE", "RRULE:FREQ=WEEKLY;COUNT=2;UNTIL=20261231", "RRULE:FREQ=WEEKLY;INTERVAL=0", "EXDATE:20261208", "garbage"]) {
+      const g = createFakeGoogleCalendar();
+      await weekly(g, rule);
+      const error = await g.listWindow(ORG, WINDOW).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(CalendarError);
+    }
+  });
+
+  test("ordered by start, whatever the order they were made in; recurring instances interleave with one-off events", async () => {
+    const g = createFakeGoogleCalendar();
+    seed(g, "opccccccc03", 9);
+    await weekly(g, "RRULE:FREQ=WEEKLY");
+    seed(g, "opccccccc01", 2);
+    seed(g, "opccccccc02", 8, { hours: 3 }); // starts with the instance of the 8th: same start, ordered by id
+    const { items } = await g.listWindow(ORG, win(1, 15));
+    // 8 December: the instance (id opaaaaaaaa01_…) and opccccccc02 start together, so the id decides
+    expect(ids(items)).toEqual([`${ID1}_20261201T090000Z`, "opccccccc01", `${ID1}_20261208T090000Z`, "opccccccc02", "opccccccc03"]);
+    const starts = items.map((e) => Date.parse(e.start.dateTime!));
+    expect(starts).toEqual([...starts].sort((x, y) => x - y));
+  });
+
+  test("never a cancelled event: a deleted one, a deleted instance, a deleted series, and an instance moved out of the window", async () => {
+    const g = createFakeGoogleCalendar();
+    seed(g, "opddddddd01", 2);
+    seed(g, "opddddddd02", 3);
+    await weekly(g, "RRULE:FREQ=WEEKLY;COUNT=4");
+    expect(ids((await g.listWindow(ORG, win(1, 31))).items)).toHaveLength(6);
+
+    g.simulateDelete(ORG, "opddddddd01");
+    await g.deleteEvent(ORG, "opddddddd02", "all");
+    // an instance Google reports (addInstance) and then the person deletes
+    const instance = g.addInstance(ORG, ID1, { dateTime: at(8) }, { dateTime: at(8, 10) });
+    g.simulateDelete(ORG, instance.id);
+    // and one moved to January: gone from December, present in its new place
+    const moved = g.addInstance(ORG, ID1, { dateTime: at(15) }, { dateTime: at(15, 10) });
+    g.simulateEdit(ORG, moved.id, { start: { dateTime: "2027-01-05T09:00:00Z" }, end: { dateTime: "2027-01-05T10:00:00Z" } });
+    const december = (await g.listWindow(ORG, win(1, 31))).items;
+    expect(ids(december)).toEqual([`${ID1}_20261201T090000Z`, `${ID1}_20261222T090000Z`]);
+    expect(ids((await g.listWindow(ORG, { timeMin: "2027-01-01T00:00:00Z", timeMax: "2027-02-01T00:00:00Z" })).items)).toEqual([moved.id]);
+    // ... while sync still sees the tombstones
+    expect((await g.listEvents(ORG, { showDeleted: true })).items.filter((e) => e.status === "cancelled")).toHaveLength(3);
+
+    g.simulateDelete(ORG, ID1);
+    expect((await g.listWindow(ORG, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2027-02-01T00:00:00Z" })).items).toEqual([]);
+  });
+
+  test("an edited instance replaces the computed one of the same id (new time, same id); an answer to the series shows on the computed ones", async () => {
+    const g = createFakeGoogleCalendar();
+    await weekly(g, "RRULE:FREQ=WEEKLY");
+    const instance = g.addInstance(ORG, ID1, { dateTime: at(8) }, { dateTime: at(8, 10) });
+    g.simulateEdit(ORG, instance.id, { summary: "Moved", start: { dateTime: at(9, 11) }, end: { dateTime: at(9, 12) } });
+    const { items } = await g.listWindow(ORG, win(2, 16));
+    expect(items.map((e) => [e.id, e.summary, e.start.dateTime])).toEqual([
+      [instance.id, "Moved", at(9, 11)],
+      [`${ID1}_20261215T090000Z`, "Kick-off", at(15)],
+    ]);
+    // an answer to the series reaches the computed instances; an instance Google already reported (`addInstance`) keeps its own copy
+    g.simulateRespond(ORG, ID1, ORG, "declined");
+    expect((await g.listWindow(ORG, win(2, 16))).items.map((e) => e.selfResponse)).toEqual(["accepted", "declined"]);
+  });
+
+  test("selfResponse is the subject's own attendee entry (`declined` kept, the event still listed); no entry, none; nobody else's data", async () => {
+    const g = createFakeGoogleCalendar();
+    await g.insertEvent(ORG, insertInput(ID1, { start: { dateTime: at(2) }, end: { dateTime: at(2, 10) } })); // ORG and GUEST invited
+    g.seedEvent(ORG, { id: "opeeeeeee01", summary: "Lunch", start: { dateTime: at(3) }, end: { dateTime: at(3, 10) } }); // no attendees at all
+    g.simulateRespond(ORG, ID1, GUEST, "declined");
+    let { items } = await g.listWindow(ORG, WINDOW);
+    // the guest's answer is not the caller's
+    expect(items.map((e) => [e.id, e.selfResponse])).toEqual([[ID1, "accepted"], ["opeeeeeee01", undefined]]);
+
+    g.simulateRespond(ORG, ID1, ORG, "declined");
+    items = (await g.listWindow(ORG, WINDOW)).items;
+    expect(items[0]).toMatchObject({ id: ID1, selfResponse: "declined" });
+    for (const [k, v] of [["tentative", "tentative"], ["needsAction", "needsAction"]] as const) {
+      g.simulateRespond(ORG, ID1, ORG, k);
+      expect((await g.listWindow(ORG, WINDOW)).items[0]?.selfResponse).toBe(v);
+    }
+    // nothing but the known keys: no attendees, no address, no description, no private properties
+    const everything = JSON.stringify((await g.listWindow(ORG, WINDOW)).items);
+    for (const leaked of [GUEST, "Bruno", "attendees", "description", "extendedProperties", "operaiMeetingId", "welld.io", "notice"]) expect(everything).not.toContain(leaked);
+    expect(items.every((e) => Object.keys(e).every((k) => ["id", "status", "summary", "start", "end", "eventType", "selfResponse"].includes(k)))).toBe(true);
+  });
+
+  test("summary is absent (not empty) when the event has none; eventType is passed through", async () => {
+    const g = createFakeGoogleCalendar();
+    seed(g, "opfffffff01", 2, { eventType: "outOfOffice" });
+    seed(g, "opfffffff02", 3, { summary: "Focus", eventType: "focusTime" });
+    seed(g, "opfffffff03", 4, { summary: "Home", eventType: "workingLocation" });
+    seed(g, "opfffffff04", 5);
+    const { items } = await g.listWindow(ORG, WINDOW);
+    expect(items[0]).not.toHaveProperty("summary");
+    expect(items.map((e) => e.eventType)).toEqual(["outOfOffice", "focusTime", "workingLocation", undefined]);
+    expect(items[3]).not.toHaveProperty("eventType");
+    // the sync's view of an event carries neither the type nor the all-day dates: listEvents is unchanged
+    const synced = (await g.listEvents(ORG, {})).items;
+    for (const e of synced) expect(Object.keys(e).sort()).toEqual(["etag", "id", "start", "end", "status", "updated", ...(e.summary !== undefined ? ["summary"] : [])].sort());
+  });
+
+  test("an all-day event is `start.date` / `end.date` (end exclusive); a recurring all-day one gives one date per instance; the sync sees no instant", async () => {
+    const g = createFakeGoogleCalendar();
+    g.seedAllDayEvent(ORG, { id: "opggggggg01", summary: "Holiday", startDate: "2026-12-04", endDate: "2026-12-06", eventType: "outOfOffice" });
+    const { items } = await g.listWindow(ORG, WINDOW);
+    expect(items).toEqual([{ id: "opggggggg01", status: "confirmed", summary: "Holiday", start: { date: "2026-12-04" }, end: { date: "2026-12-06" }, eventType: "outOfOffice" }]);
+    expect(items[0]!.start).not.toHaveProperty("dateTime");
+    // end is exclusive: a window starting on the end date does not include it; one starting the day before does
+    expect((await g.listWindow(ORG, { timeMin: "2026-12-06T00:00:00Z", timeMax: "2026-12-07T00:00:00Z" })).items).toEqual([]);
+    expect((await g.listWindow(ORG, { timeMin: "2026-12-05T12:00:00Z", timeMax: "2026-12-07T00:00:00Z" })).items).toHaveLength(1);
+    // the sync reads it with no start and end, as the real adapter maps an all-day item
+    const synced = await g.getEvent(ORG, "opggggggg01");
+    expect(synced.start).toBeUndefined();
+    expect(synced.end).toBeUndefined();
+    expect(synced).not.toHaveProperty("eventType");
+    expect(synced).not.toHaveProperty("allDay");
+
+    g.seedAllDayEvent(ORG, { id: "opggggggg02", summary: "Daily thing", startDate: "2026-12-01", endDate: "2026-12-02" });
+    g.makeRecurring(ORG, "opggggggg02", "RRULE:FREQ=DAILY;COUNT=3");
+    const recurring = (await g.listWindow(ORG, win(1, 8))).items.filter((e) => e.summary === "Daily thing");
+    expect(recurring.map((e) => [e.id, e.start.date, e.end.date])).toEqual([
+      ["opggggggg02_20261201", "2026-12-01", "2026-12-02"],
+      ["opggggggg02_20261202", "2026-12-02", "2026-12-03"],
+      ["opggggggg02_20261203", "2026-12-03", "2026-12-04"],
+    ]);
+    // a deleted all-day event is gone
+    g.simulateDelete(ORG, "opggggggg01");
+    expect((await g.listWindow(ORG, WINDOW)).items.map((e) => e.id)).not.toContain("opggggggg01");
+    expect(() => g.seedAllDayEvent(ORG, { id: "opggggggg03", startDate: "2026-12-05", endDate: "2026-12-05" })).toThrow();
+    expect(() => g.seedAllDayEvent(ORG, { id: "opggggggg04", startDate: "2026-02-30", endDate: "2026-03-05" })).toThrow();
+  });
+
+  test("an event made through insertEvent is listed (its attendee entry gives selfResponse), another subject's calendar is not", async () => {
+    const g = createFakeGoogleCalendar();
+    await g.insertEvent(ORG, insertInput(ID1, { start: { dateTime: at(2) }, end: { dateTime: at(2, 10) } }));
+    await g.insertEvent(GUEST, insertInput(ID2, { start: { dateTime: at(3) }, end: { dateTime: at(3, 10) }, attendees: [{ email: GUEST }] }));
+    expect(ids((await g.listWindow(ORG, WINDOW)).items)).toEqual([ID1]);
+    expect(ids((await g.listWindow("  ANNA@welld.ch ", WINDOW)).items)).toEqual([ID1]);
+    expect(ids((await g.listWindow(GUEST, WINDOW)).items)).toEqual([ID2]);
+    expect(ids((await g.listWindow("nobody@welld.ch", WINDOW)).items)).toEqual([]);
+  });
+
+  test("an empty or unreadable subject is not_available and is not a call", async () => {
+    const g = createFakeGoogleCalendar();
+    expect((await failure(g.listWindow("  ", WINDOW))).code).toBe("not_available");
+    expect(g.calls).toEqual([]);
+  });
+
+  test("maxResults and pageToken: pages of 250 (the adapter's fixed size), then the rest; a smaller page size on request", async () => {
+    const g = createFakeGoogleCalendar();
+    g.seedEvent(ORG, { id: "ophhhhhhh01", summary: "Daily", start: { dateTime: "2026-12-01T00:00:00Z" }, end: { dateTime: "2026-12-01T00:30:00Z" } });
+    g.makeRecurring(ORG, "ophhhhhhh01", "RRULE:FREQ=DAILY;COUNT=300");
+    const wide = { timeMin: "2026-12-01T00:00:00Z", timeMax: "2027-12-01T00:00:00Z" };
+    const first = await g.listWindow(ORG, wide);
+    expect(first.items).toHaveLength(250);
+    expect(first.nextPageToken).toBeDefined();
+    const second = await g.listWindow(ORG, { ...wide, pageToken: first.nextPageToken! });
+    expect(second.items).toHaveLength(50);
+    expect(second.nextPageToken).toBeUndefined();
+    const all = [...first.items, ...second.items];
+    expect(new Set(ids(all)).size).toBe(300);
+    expect(all.map((e) => Date.parse(e.start.dateTime!))).toEqual([...all.map((e) => Date.parse(e.start.dateTime!))].sort((a, b) => a - b));
+
+    const small = createFakeGoogleCalendar({ windowPageSize: 2 });
+    for (const [n, day] of [["01", 1], ["02", 2], ["03", 3], ["04", 4], ["05", 5]] as const) seed(small, `opiiiiiii${n}`, day);
+    const pages: string[][] = [];
+    let token: string | undefined;
+    do {
+      const page = await small.listWindow(ORG, { ...WINDOW, ...(token !== undefined ? { pageToken: token } : {}) });
+      pages.push(ids(page.items));
+      token = page.nextPageToken;
+    } while (token !== undefined);
+    expect(pages).toEqual([["opiiiiiii01", "opiiiiiii02"], ["opiiiiiii03", "opiiiiiii04"], ["opiiiiiii05"]]);
+    // exactly a full last page has no token
+    const exact = createFakeGoogleCalendar({ windowPageSize: 5 });
+    for (const day of [1, 2, 3, 4, 5]) seed(exact, `opjjjjjjj0${day}`, day);
+    expect((await exact.listWindow(ORG, WINDOW)).nextPageToken).toBeUndefined();
+    expect(() => createFakeGoogleCalendar({ windowPageSize: 0 })).toThrow();
+    expect(() => createFakeGoogleCalendar({ windowPageSize: 2501 })).toThrow();
+  });
+
+  test("a page token is for its own window: another window, a made-up token, and a sync / page token of listEvents are refused (400)", async () => {
+    const g = createFakeGoogleCalendar({ windowPageSize: 1 });
+    seed(g, "opkkkkkkk01", 2);
+    seed(g, "opkkkkkkk02", 3);
+    const first = await g.listWindow(ORG, WINDOW);
+    const token = first.nextPageToken!;
+    expect(ids((await g.listWindow(ORG, { ...WINDOW, pageToken: token })).items)).toEqual(["opkkkkkkk02"]);
+    const sync = (await g.listEvents(ORG, {})).nextSyncToken!;
+    for (const bad of [token, "win.1.2", "win.x.y.z", "garbage", sync, "page.0.2.0.0.1"]) {
+      const input = bad === token ? { timeMin: at(1), timeMax: at(9), pageToken: bad } : { ...WINDOW, pageToken: bad };
+      const error = await failure(g.listWindow(ORG, input));
+      expect([error.code, error.status]).toEqual(["refused", 400]);
+    }
+    // and a window token is not a listEvents token
+    expect((await failure(g.listEvents(ORG, { pageToken: token }))).code).toBe("refused");
+  });
+
+  test("a window without an offset, reversed, empty or unparseable is refused (400) and recorded", async () => {
+    const g = createFakeGoogleCalendar();
+    for (const input of [
+      { timeMin: "2026-12-01T00:00:00", timeMax: "2026-12-02T00:00:00Z" },
+      { timeMin: "2026-12-02T00:00:00Z", timeMax: "2026-12-01T00:00:00Z" },
+      { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-01T00:00:00Z" },
+      { timeMin: "", timeMax: "" },
+    ]) {
+      const error = await failure(g.listWindow(ORG, input));
+      expect([error.code, error.status]).toEqual(["refused", 400]);
+    }
+    expect(g.callsOf("listWindow")).toHaveLength(4);
+  });
+
+  test("failure injection on listWindow: unavailable, refused, not_available, each once, the next call succeeds", async () => {
+    const g = createFakeGoogleCalendar();
+    seed(g, "opllllll001", 2);
+    for (const [injected, code] of [["unavailable", "unavailable"], ["refused", "refused"], ["not_available", "not_available"]] as const) {
+      g.inject("listWindow", injected);
+      const error = await failure(g.listWindow(ORG, WINDOW));
+      expect(error.code).toBe(code);
+      expect(error.message).not.toContain("welld");
+      expect(ids((await g.listWindow(ORG, WINDOW)).items)).toEqual(["opllllll001"]);
+    }
+    // queued in order; per subject; other methods are untouched and do not consume it
+    g.inject("listWindow", "unavailable", "carla@welld.ch");
+    g.inject("listWindow", "refused");
+    await g.listEvents(ORG, {});
+    expect((await failure(g.listWindow(ORG, WINDOW))).code).toBe("refused");
+    await g.listWindow(ORG, WINDOW);
+    expect((await failure(g.listWindow("carla@welld.ch", WINDOW))).code).toBe("unavailable");
+    // a failed read changes nothing
+    expect(g.eventsOf(ORG)).toHaveLength(1);
+  });
+
+  test("the call log records the subject (lower-cased), `primary`, the window and the page token; failed calls too", async () => {
+    const g = createFakeGoogleCalendar({ windowPageSize: 1 });
+    seed(g, "opmmmmmmm01", 2);
+    seed(g, "opmmmmmmm02", 3);
+    const first = await g.listWindow("Anna@Welld.CH", WINDOW);
+    g.inject("listWindow", "unavailable");
+    await failure(g.listWindow(ORG, { ...WINDOW, pageToken: first.nextPageToken! }));
+    expect(g.calls.map((c) => c.method)).toEqual(["listWindow", "listWindow"]);
+    expect(g.callsOf("listWindow")).toEqual([
+      { n: 1, method: "listWindow", subject: ORG, calendarId: "primary", timeMin: WINDOW.timeMin, timeMax: WINDOW.timeMax },
+      { n: 2, method: "listWindow", subject: ORG, calendarId: "primary", timeMin: WINDOW.timeMin, timeMax: WINDOW.timeMax, pageToken: first.nextPageToken!, injected: "unavailable" },
+    ]);
+  });
+
+  test("listWindow does not change the calendar: no etag bump, no new change for a sync, and results are copies", async () => {
+    const g = createFakeGoogleCalendar();
+    await weekly(g, "RRULE:FREQ=WEEKLY");
+    const before = JSON.stringify(g.eventsOf(ORG));
+    const token = (await g.listEvents(ORG, {})).nextSyncToken!;
+    const { items } = await g.listWindow(ORG, win(1, 20));
+    (items as WindowEvent[]).length = 0;
+    await g.listWindow(ORG, win(1, 20));
+    expect(JSON.stringify(g.eventsOf(ORG))).toBe(before);
+    expect((await g.listEvents(ORG, { syncToken: token })).items).toEqual([]);
+    expect((await g.listWindow(ORG, win(1, 20))).items).toHaveLength(3);
   });
 });

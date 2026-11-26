@@ -13,12 +13,19 @@
  *   - `list` with a sync token returns only what changed since, cancelled ones included; an invalidated, foreign or
  *     malformed token is 410; pages are consistent with the sync token (a change made between two pages is
  *     reported by the next sync, never lost);
- *   - `freeBusy` answers merged busy intervals clipped to the window, and per-calendar `errors[]`.
+ *   - `freeBusy` answers merged busy intervals clipped to the window, and per-calendar `errors[]`;
+ *   - `listWindow` (the Calendar page's read) answers what Google answers to `singleEvents=true&orderBy=startTime&
+ *     showDeleted=false`: the instances of recurring events inside `[timeMin, timeMax)` (an event is in when it ends after
+ *     `timeMin` and starts before `timeMax`), ordered by start, never a cancelled one, with `selfResponse` of the subject's own
+ *     attendee entry, in pages of 250 (`windowPageSize` in tests) by `pageToken`.
+ *     Recurrence: `FREQ=DAILY|WEEKLY` with `INTERVAL`, `COUNT` or `UNTIL` (anything else is a test-setup error, thrown as a plain
+ *     `Error`); instances are computed on the instant (no DST shift); an instance added with `addInstance` (or edited, moved,
+ *     deleted afterwards) replaces the computed one of the same id.
  *
  * Failures never carry text. Every call is recorded (`calls`) with its subject and calendar id, the failed ones too.
  * Calendars are per subject (lower-cased email); a subject's calendar exists as soon as it is used.
  *
- * Test-only helpers (`simulate*`, `makeRecurring`, `invalidateSyncTokens`, `seedEvent`, `failFreeBusyFor`) stand in for
+ * Test-only helpers (`simulate*`, `makeRecurring`, `invalidateSyncTokens`, `seedEvent`, `seedAllDayEvent`, `failFreeBusyFor`) stand in for
  * what happens in Google outside the app: a person edits, answers, deletes or makes recurring in their calendar. They
  * bump etag / `updated` like any write but are not calls of the client, so they are not in `calls`.
  */
@@ -39,11 +46,15 @@ import {
   type InsertEventInput,
   type ListEventsInput,
   type ListEventsResult,
+  type ListWindowInput,
+  type ListWindowResult,
   type PatchEventInput,
   type ResponseStatus,
   type SendUpdates,
   type WatchInput,
   type WatchResult,
+  type WindowEvent,
+  isValidWindow,
 } from "./calendarClient";
 
 /** What `inject` can make a call do, once. `committed-then-timeout`: the write lands, the call throws `unavailable`. */
@@ -63,6 +74,10 @@ export interface RecordedCall {
   readonly syncToken?: string;
   readonly channelId?: string;
   readonly calendars?: readonly string[];
+  /** `listWindow`: the window and the page token asked for. */
+  readonly timeMin?: string;
+  readonly timeMax?: string;
+  readonly pageToken?: string;
   /** The failure injected into this call, if one fired. */
   readonly injected?: InjectedFailure;
 }
@@ -79,6 +94,8 @@ export interface ActiveChannel {
 export interface FakeGoogleCalendarOptions {
   /** Epoch milliseconds. Default: a fixed instant that never moves (writes still get strictly increasing `updated`). */
   readonly now?: () => number;
+  /** `listWindow` page size (1 to 2500), so a test can page without seeding 250 events. Default 250, the adapter's `maxResults`. */
+  readonly windowPageSize?: number;
 }
 
 export interface FakeGoogleCalendar extends CalendarClient {
@@ -107,7 +124,18 @@ export interface FakeGoogleCalendar extends CalendarClient {
   /** Every sync token issued so far for `subject` becomes invalid: the next `list` with one is 410. */
   invalidateSyncTokens(subject: string): void;
   /** Puts an event on `subject`'s calendar that Operai did not make (a colleague's own meeting, for free/busy and sync noise). */
-  seedEvent(subject: string, event: { id: string; summary?: string; start: EventTime; end: EventTime; attendees?: readonly EventAttendee[] }): CalendarEvent;
+  seedEvent(
+    subject: string,
+    event: { id: string; summary?: string; start: EventTime; end: EventTime; attendees?: readonly EventAttendee[]; eventType?: string },
+  ): CalendarEvent;
+  /**
+   * An all-day event (`date`s, `endDate` exclusive, as Google). Like the adapter, `listEvents` / `getEvent` show it with no
+   * `start` / `end` (it has no instant); `listWindow` shows `start.date` / `end.date`.
+   */
+  seedAllDayEvent(
+    subject: string,
+    event: { id: string; summary?: string; startDate: string; endDate: string; attendees?: readonly EventAttendee[]; eventType?: string },
+  ): CalendarEvent;
   /** Makes `freeBusy` answer `errors: [{ domain: "global", reason }]` for `calendarId` until called again with `null`. */
   failFreeBusyFor(calendarId: string, reason: string | null): void;
 }
@@ -115,6 +143,9 @@ export interface FakeGoogleCalendar extends CalendarClient {
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 interface Stored extends Writable<CalendarEvent> {
   seq: number;
+  /** Only `listWindow` reads these two; they are not part of a `CalendarEvent` (the sync masks do not carry them). */
+  eventType?: string;
+  allDay?: { start: string; end: string };
 }
 
 interface Account {
@@ -136,6 +167,8 @@ const EVENT_ID = /^[a-v0-9]{5,1024}$/;
 const DEFAULT_PAGE = 250;
 const MAX_PAGE = 2500;
 const MAX_FREEBUSY_CALENDARS = 50;
+const DAY_MS = 86_400_000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const refused = (status = 400) => new CalendarError("refused", status);
 
@@ -169,8 +202,64 @@ const requireWindow = (start: EventTime, end: EventTime): void => {
   if (instant(start) >= instant(end)) throw refused();
 };
 
+interface Rule {
+  readonly step: number;
+  readonly count?: number;
+  readonly until?: number;
+}
+
+const unsupported = (rule: string): Error => new Error(`fake calendar: unsupported recurrence ${rule}`);
+
+/** `RRULE:FREQ=DAILY|WEEKLY[;INTERVAL=n][;COUNT=n | ;UNTIL=…]`, the only rules `listWindow` expands. */
+function parseRule(lines: readonly string[]): Rule {
+  const line = lines[0] ?? "";
+  const m = /^RRULE:(.+)$/.exec(line);
+  if (lines.length !== 1 || !m) throw unsupported(line);
+  const parts = new Map<string, string>();
+  for (const part of m[1]!.split(";")) {
+    const [k, v, ...rest] = part.split("=");
+    if (!k || v === undefined || rest.length > 0 || parts.has(k)) throw unsupported(line);
+    parts.set(k, v);
+  }
+  const freq = parts.get("FREQ");
+  if (freq !== "DAILY" && freq !== "WEEKLY") throw unsupported(line);
+  for (const k of parts.keys()) if (!["FREQ", "INTERVAL", "COUNT", "UNTIL"].includes(k)) throw unsupported(line);
+  const positive = (v: string | undefined): number | undefined => {
+    if (v === undefined) return undefined;
+    if (!/^[1-9]\d{0,5}$/.test(v)) throw unsupported(line);
+    return Number(v);
+  };
+  const interval = positive(parts.get("INTERVAL")) ?? 1;
+  const count = positive(parts.get("COUNT"));
+  const untilText = parts.get("UNTIL");
+  let until: number | undefined;
+  if (untilText !== undefined) {
+    const u = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/.exec(untilText);
+    if (!u || count !== undefined) throw unsupported(line);
+    // A date-only UNTIL includes that whole day.
+    until = u[4] === undefined ? Date.UTC(+u[1]!, +u[2]! - 1, +u[3]!, 23, 59, 59, 999) : Date.UTC(+u[1]!, +u[2]! - 1, +u[3]!, +u[4]!, +u[5]!, +u[6]!);
+    if (Number.isNaN(until)) throw unsupported(line);
+  }
+  return { step: interval * (freq === "DAILY" ? 1 : 7) * DAY_MS, ...(count !== undefined ? { count } : {}), ...(until !== undefined ? { until } : {}) };
+}
+
+const compactUtc = (ms: number): string => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const isoNoMillis = (ms: number): string => new Date(ms).toISOString().replace(".000Z", "Z");
+const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+const dayMs = (date: string): number => {
+  const ms = DAY.test(date) ? Date.parse(`${date}T00:00:00Z`) : Number.NaN;
+  if (Number.isNaN(ms) || dayOf(ms) !== date) throw new Error(`fake calendar: ${date} is not a date`);
+  return ms;
+};
+
+/** The caller's own attendee entry: on a subject's calendar that is the entry marked `self` (or carrying the subject's email). */
+const selfResponseOf = (attendees: readonly EventAttendee[] | undefined, subject: string): ResponseStatus | undefined =>
+  (attendees?.find((a) => a.self === true) ?? attendees?.find((a) => a.email.toLowerCase() === subject))?.responseStatus;
+
 export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}): FakeGoogleCalendar {
   const clock = options.now ?? (() => DEFAULT_NOW);
+  const windowPageSize = options.windowPageSize ?? DEFAULT_PAGE;
+  if (!Number.isInteger(windowPageSize) || windowPageSize < 1 || windowPageSize > MAX_PAGE) throw new Error("fake calendar: windowPageSize must be 1 to 2500");
   const accounts = new Map<string, Account>();
   const callLog: RecordedCall[] = [];
   const injections: Injection[] = [];
@@ -201,7 +290,7 @@ export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}
   };
 
   const view = (e: Stored): CalendarEvent => {
-    const { seq: _seq, ...rest } = structuredClone(e);
+    const { seq: _seq, eventType: _eventType, allDay: _allDay, ...rest } = structuredClone(e);
     return rest;
   };
 
@@ -232,6 +321,8 @@ export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}
 
   const tombstone = (e: Stored): void => {
     for (const k of ["summary", "description", "start", "end", "attendees", "conferenceData", "extendedProperties", "recurrence", "recurringEventId"] as const) delete e[k];
+    delete e.eventType;
+    delete e.allDay;
     e.status = "cancelled";
   };
 
@@ -300,6 +391,78 @@ export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}
         ? { nextPageToken: `page.${a.epoch}.${snapshot}.${since}.${showDeleted ? 1 : 0}.${end}` }
         : { nextSyncToken: syncToken(a, snapshot) }),
     };
+  };
+
+  // --- the Calendar page's window -----------------------------------------------------------------------------------
+
+  /** The window of a stored event: `[start, end)` in ms (an all-day one from its dates, in UTC), or `undefined` when it has none. */
+  const spanOf = (e: Stored): { start: number; end: number } | undefined => {
+    if (e.allDay) return { start: dayMs(e.allDay.start), end: dayMs(e.allDay.end) };
+    if (!e.start || !e.end) return undefined;
+    return { start: Date.parse(e.start.dateTime), end: Date.parse(e.end.dateTime) };
+  };
+
+  const windowEvent = (e: Stored, subject: string, id: string, start: number, end: number): WindowEvent => {
+    const self = selfResponseOf(e.attendees, subject);
+    return {
+      id,
+      status: "confirmed",
+      ...(e.summary !== undefined ? { summary: e.summary } : {}),
+      start: e.allDay ? { date: dayOf(start) } : { dateTime: isoNoMillis(start) },
+      end: e.allDay ? { date: dayOf(end) } : { dateTime: isoNoMillis(end) },
+      ...(e.eventType !== undefined ? { eventType: e.eventType } : {}),
+      ...(self !== undefined ? { selfResponse: self } : {}),
+    };
+  };
+
+  const windowOf = (subject: string, input: ListWindowInput, size: number): ListWindowResult => {
+    if (!isValidWindow(input)) throw refused();
+    const min = Date.parse(input.timeMin);
+    const max = Date.parse(input.timeMax);
+    let offset = 0;
+    if (input.pageToken !== undefined) {
+      // The same window must come back with the token (Google refuses a token used with other parameters).
+      const m = /^win\.(-?\d+)\.(-?\d+)\.(\d+)$/.exec(input.pageToken);
+      if (!m || Number(m[1]) !== min || Number(m[2]) !== max) throw refused(400);
+      offset = Number(m[3]);
+    }
+    const a = account(subject);
+    const self = key(subject);
+    const inWindow = (start: number, end: number): boolean => start < max && end > min;
+    const found = new Map<string, WindowEvent>();
+
+    // 1. the instances the rules of the recurring events compute (a recurring event itself is never listed: singleEvents=true)
+    for (const e of a.events.values()) {
+      if (e.status === "cancelled" || !e.recurrence) continue;
+      const span = spanOf(e);
+      if (!span) continue;
+      const rule = parseRule(e.recurrence);
+      const length = span.end - span.start;
+      for (let n = Math.max(0, Math.floor((min - span.end) / rule.step)); ; n += 1) {
+        const start = span.start + n * rule.step;
+        if (start >= max || (rule.count !== undefined && n >= rule.count) || (rule.until !== undefined && start > rule.until)) break;
+        if (!inWindow(start, start + length)) continue;
+        const id = `${e.id}_${e.allDay ? compactUtc(start).slice(0, 8) : compactUtc(start)}`;
+        found.set(id, windowEvent(e, self, id, start, start + length));
+      }
+    }
+    // 2. what is stored for an id wins over the computed instance: an edited or moved one replaces it, a deleted one removes it
+    for (const e of a.events.values()) {
+      if (e.recurrence) continue;
+      // an instance of a deleted series is gone with it, as in Google
+      const seriesGone = e.recurringEventId !== undefined && a.events.get(e.recurringEventId)?.status === "cancelled";
+      const span = e.status === "cancelled" || seriesGone ? undefined : spanOf(e);
+      if (span && inWindow(span.start, span.end)) found.set(e.id, windowEvent(e, self, e.id, span.start, span.end));
+      else found.delete(e.id);
+    }
+
+    const ordered = [...found.values()].sort((x, y) => {
+      const sx = Date.parse(x.start.dateTime ?? `${x.start.date}T00:00:00Z`);
+      const sy = Date.parse(y.start.dateTime ?? `${y.start.date}T00:00:00Z`);
+      return sx - sy || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+    });
+    const end = offset + size;
+    return { items: ordered.slice(offset, end), ...(end < ordered.length ? { nextPageToken: `win.${min}.${max}.${end}` } : {}) };
   };
 
   // --- free / busy -------------------------------------------------------------------------------------------------
@@ -393,6 +556,14 @@ export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}
 
     listEvents: (subject, input: ListEventsInput) =>
       call("listEvents", subject, { ...(input.syncToken !== undefined ? { syncToken: input.syncToken } : {}) }, () => list(subject, input)),
+
+    listWindow: (subject, input: ListWindowInput) =>
+      call(
+        "listWindow",
+        subject,
+        { timeMin: input.timeMin, timeMax: input.timeMax, ...(input.pageToken !== undefined ? { pageToken: input.pageToken } : {}) },
+        () => windowOf(subject, input, windowPageSize),
+      ),
 
     watchEvents: (subject, input: WatchInput) =>
       call("watchEvents", subject, { channelId: input.id }, (): WatchResult => {
@@ -490,6 +661,7 @@ export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}
         end: structuredClone(end),
         recurringEventId: parentId,
         ...(parent.summary !== undefined ? { summary: parent.summary } : {}),
+        ...(parent.eventType !== undefined ? { eventType: parent.eventType } : {}),
         ...(parent.attendees ? { attendees: structuredClone(parent.attendees) as EventAttendee[] } : {}),
         ...(parent.extendedProperties ? { extendedProperties: structuredClone(parent.extendedProperties) } : {}),
       };
@@ -513,6 +685,26 @@ export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}
         start: structuredClone(event.start),
         end: structuredClone(event.end),
         ...(event.summary !== undefined ? { summary: event.summary } : {}),
+        ...(event.eventType !== undefined ? { eventType: event.eventType } : {}),
+        ...(event.attendees ? { attendees: normaliseAttendees(subject, event.attendees) } : {}),
+      };
+      stamp(a, e);
+      a.events.set(e.id, e);
+      return view(e);
+    },
+    seedAllDayEvent(subject, event) {
+      const a = account(subject);
+      if (!EVENT_ID.test(event.id) || a.events.has(event.id)) throw new Error(`fake calendar: cannot seed ${event.id}`);
+      if (dayMs(event.startDate) >= dayMs(event.endDate)) throw new Error("fake calendar: an all-day event ends after it starts");
+      const e: Stored = {
+        seq: 0,
+        id: event.id,
+        etag: "",
+        updated: "",
+        status: "confirmed",
+        allDay: { start: event.startDate, end: event.endDate },
+        ...(event.summary !== undefined ? { summary: event.summary } : {}),
+        ...(event.eventType !== undefined ? { eventType: event.eventType } : {}),
         ...(event.attendees ? { attendees: normaliseAttendees(subject, event.attendees) } : {}),
       };
       stamp(a, e);

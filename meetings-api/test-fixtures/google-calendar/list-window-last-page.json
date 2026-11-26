@@ -1,0 +1,15 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p3\"",
+  "summary": "organiser@example.test",
+  "items": [
+    {
+      "id": "opdeadbeef0focus1",
+      "status": "confirmed",
+      "summary": "Focus time",
+      "start": { "dateTime": "2026-12-03T08:00:00Z" },
+      "end": { "dateTime": "2026-12-03T10:00:00Z" },
+      "eventType": "focusTime"
+    }
+  ]
+}
