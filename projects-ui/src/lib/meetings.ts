@@ -13,13 +13,6 @@ import { useEffect, useState } from 'react'
 import { apiFetch, getMeetingsApiBaseUrl, usePermissions } from 'shell/session'
 import type { ScheduledMeeting } from './types'
 
-// `shell/session` already exports this at runtime (shell/src/lib/session.ts), and federation/remotes.d.ts is
-// the file that declares what the shell offers; it does not list `getMeetingsApiBaseUrl` yet, so the declaration
-// is merged here. Delete this block when remotes.d.ts declares it (a duplicate then fails the build, loudly).
-declare module 'shell/session' {
-  export const getMeetingsApiBaseUrl: () => string
-}
-
 export const MEETINGS_HOST = { hostApp: 'projects', entityType: 'project' } as const
 
 /**

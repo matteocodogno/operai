@@ -27,6 +27,8 @@ declare module 'shell/session' {
   export const getAuthBaseUrl: () => string
   // activities-api for the activity and task routes (specs/20261110-activities, ADR 20261110-activities-service-access-delegated-to-host); its origin is trusted by apiFetch.
   export const getActivitiesApiBaseUrl: () => string
+  // meetings-api for scheduling and the meeting lookups (specs/20261126-meeting-scheduling).
+  export const getMeetingsApiBaseUrl: () => string
 
   // Permission resolution (ADR 20260713-authz-hand-rolled-rbac-abac-epoch-claims), used for UX gating only.
   export interface Permission {

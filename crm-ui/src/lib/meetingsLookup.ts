@@ -6,7 +6,7 @@
  * the safe direction. projects-ui keeps its own copy of this file (the `RecordHoursAction` / `MeetingsSection` precedent).
  */
 import { useEffect, useState } from 'react'
-import * as session from 'shell/session'
+import { apiFetch, getMeetingsApiBaseUrl } from 'shell/session'
 import type { ScheduledMeeting } from './types'
 
 /** A meeting's page in "My meetings", built from the id alone and only ever for an id the lookup returned. */
@@ -49,15 +49,12 @@ const EMPTY_TITLES: ReadonlyMap<string, string> = new Map()
 let waiting: Waiter[] = []
 
 /**
- * meetings-api's origin, from the shell. `shell/session` exports `getMeetingsApiBaseUrl` at runtime
- * (shell/src/lib/session.ts), but crm-ui's federation/remotes.d.ts does not declare it yet, so it is read off the
- * namespace; a shell without it, or a mock without it, reads as "no meetings-api": no title.
- * DRIFT: replace with a named import once remotes.d.ts declares `getMeetingsApiBaseUrl`.
+ * meetings-api's origin, from the shell. A shell or mock that throws or returns nothing reads as "no meetings-api":
+ * no title.
  */
 const meetingsBaseUrl = (): string | null => {
   try {
-    const read = (session as unknown as { getMeetingsApiBaseUrl?: () => string }).getMeetingsApiBaseUrl
-    const base = typeof read === 'function' ? read() : ''
+    const base = getMeetingsApiBaseUrl()
     return typeof base === 'string' && base !== '' ? base : null
   } catch {
     return null
@@ -69,7 +66,7 @@ const lookupChunk = async (ids: readonly string[]): Promise<Map<string, string> 
   const base = meetingsBaseUrl()
   if (base === null) return null
   try {
-    const response = await session.apiFetch(`${base}/meetings/lookup`, {
+    const response = await apiFetch(`${base}/meetings/lookup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids }),

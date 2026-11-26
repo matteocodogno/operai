@@ -28,6 +28,8 @@ declare module 'shell/session' {
   export const getAuthBaseUrl: () => string
   // activities-api for the project Tasks card and My tasks (specs/20261110-activities, T15).
   export const getActivitiesApiBaseUrl: () => string
+  // meetings-api for scheduling and the meeting lookups (specs/20261126-meeting-scheduling).
+  export const getMeetingsApiBaseUrl: () => string
 
   // Permission resolution (ADR 20260713-authz-hand-rolled-rbac-abac-epoch-claims), used for UX gating only.
   export interface Permission {
