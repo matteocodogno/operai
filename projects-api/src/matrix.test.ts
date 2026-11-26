@@ -143,6 +143,16 @@ const SPECS: Record<string, RouteSpec> = {
       body: { entityType: "project", ids: [await withProject(entity)] },
     }),
   },
+  // The meeting-host invitees question (specs/20261126-meeting-scheduling T37): same rule, `closed` for a non-holder.
+  "POST /meeting-host/v1/invitees": {
+    need: "host",
+    ok: 200,
+    prepare: async (entity) => ({
+      method: "POST",
+      path: "/meeting-host/v1/invitees",
+      body: { entityType: "project", id: await withProject(entity) },
+    }),
+  },
   "GET /companies": { need: "manage-any", ok: 200, prepare: async () => ({ method: "GET", path: "/companies?q=acme" }) },
   // The to-start queue (specs/20261103-projects-handoff T24): read by `handoff:take` holders (sales, admin) whole; a take and
   // the take's form (ops-managers, contacts) need `handoff:take` + manage for the DEAL's entity — the CRM,

@@ -22,6 +22,12 @@
  * not refused); an `auth` outage is the usual 503, which meetings-api reads as `host_unavailable`. Inside
  * meetings-api's 2 s the route waits at most `HOST_AUTHZ_WAIT_MS` (500 ms) for a permission check it has not cached
  * (`hostAuthzMiddleware`, R13 a): late is the same 503, and the check, not aborted, fills the cache for the retry.
+ * `POST /meeting-host/v1/invitees` (specs/20261126-meeting-scheduling T37; AC-2.3, AC-6.8; plan § Host contract additions, PA-1)
+ * answers "whom may the caller invite for this project?" WITHOUT returning a contact or an email itself: an open project with
+ * a client company is `via` that company on crm-api (one hop, followed by meetings-api with the caller's own JWT, so crm-api
+ * decides on `crm:access`); an internal project is `none`; `closed` / `missing` as resolve. It reads only the project row and
+ * writes nothing.
+ *
  * Projects takes no host notices (the registry says `notices: false`): nothing about a meeting is
  * stored here. Reads only what it is asked about, writes nothing, never cached.
  */
@@ -79,6 +85,34 @@ const resolveRoute = createRoute({
   },
 });
 
+const InviteesBodySchema = z.object({ entityType: z.literal("project"), id: IdSchema }).strict();
+
+const InviteesAnswerSchema = z.union([
+  z.object({ state: z.enum(["none", "closed", "missing"]) }),
+  z.object({
+    state: z.literal("via"),
+    host: z.object({ app: z.literal("crm"), entityType: z.literal("company"), entityId: z.string() }),
+  }),
+]);
+
+const inviteesRoute = createRoute({
+  method: "post",
+  path: "/meeting-host/v1/invitees",
+  tags: ["Meeting host"],
+  summary: "Where may the caller find this project's invitees? (called by meetings-api as the caller)",
+  middleware: [jwtMiddleware, hostAuthzMiddleware],
+  request: { body: { content: { "application/json": { schema: InviteesBodySchema } }, required: true } },
+  responses: {
+    200: {
+      description: "`via` the client company on crm-api, `none` (internal project), `closed` or `missing`",
+      content: { "application/json": { schema: InviteesAnswerSchema } },
+    },
+    400: { description: "Validation failed" },
+    401: { description: "Missing or invalid token" },
+    503: { description: "The authorization service is unavailable" },
+  },
+});
+
 export const meetingHostRouter = new OpenAPIHono<{ Variables: AuthzVariables & { userId: string } }>({
   defaultHook: validationHook,
 });
@@ -125,4 +159,17 @@ meetingHostRouter.openapi(resolveRoute, async (c) => {
     return { id, state: "open" as const, title: row.name, href: `/projects/${row.id}`, hostVisible };
   });
   return c.json({ items }, 200);
+});
+
+meetingHostRouter.openapi(inviteesRoute, async (c) => {
+  const { id } = c.req.valid("json");
+  c.header("Cache-Control", "no-store");
+  const { permissions } = c.get("authz");
+
+  // Existence first, as resolve does: a caller who cannot open projects learns only `closed` / `missing`.
+  const row = await db.project.findUnique({ where: { id }, select: { companyId: true } });
+  if (!row) return c.json({ state: "missing" as const }, 200);
+  if (!hasCapability(permissions, PROJECTS_ACCESS[0], PROJECTS_ACCESS[1])) return c.json({ state: "closed" as const }, 200);
+  if (!row.companyId) return c.json({ state: "none" as const }, 200);
+  return c.json({ state: "via" as const, host: { app: "crm" as const, entityType: "company" as const, entityId: row.companyId } }, 200);
 });
