@@ -75,7 +75,8 @@ with, so that anyone can see who a client is and who owns the relationship.
 - AC-1.6 Two people editing the same company at once cannot silently overwrite each other:
   the second save is refused and the person is asked to reload (ADR 20260807-optimistic-concurrency-version-if-match-cas-amends-0004 posture).
 - AC-1.7 The company page shows its details, its contacts, its deals and its activity
-  timeline (newest first, paginated).
+  timeline (newest first, paginated). It also has a Meetings section (specs/20261126-meeting-scheduling
+  AC-6.2; Amendments 2026-11-26).
 - AC-1.8 When a deal moves to `won`, its company becomes `customer` if it was `prospect`
   or `former` (a recorded change: the company's version goes up). A customer is untouched.
 - AC-1.9 A `customer` with at least one won deal, none won in the last 12 months and no
@@ -251,12 +252,23 @@ funded calls are tracked in the CRM instead of GitLab.
 
 ## Non-goals (v1)
 
-- Email/calendar sync, inbox integration, attachments on activities.
+- Email sync, inbox integration, attachments on activities. (Calendar scheduling was added by
+  specs/20261126-meeting-scheduling; see Amendments 2026-11-26.)
 - Notifications (task assigned to you, deal stage changed) — see decisions D-14.
 - Linking a deal to an EstimAI estimate, generating offers or invoices.
 - Custom fields, configurable stages or probabilities, multiple pipelines.
 - Import/export (CSV), duplicate merging, record-change audit trail beyond the activity log.
 - Per-record visibility (private deals): every CRM user reads everything.
+
+## Amendments
+
+- 2026-11-26 (owner, matteo, decided 2026-11-25/26; specs/20261126-meeting-scheduling, Amends):
+  the Non-goal "Email/calendar sync" becomes "Email sync": a meeting can be scheduled in the
+  organiser's Google Calendar from a deal, a company or a CRM task. The company is now a meetings
+  host, and the company page gains a Meetings section listing the meetings whose host is that
+  company, not its deals' meetings, with "Schedule meeting" and "Start meeting" as for a deal
+  (specs/20261126-meeting-scheduling AC-6.2; specs/20261104-meetings AC-11.7, A23). Nothing else
+  in this spec changes.
 
 ## Open questions (for the product owner)
 

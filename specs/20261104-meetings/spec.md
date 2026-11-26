@@ -13,8 +13,9 @@ approved: 2026-11-04
 > **Positions and owner decisions.** The request left several choices open. Positions of
 > this draft, confirmed or amended by the owner on 2026-11-04:
 > 1. **Capture** is in the browser (microphone, plus the audio of a shared browser tab where
->    the browser allows it), an uploaded recording file, or pasted text. Meeting bots,
->    calendar integration and native apps are non-goals.
+>    the browser allows it), an uploaded recording file, or pasted text. Meeting bots
+>    and native apps are non-goals; scheduling in Google Calendar was added later
+>    (A21, specs/20261126-meeting-scheduling).
 > 2. **Consent** is an explicit attestation by whoever records, recorded on the meeting, and
 >    it is enough: there is no per-company "do not record" flag (owner decision).
 >    Audio is short-lived; transcripts and summaries live until the meeting is deleted.
@@ -219,6 +220,39 @@ was not removed. The spec stays vendor-neutral; the body below is already update
   test (`meetings-api/src/hosts/client.test.ts`) now requires the callable surface to be exactly
   `resolve` and `sendNotice` and the one value export to be `RESOLVE_TIMEOUT_MS`; any other new
   export, value or function, fails it and needs a new amendment. Spec status is unchanged.
+- **A21 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  D1, D10) (Non-goals, header position 1):** calendar integration is no longer a non-goal: a
+  meeting can be scheduled as an event in the creator's Google Calendar (specs/20261126-meeting-scheduling).
+  Meeting bots and Zoom/Teams/Meet apps stay out.
+- **A22 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-6.2, AC-6.3, AC-6.4) (AC-11.1, Domain language "host"):** the registered hosts are the CRM
+  (`deal`, `company`) and Projects (`project`). The company host decides access and host-visible
+  reading as the deal does (`deal:financials`) and receives host notices, like the deal.
+- **A23 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-4.3, AC-5.2, AC-6.5) (AC-11.8):** host notices also report a meeting becoming `cancelled`;
+  that notice carries meeting id, event and creator id (no title and no date-time, like
+  "unlinked").
+- **A24 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-4.3, AC-4.7) (Domain language "meeting status"):** meeting status gains `cancelled`: a
+  scheduled meeting whose calendar event was cancelled before anything was captured; it is
+  read-only.
+- **A25 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-6.2) (AC-11.7):** a company page lists the meetings whose host is that company; it still does
+  not roll up its deals' meetings.
+- **A26 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-2.5, D7) (AC-5.1):** an external participant may carry an email address; on a scheduled
+  meeting it must, and Google (not Operai) sends them the invitation. External participants are
+  still never accounts, never notified by Operai and see nothing in Operai.
+- **A27 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-6.4, AC-6.5, D12) (US-14, AC-14.1, AC-14.11):** the meeting activity is also created for a
+  meeting whose host is a company (on that company, referencing no deal), and shows "Cancelled"
+  for a cancelled meeting; it is still removed only on deletion or unlinking.
+- **A28 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-4.8) (AC-1.7):** the host reference of a scheduled meeting cannot be removed or changed; such
+  a meeting must be cancelled or deleted to leave its host.
+- **A29 — decided by the owner (matteo) 2026-11-25/26 (specs/20261126-meeting-scheduling, Amends;
+  AC-1.3) (AC-1.3):** the date-time may be set in the past, except for a scheduled meeting, whose
+  planned start must be in the future when it is set in Operai.
 
 ## Problem
 
@@ -243,7 +277,7 @@ New terms; see the glossary candidates returned with this spec.
 - **participant** — a person who took part: an **Operai participant** (an active account) or
   an **external participant** (a name, optionally an organisation; never an account).
 - **host** — an Operai app that lets users start and list meetings about its own records
-  (today: CRM, entity type `deal`). **Host reference** = `{app, entity type, entity id}`.
+  (CRM `deal`, `company`; Projects `project`; A18, A22). **Host reference** = `{app, entity type, entity id}`.
   A meeting has at most one. **Standalone** = no host reference.
 - **host notice** — the message a host that opted in receives when a meeting linked to one of
   its entities is linked, changed (title, date-time), relinked, unlinked or deleted. It
@@ -278,7 +312,9 @@ New terms; see the glossary candidates returned with this spec.
 - **frozen meeting** — a meeting whose creator's account is deactivated (US-5).
 - **meeting activity** — the CRM activity of type `meeting` that a host notice creates on a
   deal (US-14).
-- **meeting status** — `draft`, `recording`, `interrupted`, `processing`, `ready`, `failed`.
+- **meeting status** — `draft`, `recording`, `interrupted`, `processing`, `ready`, `failed`,
+  `cancelled` (a scheduled meeting whose event was cancelled before anything was captured;
+  A24, specs/20261126-meeting-scheduling).
 
 ## Constraints
 
@@ -342,7 +378,8 @@ it belongs without retyping context.
 - AC-1.3: Given the form, when title (1-200 characters), format (`in_person` | `online`),
   meeting date-time, language (Italian or English) or source is missing or invalid,
   then nothing is created and the invalid fields are named. The date-time defaults to now and
-  may be set in the past.
+  may be set in the past, except for a scheduled meeting (specs/20261126-meeting-scheduling
+  AC-1.3; A29).
 - AC-1.4: Given a user without `meetings:access`, then the "Start meeting" control is absent
   in every host, the tool is absent from navigation, and a create request is refused with 403.
 - AC-1.5: Given a host reference to an entity that does not exist or that the caller cannot
@@ -353,7 +390,8 @@ it belongs without retyping context.
 - AC-1.7: Given a meeting, when its creator changes or removes the host reference, then the
   new entity must be one the creator can open (AC-1.5 applies), host-granted visibility
   (AC-5.5) follows the new reference on the next request, and the old and new hosts are told
-  (AC-11.8).
+  (AC-11.8). A scheduled meeting's host reference cannot be removed or changed
+  (specs/20261126-meeting-scheduling AC-4.8; A28).
 - AC-1.8: Given a meeting, then only its creator can edit title, date-time, format and host
   reference; the language is fixed once processing has started.
 - AC-1.9: Given a `ready` meeting with speech, then its creator can ask the AI to suggest a title
@@ -511,8 +549,10 @@ so that sensitive conversations (a 1:1, a price discussion) stay with the right 
 **Acceptance criteria:**
 - AC-5.1: Given a meeting, when its creator edits participants, then they can add up to 30:
   active Operai users (picked by live name, ADR 20260807-live-identity-resolution-by-id-fail-soft) and external participants (name 1-100
-  characters, optional organisation up to 100). External participants are not accounts, are
-  never notified and can see nothing.
+  characters, optional organisation up to 100, optional email address). External participants
+  are not accounts, are never notified by Operai and can see nothing. On a scheduled meeting an
+  external participant must have an email address, and Google (not Operai) sends them the
+  invitation (specs/20261126-meeting-scheduling AC-2.5; A26).
 - AC-5.2: Given a meeting, then it can be opened (transcript, summaries, participants,
   attestation, host link) by exactly: its creator; its Operai participants; and, only if
   host-visible (AC-5.5), users who can open the host entity, hold `meetings:access` and hold
@@ -826,10 +866,11 @@ meetings about my records, and optionally to be told when one is created, change
 so that meetings appear where my users work, without the Meetings tool knowing my domain.
 
 **Acceptance criteria:**
-- AC-11.1: Given the set of registered hosts, then in this release it contains exactly the CRM
-  with entity type `deal`; each entry states how the host decides that a user can open the
-  entity, what the host requires for host-visible meetings (CRM: `deal:financials`), and
-  whether it receives host notices (CRM: yes).
+- AC-11.1: Given the set of registered hosts, then in this release it contains the CRM
+  (`deal`, `company`) and Projects (`project`) (A18, A22, specs/20261126-meeting-scheduling);
+  each entry states how the host decides that a user can open the entity, what the host
+  requires for host-visible meetings (CRM: `deal:financials`), and whether it receives host
+  notices (CRM: yes, for the deal and the company alike).
 - AC-11.2: Given a CRM deal page, then it has a "Meetings" section listing the meetings linked
   to exactly that deal that the viewer may open, newest first, with title, date, status,
   number of summaries and creator. If there are none, an empty state shows "Start meeting"
@@ -849,15 +890,18 @@ so that meetings appear where my users work, without the Meetings tool knowing m
   entity, then starting a host-linked meeting is refused with a retry message (never allowed
   unverified) and a standalone meeting can still be started.
 - AC-11.7: Given a deal's company, then in this release the company page does not roll up its
-  deals' meetings.
+  deals' meetings; it lists the meetings whose host is that company
+  (specs/20261126-meeting-scheduling AC-6.2; A25).
 - AC-11.8: Given a host that opted in, then it is sent one host notice when a meeting is
   linked to one of its entities (at creation or later), when the title or date-time of a
   linked meeting changes, when the meeting is relinked (the old entity gets an "unlinked"
   notice and the new one a "linked" notice), when the link is removed, and when the meeting is
   deleted. The "linked" and "changed" notices carry meeting id, title, date-time, event and
   creator id. The "unlinked" and "deleted" notices carry only meeting id, event and creator id:
-  no title and no date-time, so that nothing with a title outlives a deletion (AC-4.6). No
-  notice ever carries transcript, summary, question, answer, participant or attestation data.
+  no title and no date-time, so that nothing with a title outlives a deletion (AC-4.6). A
+  notice is also sent when a meeting becomes `cancelled`; like "unlinked", it carries only
+  meeting id, event and creator id (specs/20261126-meeting-scheduling AC-4.3, AC-5.2, AC-6.5;
+  A23). No notice ever carries transcript, summary, question, answer, participant or attestation data.
 - AC-11.9: Given a host notice that cannot be delivered, then the meeting action that caused it
   is never refused or rolled back; the failure is shown to the creator without blocking
   (non-blocking notice with a "Try again" action) and is not silent.
@@ -903,6 +947,9 @@ history of the relationship in the CRM is complete without logging the meeting t
 - AC-14.1: Given a meeting linked to a CRM deal, when it is created with that link (or later
   linked to it), then the CRM gets one activity of type `meeting` on the deal's company,
   referencing the deal, shown in the deal's and the company's timelines (specs/20261101-crm AC-4.5).
+  A meeting whose host is a company gets the activity on that company, referencing no deal; a
+  cancelled meeting's activity stays and shows "Cancelled" (specs/20261126-meeting-scheduling
+  AC-6.4, AC-6.5; A27).
 - AC-14.2: Given that activity, then its subject is the meeting title, its occurred-at moment
   is the meeting's date-time, and its body is a link to the meeting and nothing else. It never
   contains transcript, summary, question, answer, participant or attestation content, because
@@ -933,7 +980,8 @@ history of the relationship in the CRM is complete without logging the meeting t
 - AC-14.10: Given a frozen meeting (AC-5.11), then its activity stays as it is, and a
   creator-less retry is not offered.
 - AC-14.11: Given a standalone meeting or a host other than the CRM, then no CRM activity is
-  created.
+  created. The CRM's hosts are the deal and the company (specs/20261126-meeting-scheduling
+  AC-6.4; A27).
 
 ### US-15: Attachments give the meeting context (A14)
 
@@ -965,9 +1013,10 @@ transcribes and summarises with that context.
 
 ## Non-goals
 
-- **Meeting bots, calendar integration, Zoom/Teams/Meet apps.** A bot joins as a visible
+- **Meeting bots, Zoom/Teams/Meet apps.** A bot joins as a visible
   attendee, needs per-platform approval and admin consent, and shifts the consent problem;
   a later spec. Platform is also not a field: the tool records audio, not a platform.
+  (Scheduling in Google Calendar was added by specs/20261126-meeting-scheduling; A21.)
 - **Native desktop/mobile apps and system-wide audio capture.** Browser only.
 - **Live transcription or live summary during the meeting.** Everything is after the fact.
 - **Questions or search across meetings (a deal's meetings, all mine).** It changes the

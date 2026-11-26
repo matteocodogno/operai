@@ -56,7 +56,8 @@ moving activities to a shared place costs me nothing.
   repeated or arrives out of order changes nothing.
 - AC-1.4 Given a meeting linked to a deal (specs/20261104-meetings US-14), when it is linked, changed,
   relinked, unlinked or deleted in Meetings, then the deal's meeting activity is created,
-  updated, moved or removed exactly as before.
+  updated, moved or removed exactly as before. (Extended to company hosts and "Cancelled" by
+  specs/20261126-meeting-scheduling AC-6.4, AC-6.5; Amendments 2026-11-26.)
 - AC-1.5 Given the CRM pages (company, contact, deal, Tasks), when the activities cannot be
   reached, then the page still loads and shows that activities are unavailable, instead of
   failing as a whole.
@@ -313,6 +314,17 @@ Technical decisions taken by the user on 2026-11-10, recorded verbatim in substa
 - 2026-11-26 (owner): US-11 added, an email reminder the day before a task is due, removing
   "due-date reminders" from the Non-goals. Owner decisions: assignee and participants, CRM and
   Projects tasks alike, at 08:00 Europe/Zurich.
+- 2026-11-26 (owner, matteo, decided 2026-11-25/26; specs/20261126-meeting-scheduling, Amends):
+  a task shows the meetings scheduled from it (its origin-task meetings), in the CRM and in
+  Projects: "Scheduled meeting: <date-time>", and "Cancelled" when the meeting is cancelled; the
+  date-time is shown to every reader of the task, the meeting's title as a link to it only to
+  those who can open the meeting (specs/20261126-meeting-scheduling AC-6.6, A1). One task may
+  have several such meetings, each shown (AC-6.7); the line disappears when the meeting is
+  deleted. The meeting's host is the task's parent, not the task. A further exception to the
+  Non-goal "Changing CRM activity rules or copy", like the 2026-11-20 and 2026-11-23 entries.
+  AC-1.4 is extended by specs/20261126-meeting-scheduling AC-6.4 and AC-6.5: the meeting
+  activity is also created for a meeting whose host is a company (on that company, no deal),
+  and a cancelled meeting's activity stays and shows "Cancelled".
 
 ## Open questions
 
