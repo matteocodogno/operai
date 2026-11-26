@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { app } from "./index";
+import { Hono } from "hono";
+import { onError } from "./index";
+
+// A test-local app: the shared `app` has its matcher built by earlier test files.
+const app = new Hono();
+app.onError(onError);
 
 const secret = "ada.lovelace@example.com";
 

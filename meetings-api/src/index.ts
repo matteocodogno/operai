@@ -81,7 +81,7 @@ setupOpenAPI(app);
 
 // ─── Global error handler (RFC 7807 Problem JSON) ───────────────────────────
 
-app.onError((err: Error, c: Context) => {
+export const onError = (err: Error, c: Context) => {
   // A ProblemError is a deliberate, typed answer (409 version_conflict, …), not a fault.
   const typed = handleProblemError(err, c.req.path);
   if (typed) return typed;
@@ -108,7 +108,8 @@ app.onError((err: Error, c: Context) => {
     },
     status as 500,
   );
-});
+};
+app.onError(onError);
 
 app.notFound((c) =>
   c.json(
