@@ -1,7 +1,7 @@
 ---
 id: 20261126
 slug: meeting-scheduling
-status: approved
+status: in-progress
 rigor: production
 created: 2026-11-26
 approved: 2026-11-26
