@@ -207,3 +207,119 @@ export function setupTestAuth(): TestAuthHarness {
   installMocks();
   return harness;
 }
+
+// ─── A fake of auth's `POST /system/users/status` (specs/20261126-meeting-scheduling T28) ─────────────────────────────────────
+
+export const USERS_STATUS_TEST_SCOPE = "users.status.read";
+export const USERS_STATUS_TEST_SUB = "system:meetings-api";
+
+const b64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+/** A JWT-shaped (unsigned) service token for the fake: `sub` and a space-delimited `scope` (default: exactly `users.status.read`). */
+export function fakeUsersStatusToken(options: { sub?: string; scope?: string } = {}): string {
+  return `${b64url({ alg: "none" })}.${b64url({ sub: options.sub ?? USERS_STATUS_TEST_SUB, scope: options.scope ?? USERS_STATUS_TEST_SCOPE })}.sig`;
+}
+
+export interface RecordedStatusCall {
+  readonly method: string;
+  readonly path: string;
+  readonly authorization: string | null;
+  /** The `sub` and `scope` read from the Bearer JWT, or null. */
+  readonly sub: string | null;
+  readonly scope: string | null;
+  /** The ids of the parsed body (`null`: it did not parse as `{ ids: string[] }`). */
+  readonly ids: string[] | null;
+  /** What the fake answered. */
+  readonly status: number;
+}
+
+export type StatusFakeMode = "ok" | "down" | "rate_limited" | "malformed" | "bad_status" | "unauthorized_once";
+
+export interface FakeUserStatus {
+  readonly url: string;
+  /** The status answered for an id (default for an id nobody set: `unknown`). */
+  setStatus(id: string, status: "active" | "deleted" | "unknown"): void;
+  mode: StatusFakeMode;
+  readonly calls: RecordedStatusCall[];
+  reset(): void;
+  stop(): Promise<void>;
+}
+
+/**
+ * auth's route as the contract says: service JWT with sub `system:meetings-api` and scope `users.status.read` (403 otherwise),
+ * `{ ids }` of 1..100 strings (422 otherwise), `{ items: [{ id, status }] }` back and nothing else. Listens on 127.0.0.1 only.
+ */
+export function startFakeUserStatus(): FakeUserStatus {
+  const statuses = new Map<string, string>();
+  const calls: RecordedStatusCall[] = [];
+  let unauthorizedDone = false;
+  const state = { mode: "ok" as StatusFakeMode };
+
+  const claims = (authorization: string | null): { sub: string | null; scope: string | null } => {
+    const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
+    const payload = token?.split(".")[1];
+    if (!payload) return { sub: null, scope: null };
+    try {
+      const c = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { sub?: unknown; scope?: unknown };
+      return { sub: typeof c.sub === "string" ? c.sub : null, scope: typeof c.scope === "string" ? c.scope : null };
+    } catch {
+      return { sub: null, scope: null };
+    }
+  };
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      const authorization = req.headers.get("authorization");
+      const { sub, scope } = claims(authorization);
+      let ids: string[] | null = null;
+      try {
+        const body = (await req.json()) as { ids?: unknown };
+        if (Array.isArray(body.ids) && body.ids.every((i) => typeof i === "string")) ids = body.ids as string[];
+      } catch {
+        ids = null;
+      }
+      const answer = (status: number, body?: unknown): Response => {
+        calls.push({ method: req.method, path: url.pathname, authorization, sub, scope, ids, status });
+        return body === undefined ? new Response(null, { status }) : Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+      };
+
+      if (req.method !== "POST" || url.pathname !== "/system/users/status") return answer(404);
+      if (state.mode === "unauthorized_once" && !unauthorizedDone) {
+        unauthorizedDone = true;
+        return answer(401);
+      }
+      if (!authorization || sub === null) return answer(401);
+      if (sub !== USERS_STATUS_TEST_SUB || !(scope ?? "").split(" ").includes(USERS_STATUS_TEST_SCOPE)) return answer(403);
+      if (state.mode === "down") return answer(503);
+      if (state.mode === "rate_limited") return answer(429);
+      if (ids === null || ids.length < 1 || ids.length > 100) return answer(422);
+      if (state.mode === "malformed") return answer(200, { items: "nope" });
+      if (state.mode === "bad_status") return answer(200, { items: ids.map((id) => ({ id, status: "suspended" })) });
+      return answer(200, { items: ids.map((id) => ({ id, status: statuses.get(id) ?? "unknown" })) });
+    },
+  });
+
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    setStatus: (id, status) => void statuses.set(id, status),
+    get mode() {
+      return state.mode;
+    },
+    set mode(mode: StatusFakeMode) {
+      state.mode = mode;
+    },
+    calls,
+    reset() {
+      statuses.clear();
+      calls.length = 0;
+      state.mode = "ok";
+      unauthorizedDone = false;
+    },
+    async stop() {
+      await server.stop(true);
+    },
+  };
+}
