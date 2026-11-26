@@ -566,7 +566,12 @@ describe("SIGTERM drain", () => {
 describe("the handler table", () => {
   it("has a handler for every job kind; until its task lands each fails permanently as not_implemented", async () => {
     const { handlers } = await import("./handlers");
-    expect(Object.keys(handlers).sort()).toEqual(["deliver_host_notice", "prepare_audio", "summarize", "transcribe"]);
+    expect(Object.keys(handlers).sort()).toEqual(
+      [
+        "calendar_channels", "calendar_deactivation", "calendar_reconcile", "calendar_sync", "deliver_host_notice",
+        "deliver_task_notice", "meeting_reminder", "prepare_audio", "schedule_recovery", "summarize", "transcribe",
+      ],
+    );
     const ctx = { job: {}, attempt: 1, attemptId: null, signal: new AbortController().signal, commit: async () => ({ committed: false as const }) };
     // Kinds whose task has landed. `summarize` (T94), `deliver_host_notice` (T20) and `transcribe` (T32)
     // are exercised by their own suites and skipped here; the others, given a job with no meeting, refuse with their own code.
