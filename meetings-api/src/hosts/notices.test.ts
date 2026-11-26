@@ -292,3 +292,200 @@ describe("until-delivered policy: unlinked and deleted", () => {
     expect(await kit.db.meetingJob.count()).toBe(0);
   });
 });
+
+// ─── specs/20261126-meeting-scheduling T12 (AC-5.9, AC-6.4, AC-6.5, AC-10.2) ──────────────────────────────────────────
+// What reaches the host is asserted at the `send` seam, i.e. on the exact `HostNotice` handed to the client. The client's JSON
+// body and the fake host's strict key list are `hosts/client.ts` and `test-support/fakeHost.ts` (T11); see the report's DRIFT.
+
+describe("scheduling: cancelled, company, scheduled, changed-only-when-different, until-delivered changes", () => {
+  type Seen = { host: string; notice: Record<string, unknown> };
+  let seen: Seen[];
+  let setDeps: typeof import("./notices").setNoticeDepsForTests;
+  const until = async (cond: () => Promise<boolean>, ms = 3_000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (await cond()) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error("condition not met in time");
+  };
+
+  beforeEach(async () => {
+    const { buildRegistry } = await import("./registry");
+    const notices = await import("./notices");
+    setDeps = notices.setNoticeDepsForTests;
+    seen = [];
+    setDeps({
+      registry: buildRegistry({ production: false, crmApiUrl: kit.fake.url, projectsApiUrl: kit.fake.url }),
+      tokens: null,
+      send: async (host, notice) => {
+        seen.push({ host: `${host.app}/${host.entityType}`, notice: notice as unknown as Record<string, unknown> });
+        return { state: "delivered", applied: true };
+      },
+    });
+  });
+  afterEach(() => setDeps(null));
+
+  const DEAL = { app: "crm", entityType: "deal", entityId: "d1" } as const;
+  const COMPANY = { app: "crm", entityType: "company", entityId: "c1" } as const;
+  const sent = () => seen.map((s) => s.notice as { event: string; seq: number; meeting: Record<string, unknown>; entity: Record<string, unknown> });
+
+  it("cancelled carries no title and no start: id, creator id and nulls only, until-delivered, with its retry job", async () => {
+    const m = await seed({ hostApp: "crm", hostEntityType: "deal", hostEntityId: "d1" });
+    const id = (await record(m, { event: "cancelled" }, DEAL))!;
+    expect(await kit.db.hostNotice.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      event: "cancelled",
+      title: null,
+      startsAt: null,
+      scheduled: false,
+      policy: "until_delivered",
+    });
+    expect(await kit.db.meetingJob.findMany()).toMatchObject([{ kind: "deliver_host_notice", noticeId: id, maxAttempts: 1_000_000 }]);
+
+    await deliverNotices([id]);
+    expect(sent()).toHaveLength(1);
+    const wire = sent()[0]!;
+    expect(wire.event).toBe("cancelled");
+    expect(wire.meeting).toEqual({ id: m.id, title: null, startsAt: null, creatorId: "creator" });
+    expect(Object.keys(wire.meeting)).not.toContain("scheduled");
+    expect(await kit.db.hostNotice.count()).toBe(0);
+    expect(await kit.db.meetingJob.count()).toBe(0);
+  });
+
+  it("a company-hosted meeting's notices carry entity.type company, for every event", async () => {
+    const m = await seed({ hostApp: "crm", hostEntityType: "company", hostEntityId: "c1" });
+    // one after the other: a newer linked/changed supersedes an older one that is still waiting
+    await deliverNotices([await record(m, { event: "linked", title: "Kick-off", startsAt: STARTS }, COMPANY)]);
+    await deliverNotices([await record(m, { event: "changed", title: "Kick-off 2", startsAt: STARTS }, COMPANY)]);
+    await deliverNotices([await record(m, { event: "cancelled" }, COMPANY), await record(m, { event: "unlinked" }, COMPANY)]);
+    expect(sent().map((n) => [n.event, n.entity])).toEqual([
+      ["linked", { type: "company", id: "c1" }],
+      ["changed", { type: "company", id: "c1" }],
+      ["cancelled", { type: "company", id: "c1" }],
+      ["unlinked", { type: "company", id: "c1" }],
+    ]);
+    expect(seen.every((s) => s.host === "crm/company")).toBe(true);
+  });
+
+  it("scheduled: true rides linked and changed; without it the key is absent (never false)", async () => {
+    const m = await seed({ hostApp: "crm", hostEntityType: "deal", hostEntityId: "d1" });
+    const a = await record(m, { event: "linked", title: "t", startsAt: STARTS, scheduled: true }, DEAL);
+    await deliverNotices([a]);
+    const b = await record(m, { event: "changed", title: "t2", startsAt: STARTS, scheduled: true }, DEAL);
+    await deliverNotices([b]);
+    const c = await record(m, { event: "changed", title: "t3", startsAt: STARTS, scheduled: false }, DEAL);
+    await deliverNotices([c]);
+    const d = await record(m, { event: "linked", title: "t4", startsAt: STARTS }, DEAL);
+    await deliverNotices([d]);
+
+    const [linked, changed, off, plain] = sent();
+    expect(linked!.meeting).toEqual({ id: m.id, title: "t", startsAt: "2026-11-05T09:00:00.000Z", creatorId: "creator", scheduled: true });
+    expect(changed!.meeting["scheduled"]).toBe(true);
+    for (const n of [off!, plain!]) expect(Object.keys(n.meeting).sort()).toEqual(["creatorId", "id", "startsAt", "title"]);
+  });
+
+  it("a changed whose title and start equal what the host was told writes no notice, no job and spends no seq", async () => {
+    const m = await seed({ hostApp: "crm", hostEntityType: "deal", hostEntityId: "d1" });
+    const was = { title: "Budget review", startsAt: new Date(STARTS) };
+    const none = await record(m, { event: "changed", title: "Budget review", startsAt: new Date(STARTS.getTime()), was }, DEAL);
+    expect(none).toBeNull();
+    expect(await kit.db.hostNotice.count()).toBe(0);
+    expect(await kit.db.meetingJob.count()).toBe(0);
+    expect((await kit.db.meeting.findUniqueOrThrow({ where: { id: m.id } })).hostNoticeSeq).toBe(0);
+
+    const retitled = await record(m, { event: "changed", title: "Budget review 2", startsAt: STARTS, was }, DEAL);
+    const moved = await record(m, { event: "changed", title: "Budget review", startsAt: new Date(STARTS.getTime() + 60_000), was }, DEAL);
+    expect(retitled).not.toBeNull();
+    expect(moved).not.toBeNull();
+    expect(await kit.db.hostNotice.count()).toBe(1); // the second (manual) one superseded the first
+    expect((await kit.db.meeting.findUniqueOrThrow({ where: { id: m.id } })).hostNoticeSeq).toBe(2);
+  });
+
+  it("the project host receives none: no row, no job, no call, no seq", async () => {
+    kit.fake.setEntity("project", "p1", { title: "Site", href: "/projects/p1" });
+    const m = await seed({ hostApp: "projects", hostEntityType: "project", hostEntityId: "p1" });
+    const target = { app: "projects", entityType: "project", entityId: "p1" };
+    const ids = [
+      await record(m, { event: "linked", title: "t", startsAt: STARTS, scheduled: true }, target),
+      await record(m, { event: "changed", title: "t2", startsAt: STARTS }, target),
+      await record(m, { event: "cancelled" }, target),
+      await record(m, { event: "deleted" }, target),
+    ];
+    expect(ids).toEqual([null, null, null, null]);
+    await deliverNotices(ids);
+    expect(seen).toHaveLength(0);
+    expect(await kit.db.hostNotice.count()).toBe(0);
+    expect(await kit.db.meetingJob.count()).toBe(0);
+    expect((await kit.db.meeting.findUniqueOrThrow({ where: { id: m.id } })).hostNoticeSeq).toBe(0);
+  });
+
+  it("a change not made by the creator is until-delivered: queued with the job, and it supersedes a failed manual notice", async () => {
+    const m = await seed({ hostApp: "crm", hostEntityType: "deal", hostEntityId: "d1" });
+    setDeps({
+      registry: (await import("./registry")).buildRegistry({ production: false, crmApiUrl: kit.fake.url }),
+      tokens: null,
+      send: async () => ({ state: "failed", permanent: false, code: "unavailable" }),
+    });
+    const manual = (await record(m, { event: "linked", title: "t", startsAt: STARTS }, DEAL))!;
+    await deliverNotices([manual]);
+    expect((await kit.db.hostNotice.findUniqueOrThrow({ where: { id: manual } })).state).toBe("failed");
+
+    const sync = (await record(m, { event: "changed", title: "Moved in Google", startsAt: STARTS, policy: "until_delivered" }, DEAL))!;
+    expect(await kit.db.hostNotice.findUnique({ where: { id: manual } })).toBeNull();
+    expect(await kit.db.hostNotice.findUniqueOrThrow({ where: { id: sync } })).toMatchObject({ event: "changed", policy: "until_delivered", state: "pending" });
+    expect(await kit.db.meetingJob.findMany()).toMatchObject([{ noticeId: sync, kind: "deliver_host_notice", maxAttempts: 1_000_000, state: "queued" }]);
+  });
+
+  it("an until-delivered changed keeps being retried past the creator path's attempt budget, then settles", async () => {
+    const m = await seed({ hostApp: "crm", hostEntityType: "deal", hostEntityId: "d1" });
+    let failing = true;
+    let calls = 0;
+    setDeps({
+      registry: (await import("./registry")).buildRegistry({ production: false, crmApiUrl: kit.fake.url }),
+      tokens: null,
+      send: async () => {
+        calls += 1;
+        return failing ? { state: "failed", permanent: false, code: "unavailable" } : { state: "delivered", applied: true };
+      },
+    });
+    const id = (await record(m, { event: "changed", title: "t2", startsAt: STARTS, policy: "until_delivered" }, DEAL))!;
+    const clock = { t: Date.now() + 61_000 };
+    const runner = createRunner({ db: kit.db, handlers: { deliver_host_notice: deliverHostNotice }, listenUrl: null, idlePollMs: 60_000, now: () => new Date(clock.t) });
+    const live: Runner[] = [runner];
+    try {
+      const job = () => kit.db.meetingJob.findFirstOrThrow();
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        await runner.tick();
+        await until(async () => calls === attempt && (await job()).state === "queued");
+        clock.t += 7 * 3_600_000; // past the longest back-off
+      }
+      // six failures: the default budget is 3 attempts, and the job is still alive
+      expect(await kit.db.hostNotice.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: "pending", attempts: 6 });
+
+      failing = false;
+      await runner.tick();
+      await until(async () => (await job()).state === "done");
+      expect(await kit.db.hostNotice.count()).toBe(0);
+    } finally {
+      await Promise.all(live.map((r) => r.stop(500)));
+    }
+  });
+
+  it("the retry route is a no-op for a cancelled meeting: nothing is sent and the failed notice stays", async () => {
+    const m = await seed();
+    kit.fake.mode.notices = { status: 500 };
+    setDeps(null); // the real client and the fake host for this one
+    const id = (await record(m, { event: "linked", title: "t", startsAt: STARTS }))!;
+    await deliverNotices([id]);
+    await kit.db.meeting.update({ where: { id: m.id }, data: { status: "cancelled", cancelledAt: new Date(), cancelledVia: "creator" } });
+    kit.fake.reset();
+    kit.fake.mode.notices = {};
+
+    const res = await kit.call("creator", "POST", `/meetings/${m.id}/host-notice/retry`);
+    expect(res.status).toBe(200);
+    expect(kit.fake.notices).toHaveLength(0);
+    expect(await kit.db.hostNotice.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: "failed", attempts: 1 });
+    await retryFailedNotices(m.id);
+    expect(kit.fake.notices).toHaveLength(0);
+  });
+});
