@@ -10,13 +10,16 @@
  * instants are ISO 8601 strings.
  */
 import { resolveLocale } from '@operai/ui'
-import { getAuthBaseUrl } from 'shell/session'
-import { getJson, query, requestJson, sendJson } from './api'
+import { getAuthBaseUrl, getMeetingsApiBaseUrl } from 'shell/session'
+import { ApiError, getJson, query, requestJson, sendJson } from './api'
 import type {
   Agenda,
   AgendaPointInput,
   Attachment,
   AttachmentList,
+  Availability,
+  CalendarEvents,
+  CalendarPreflight,
   ChunkConfirm,
   ConversationTurn,
   DirectoryUser,
@@ -25,6 +28,7 @@ import type {
   HostInfo,
   HostRef,
   HostView,
+  InviteeCandidates,
   Meeting,
   MeetingFolder,
   MeetingFormat,
@@ -36,6 +40,10 @@ import type {
   Page,
   PresignedPost,
   RecordingStart,
+  ScheduleFields,
+  ScheduleInput,
+  SchedulePatch,
+  ScheduleState,
   Speaker,
   Summary,
   SummarySection,
@@ -362,6 +370,104 @@ export const retryQuestion = (id: string, turnId: string) =>
   sendJson<ConversationTurn>(`${meetingPath(id)}/conversation/questions/${enc(turnId)}/retry`, 'POST')
 
 export const clearConversation = (id: string) => sendJson<void>(`${meetingPath(id)}/conversation`, 'DELETE')
+
+// ─── Scheduling (specs/20261126-meeting-scheduling plan.md § API contracts) ─────────────────────────────────
+
+/**
+ * Whether the caller's Google calendar can be acted on, plus the recording notice in both languages (AC-1.9, AC-3.2).
+ * 503 `calendar_unavailable` means the check itself failed (the form's F state), not that the account is refused.
+ */
+export const getCalendarPreflight = (init?: Init) => getJson<CalendarPreflight>('/calendar/v1/preflight', init)
+
+/**
+ * The entity tag a schedule change must carry (`If-Match: "s<n>"`, AC-4.1): `n` is the meeting's `scheduleVersion`, which
+ * `GET …/schedule-state` returns in its body.
+ */
+export const scheduleEntityTag = (scheduleVersion: number): string => {
+  if (!Number.isInteger(scheduleVersion) || scheduleVersion < 0) throw new Error('scheduleVersion must be a non-negative integer')
+  return `"s${scheduleVersion}"`
+}
+
+/** One key for the life of a form, reset only after a definite failure (AC-1.6): a retry then creates nothing twice. */
+export const newIdempotencyKey = (): string => crypto.randomUUID()
+
+/** A POST that must be repeatable: the server answers the same meeting for the same key (200 on a repeat, 201 the first time). */
+const postIdempotent = <T>(path: string, body: unknown, idempotencyKey: string): Promise<T> => {
+  if (idempotencyKey.trim() === '') throw new Error('An Idempotency-Key is required to schedule a meeting')
+  return requestJson<T>(getMeetingsApiBaseUrl(), path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(body),
+  })
+}
+
+/**
+ * Creates a `draft` meeting and its calendar event in one step (AC-1.4). 422 `validation { errors[] }` and the host / origin
+ * / `calendar_not_available` codes, 409 `schedule_in_progress`, 502 `calendar_refused`, 503 `calendar_unavailable`: in every
+ * failure nothing was created (AC-1.5), so the same `idempotencyKey` may be sent again.
+ */
+export const scheduleMeeting = (input: ScheduleInput, idempotencyKey: string) =>
+  postIdempotent<Meeting>('/meetings/schedule', input, idempotencyKey)
+
+/** Puts an existing hosted draft in the calendar with the form's current values (AC-7.1); every error of `scheduleMeeting` plus 409 `not_draft` / `already_scheduled` / `no_host`. */
+export const addMeetingToCalendar = (id: string, fields: ScheduleFields, idempotencyKey: string) =>
+  postIdempotent<Meeting>(`${meetingPath(id)}/schedule`, fields, idempotencyKey)
+
+/**
+ * Changes the schedule of a scheduled draft (AC-4.1, AC-4.2). Sends `If-Match: "s<scheduleVersion>"`: 428 when it is absent,
+ * 412 `stale` or 409 `calendar_changed` when the meeting changed meanwhile, 502/503 with nothing changed.
+ */
+export const updateSchedule = (id: string, scheduleVersion: number, patch: SchedulePatch) =>
+  requestJson<Meeting>(getMeetingsApiBaseUrl(), `${meetingPath(id)}/schedule`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'If-Match': scheduleEntityTag(scheduleVersion) },
+    body: JSON.stringify(patch),
+  })
+
+/** Cancels the event and the meeting (AC-4.3): 409 `not_draft` / `not_scheduled` / `already_cancelled`, 502/503 with nothing changed. */
+export const cancelMeeting = (id: string) => sendJson<Meeting>(`${meetingPath(id)}/cancel`, 'POST')
+
+/**
+ * The database's view of a scheduled meeting, for the 60 s poll (AC-5.4). With `ifNoneMatch` (the `ETag` of the previous
+ * answer) a 304 resolves `null`: nothing changed.
+ */
+export async function getScheduleState(id: string, ifNoneMatch?: string, init: Init = {}): Promise<ScheduleState | null> {
+  // `apiFetch` spreads `init.headers` as a plain record, so a `Headers` instance would be lost: normalise to one.
+  const headers: Record<string, string> = Object.fromEntries(new Headers(init.headers))
+  if (ifNoneMatch !== undefined) headers['If-None-Match'] = ifNoneMatch
+  try {
+    return await getJson<ScheduleState>(`${meetingPath(id)}/schedule-state`, { ...init, headers })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 304) return null
+    throw error
+  }
+}
+
+/** The titles of the meetings the caller can open; the rest are absent, indistinguishably (task lines, AC-6.6). At most 50 ids. */
+export const lookupMeetings = (ids: string[], init?: Init) =>
+  requestJson<{ items: { id: string; title: string }[] }>(getMeetingsApiBaseUrl(), '/meetings/lookup', {
+    ...init,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  })
+
+/** The host company's contacts that have an email; `none` for a project without a client company (AC-2.2, AC-2.3). */
+export const getInviteeCandidates = (app: string, type: string, id: string, init?: Init) =>
+  getJson<InviteeCandidates>(`${hostPath(app, type, id)}/invitee-candidates`, init)
+
+/** The caller's own Google events of `[from, to)` (at most 8 days) with the Operai join, and the fallback list (AC-8.2, AC-8.6). */
+export const listCalendarEvents = (from: string, to: string, init?: Init) =>
+  getJson<CalendarEvents>(`/calendar/v1/events${query({ from, to })}`, init)
+
+/** Free/busy of 1..31 users over `[from, to)` (at most 50 h): busy intervals only, `unknown` per user otherwise (AC-8.4, AC-8.5). */
+export const getAvailability = (body: { from: string; to: string; userIds: string[] }, init?: Init) =>
+  requestJson<Availability>(getMeetingsApiBaseUrl(), '/calendar/v1/availability', {
+    ...init,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 
 // ─── Erase (capability meeting:erase) ───────────────────────────────────────
 

@@ -44,6 +44,7 @@ const en = {
       processing: 'Processing',
       ready: 'Ready',
       failed: 'Failed',
+      cancelled: 'Cancelled',
     },
     summary: {
       generating: 'Generating',
@@ -155,6 +156,7 @@ const it: typeof en = {
       processing: 'In elaborazione',
       ready: 'Pronta',
       failed: 'Non riuscita',
+      cancelled: 'Annullata',
     },
     summary: {
       generating: 'In generazione',

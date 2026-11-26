@@ -47,7 +47,7 @@ const en = {
   empty: {
     none: {
       title: 'No meetings yet',
-      body: 'Meetings you create or take part in appear here.',
+      body: 'Meetings you create, schedule or take part in appear here.',
     },
     filtered: {
       title: 'No meetings match',
@@ -102,7 +102,7 @@ const it: typeof en = {
   empty: {
     none: {
       title: 'Nessuna riunione',
-      body: 'Le riunioni che crei o a cui partecipi compaiono qui.',
+      body: 'Le riunioni che crei, pianifichi o a cui partecipi compaiono qui.',
     },
     filtered: {
       title: 'Nessuna riunione corrisponde',

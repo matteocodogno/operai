@@ -3,6 +3,7 @@ const en = {
   panel: {
     title: 'Meetings',
     start: 'Start meeting',
+    schedule: 'Schedule meeting',
     link: 'Link an existing meeting',
     loading: 'Loading meetings…',
     listLabel: 'Meetings on this record',
@@ -13,8 +14,10 @@ const en = {
     someHidden: "Some meetings can't be shown right now. Meetings you created or took part in are listed.",
     empty: {
       title: 'No meetings yet',
-      body: (entity: string) => `Meetings started from this ${entity} appear here.`,
+      body: (entity: string) => `Meetings started or scheduled from this ${entity} appear here.`,
     },
+    /** Company host only: the panel lists the company's own meetings (AC-6.2). */
+    companyHint: "Meetings of this company's deals are listed on each deal.",
     row: {
       meta: (date: string, creator: string) => `${date} · ${creator}`,
       summaries: (n: number) => (n === 1 ? '1 summary' : `${n} summaries`),
@@ -64,6 +67,7 @@ const it: typeof en = {
   panel: {
     title: 'Riunioni',
     start: 'Avvia riunione',
+    schedule: 'Pianifica riunione',
     link: 'Collega una riunione esistente',
     loading: 'Caricamento delle riunioni…',
     listLabel: 'Riunioni su questo elemento',
@@ -75,8 +79,9 @@ const it: typeof en = {
       'Alcune riunioni non si possono mostrare al momento. Sono elencate le riunioni che hai creato o a cui hai partecipato.',
     empty: {
       title: 'Nessuna riunione',
-      body: (entity) => `Le riunioni avviate da questo elemento (${entity}) compaiono qui.`,
+      body: (entity) => `Le riunioni avviate o pianificate da questo elemento (${entity}) compaiono qui.`,
     },
+    companyHint: "Le riunioni delle trattative di questa azienda sono elencate su ciascuna trattativa.",
     row: {
       meta: (date, creator) => `${date} · ${creator}`,
       summaries: (n) => (n === 1 ? '1 riassunto' : `${n} riassunti`),

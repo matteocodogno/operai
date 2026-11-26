@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
   CAN_CREATOR_DRAFT,
+  CAN_CREATOR_SCHEDULED,
   CAN_NONE,
+  cancelledMeeting,
   fakeApi,
   meeting,
+  meetingRow,
   page,
   participantMeeting,
   problem,
   readyMeeting,
+  scheduleRoutes,
+  scheduledMeeting,
+  scheduledRow,
 } from './fakeApi'
 
 const call = async (api: ReturnType<typeof fakeApi>, url: string, init?: RequestInit) => {
@@ -97,5 +103,117 @@ describe('fixtures', () => {
     expect(ready.audio.state).toBe('kept')
     expect(ready.consent?.noticeVersion).toBe('2026-11-01')
     expect(ready.can.capture).toBe(false)
+  })
+})
+
+describe('scheduling fixtures', () => {
+  it('an unscheduled meeting has no event, no planned time and no cancellation, and no schedule action', () => {
+    const draft = meeting()
+    expect(draft).toMatchObject({ scheduled: false, schedule: null, cancelled: null, plannedStart: null, plannedEnd: null })
+    expect(draft.can).toMatchObject({ editSchedule: false, cancel: false, addToCalendar: false })
+    expect(meetingRow()).toMatchObject({ scheduled: false, plannedStart: null, plannedEnd: null })
+  })
+
+  it('a scheduled draft is a draft with a calendar event: planned range, answers, host and the schedule actions', () => {
+    const scheduled = scheduledMeeting()
+    expect(scheduled.status).toBe('draft')
+    expect(scheduled.schedule).toMatchObject({ following: true, timeZone: 'Europe/Rome' })
+    expect(scheduled.can).toEqual(CAN_CREATOR_SCHEDULED)
+    expect(scheduled.can).toMatchObject({ editSchedule: true, cancel: true, link: false, edit: false })
+    expect(scheduled.participants.map((participant) => participant.answer)).toEqual(['accepted', 'noAnswer'])
+    expect(scheduledRow()).toMatchObject({ scheduled: true, status: 'draft' })
+  })
+
+  it('a cancelled meeting can do nothing but be deleted by its creator (AC-4.7)', () => {
+    const cancelled = cancelledMeeting()
+    expect(cancelled.status).toBe('cancelled')
+    expect(cancelled.cancelled).toMatchObject({ via: 'creator' })
+    expect(cancelled.can).toEqual({ ...CAN_NONE, deleteMeeting: true })
+  })
+
+  it('an Operai participant of a scheduled meeting has no email; an external has one (AC-2.5)', () => {
+    const [operai, external] = scheduledMeeting().participants
+    expect(operai).not.toHaveProperty('email')
+    expect(external).toMatchObject({ kind: 'external', email: 'marie@acme.example' })
+  })
+})
+
+describe('scheduleRoutes (the contract rules a page test can rely on)', () => {
+  const FIELDS = { title: 'Kick-off', plannedStart: '2026-12-01T09:00:00.000Z', plannedEnd: '2026-12-01T10:00:00.000Z' }
+  const send = (api: ReturnType<typeof fakeApi>, path: string, method: string, headers: Record<string, string>, body?: unknown) =>
+    call(api, `http://x.test${path}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+
+  it('answers the preflight as available, with the recording notice in both languages', async () => {
+    const { body } = await call(fakeApi(scheduleRoutes()), 'http://x.test/calendar/v1/preflight')
+    expect(body).toMatchObject({ calendar: 'available', recordingNotice: { en: expect.any(String), it: expect.any(String) } })
+  })
+
+  it('creates on the first Idempotency-Key (201), answers the SAME meeting for the same key and body (200), one meeting', async () => {
+    const api = fakeApi(scheduleRoutes())
+    const first = await send(api, '/meetings/schedule', 'POST', { 'Idempotency-Key': 'k1' }, FIELDS)
+    const again = await send(api, '/meetings/schedule', 'POST', { 'Idempotency-Key': 'k1' }, FIELDS)
+    expect(first.status).toBe(201)
+    expect(again.status).toBe(200)
+    expect((again.body as { id: string }).id).toBe((first.body as { id: string }).id)
+    const other = await send(api, '/meetings/schedule', 'POST', { 'Idempotency-Key': 'k2' }, FIELDS)
+    expect((other.body as { id: string }).id).not.toBe((first.body as { id: string }).id)
+  })
+
+  it('the same key with a different body is 422 idempotency_key_reused; no key at all is refused', async () => {
+    const api = fakeApi(scheduleRoutes())
+    await send(api, '/meetings/schedule', 'POST', { 'Idempotency-Key': 'k1' }, FIELDS)
+    const reused = await send(api, '/meetings/schedule', 'POST', { 'Idempotency-Key': 'k1' }, { ...FIELDS, title: 'Other' })
+    expect(reused).toMatchObject({ status: 422, body: { code: 'idempotency_key_reused' } })
+    expect((await send(api, '/meetings/schedule', 'POST', {}, FIELDS)).status).toBe(422)
+  })
+
+  it('a change needs If-Match: 428 without it, 412 stale for an old version, 200 and a bumped version for the current', async () => {
+    const api = fakeApi(scheduleRoutes())
+    expect((await send(api, '/meetings/m1/schedule', 'PATCH', {}, { title: 'x' })).status).toBe(428)
+    expect(await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s5"' }, { title: 'x' })).toMatchObject({
+      status: 412,
+      body: { code: 'stale' },
+    })
+    expect((await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s0"' }, { title: 'Moved' })).body).toMatchObject({ title: 'Moved' })
+    // The version moved on, so the same tag is now stale.
+    expect((await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s0"' }, { title: 'again' })).status).toBe(412)
+    expect((await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s1"' }, { title: 'again' })).status).toBe(200)
+  })
+
+  it('schedule-state answers 304 for the entity tag it just gave, and the new version after a change', async () => {
+    const api = fakeApi(scheduleRoutes())
+    const first = await api('http://x.test/meetings/m1/schedule-state')
+    const tag = first.headers.get('ETag')!
+    const notModified = await api('http://x.test/meetings/m1/schedule-state', { headers: { 'If-None-Match': tag } })
+    expect(notModified.status).toBe(304)
+    await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s0"' }, { title: 'x' })
+    expect((await api('http://x.test/meetings/m1/schedule-state', { headers: { 'If-None-Match': tag } })).status).toBe(200)
+  })
+
+  it('cancel answers the cancelled meeting; lookup echoes only what it is asked; routes can be overridden', async () => {
+    const api = fakeApi({
+      ...scheduleRoutes(),
+      'POST /meetings/:id/cancel': () => ({ status: 503, body: problem(503, 'calendar_unavailable') }),
+    })
+    expect(await send(api, '/meetings/m1/cancel', 'POST', {})).toMatchObject({ status: 503, body: { code: 'calendar_unavailable' } })
+    const plain = fakeApi(scheduleRoutes())
+    expect((await send(plain, '/meetings/m1/cancel', 'POST', {})).body).toMatchObject({ status: 'cancelled' })
+    expect((await send(plain, '/meetings/lookup', 'POST', {}, { ids: ['a', 'b'] })).body).toEqual({
+      items: [
+        { id: 'a', title: 'Meeting a' },
+        { id: 'b', title: 'Meeting b' },
+      ],
+    })
+  })
+
+  it('serves the host candidates, the calendar and the availability with the plan shapes', async () => {
+    const api = fakeApi(scheduleRoutes())
+    expect((await call(api, 'http://x.test/hosts/crm/deal/d1/invitee-candidates')).body).toMatchObject({ state: 'ok', organisation: 'Acme' })
+    expect((await call(api, 'http://x.test/calendar/v1/events?from=a&to=b')).body).toMatchObject({ google: 'ok', operaiMeetings: [] })
+    expect((await send(api, '/calendar/v1/availability', 'POST', {}, {})).body).toMatchObject({ items: [{ state: 'known' }, { state: 'known' }] })
   })
 })

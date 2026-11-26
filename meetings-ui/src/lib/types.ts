@@ -21,7 +21,11 @@ export type HostView = HostRef & {
 
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: 25 }
 
-export type DerivedStatus = 'draft' | 'recording' | 'interrupted' | 'processing' | 'ready' | 'failed'
+/**
+ * `cancelled` is a status of its own (AC-4.7, scheduling plan N5): a scheduled meeting whose event was cancelled
+ * from Operai, from Google or by the creator's deactivation. It is read-only and only its creator can delete it.
+ */
+export type DerivedStatus = 'draft' | 'recording' | 'interrupted' | 'processing' | 'ready' | 'failed' | 'cancelled'
 
 export type MeetingFormat = 'in_person' | 'online'
 export type MeetingLanguage = 'en' | 'it'
@@ -39,6 +43,11 @@ export type MeetingRow = {
   role: 'creator' | 'participant'
   summaryCount: number
   creator: PersonRef
+  /** A calendar event exists for it (scheduling plan, row additions N7). "Scheduled" is a flag, not a status. */
+  scheduled: boolean
+  /** The planned range of a scheduled meeting, ISO 8601 with offset; null while unscheduled. */
+  plannedStart: string | null
+  plannedEnd: string | null
   /** The caller's OWN folder for this meeting (ADR 20261113-personal-meeting-folders); only `GET /meetings` carries it. */
   folderId?: string | null
 }
@@ -51,9 +60,24 @@ export type MeetingFolder = {
   meetingCount: number
 }
 
+/** An invitee's answer to the Google invitation (AC-5.4); `noAnswer` is a value, not an absence. */
+export type InviteeAnswer = 'accepted' | 'declined' | 'tentative' | 'noAnswer'
+
+/**
+ * `answer` is null while the meeting is unscheduled and for the organiser; an external's `email` is null until one is
+ * given (it is optional on an unscheduled draft, AC-2.5). An Operai participant's address is never returned. Both
+ * additions are optional in the type: absent reads as null (a server or a fixture that predates scheduling).
+ */
 export type Participant =
-  | { id: string; kind: 'operai'; person: PersonRef }
-  | { id: string; kind: 'external'; name: string; organisation: string | null }
+  | { id: string; kind: 'operai'; person: PersonRef; answer?: InviteeAnswer | null }
+  | {
+      id: string
+      kind: 'external'
+      name: string
+      organisation: string | null
+      email?: string | null
+      answer?: InviteeAnswer | null
+    }
 
 /** What the caller may do on this meeting, decided by the server (plan G1, G5): the UI never re-derives it. */
 export type MeetingCan = {
@@ -71,6 +95,12 @@ export type MeetingCan = {
   summarise: boolean
   ask: boolean
   retryHostNotice: boolean
+  /** Creator, scheduled `draft` (AC-4.1, AC-4.6). */
+  editSchedule: boolean
+  /** Creator, scheduled `draft` (AC-4.3). */
+  cancel: boolean
+  /** Creator, hosted `draft` with no event (AC-7.2). */
+  addToCalendar: boolean
 }
 
 export type Meeting = Omit<MeetingRow, 'role'> & {
@@ -95,6 +125,24 @@ export type Meeting = Omit<MeetingRow, 'role'> & {
   transcriptVersion: number
   capabilities: 'resolved' | 'unavailable'
   can: MeetingCan
+  /** A calendar event exists for it. A scheduled meeting stays `draft` until it is recorded. */
+  scheduled: boolean
+  schedule: MeetingSchedule | null
+  /** Set once `status` is `cancelled`: when, and by whom (AC-4.7, AC-10.1). */
+  cancelled: { at: string; via: 'creator' | 'google' | 'deactivation' } | null
+}
+
+/** The calendar side of a scheduled meeting (plan § Meeting view additions). */
+export type MeetingSchedule = {
+  plannedStart: string
+  plannedEnd: string
+  /** IANA zone the creator scheduled it in. */
+  timeZone: string
+  organiser: PersonRef
+  /** False once the meeting is no longer `draft`: "The event no longer follows this meeting" (AC-4.6). */
+  following: boolean
+  /** When the answers were last read from Google; null before the first sync. */
+  lastSyncedAt: string | null
 }
 
 /** The public part of a host registration, from `GET /hosts` (plan § Host integration contract). */
@@ -300,3 +348,83 @@ export type AttachmentList = { attachments: Attachment[]; can: { edit: boolean }
 /** The caller's own notes on a meeting: a rich-text document (null and `version` 0 while there are none yet). */
 export type NotesDoc = { type: 'doc'; content?: unknown[]; [key: string]: unknown }
 export type Notes = { content: NotesDoc | null; version: number; updatedAt: string | null }
+
+// ─── Scheduling (specs/20261126-meeting-scheduling plan.md § API contracts) ─────────────────────
+
+/** `GET /calendar/v1/preflight`: `unavailable` = the account has no usable calendar (AC-1.9); a failed check is a 503. */
+export type CalendarPreflight = {
+  calendar: 'available' | 'unavailable'
+  /** The recording notice in both languages, from the server's one constant (AC-3.2): never written in the UI. */
+  recordingNotice: { en: string; it: string }
+}
+
+/** A person invited to a scheduled meeting; the creator is never listed (the server refuses it). */
+export type ScheduleParticipantInput =
+  | { kind: 'user'; userId: string }
+  | { kind: 'external'; name: string; organisation?: string; email: string }
+
+/** The form's values, as `POST /meetings/schedule` and `POST /meetings/{id}/schedule` take them (the host is the first's only). */
+export type ScheduleFields = {
+  title: string
+  format: MeetingFormat
+  language: MeetingLanguage
+  /** ISO 8601, in the future. */
+  plannedStart: string
+  /** After `plannedStart`, at most 3 hours later. */
+  plannedEnd: string
+  /** IANA name of the viewer's zone. */
+  timeZone: string
+  /** At most 30. */
+  participants: ScheduleParticipantInput[]
+}
+
+export type ScheduleInput = ScheduleFields & {
+  host: HostRef
+  /** The task this meeting is scheduled from (AC-1.2). */
+  originTaskId?: string
+}
+
+/** `PATCH /meetings/{id}/schedule`: only what changed. */
+export type SchedulePatch = Partial<ScheduleFields>
+
+/** `GET /meetings/{id}/schedule-state`: the database's view, never Google's; what the polling hook compares. */
+export type ScheduleState = {
+  status: DerivedStatus
+  scheduled: true
+  plannedStart: string
+  plannedEnd: string
+  title: string
+  scheduleVersion: number
+  lastSyncedAt: string | null
+  answers: { participantId: string; answer: InviteeAnswer }[]
+}
+
+/** `GET /hosts/{app}/{type}/{id}/invitee-candidates`: the host company's contacts with an email (AC-2.2, AC-2.3). */
+export type InviteeCandidates =
+  | { state: 'ok'; organisation: string; contacts: { key: string; name: string; email: string }[] }
+  | { state: 'none' }
+
+/** One event of the viewer's own Google calendar; `operai` only when the viewer can open the meeting (AC-8.3). */
+export type CalendarEvent = {
+  id: string
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  declined: boolean
+  operai: { meetingId: string; host: HostView | null } | null
+}
+
+/** `GET /calendar/v1/events`: `google` says whether `events` is Google's answer; `operaiMeetings` is the fallback (AC-8.6). */
+export type CalendarEvents = {
+  google: 'ok' | 'unavailable' | 'not_available'
+  events: CalendarEvent[]
+  operaiMeetings: MeetingRow[]
+}
+
+export type BusyInterval = { start: string; end: string }
+
+/** One person's free/busy: busy intervals only, never what the events are (AC-8.4); `unknown` for any reason (AC-8.5). */
+export type AvailabilityItem = { userId: string; state: 'known'; busy: BusyInterval[] } | { userId: string; state: 'unknown' }
+
+export type Availability = { items: AvailabilityItem[] }

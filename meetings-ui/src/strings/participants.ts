@@ -12,6 +12,19 @@ const en = {
     edit: 'Edit participants',
     saved: 'Participants saved',
   },
+  /** An external participant's address, shown as a second line (never an Operai person's, AC-2.5). */
+  email: 'Email',
+  answersUpdated: (relative: string) => `Answers updated ${relative}`,
+  answersPending: 'Answers appear once Google Calendar has been read.',
+  googleInviteesNote: 'Invitees changed in Google Calendar are not added here.',
+  /** The invitee's answer to the Google invitation: text + glyph, with a visually hidden prefix (AC-5.4). */
+  answer: {
+    prefix: 'Answer:',
+    accepted: 'Accepted',
+    declined: 'Declined',
+    tentative: 'Maybe',
+    none: 'No answer',
+  },
   visibility: {
     label: (host: string) => `Also visible to people who can open ${host}`,
     /** The label with the host's own continuation phrase ("… and can see deal financials"). */
@@ -71,6 +84,17 @@ const it: typeof en = {
     count: (n: number, max: number) => `${n} di ${max} partecipanti`,
     edit: 'Modifica partecipanti',
     saved: 'Partecipanti salvati',
+  },
+  email: 'Email',
+  answersUpdated: (relative) => `Risposte aggiornate ${relative}`,
+  answersPending: 'Le risposte compaiono dopo la prima lettura di Google Calendar.',
+  googleInviteesNote: 'Gli invitati modificati in Google Calendar non vengono aggiunti qui.',
+  answer: {
+    prefix: 'Risposta:',
+    accepted: 'Accettato',
+    declined: 'Rifiutato',
+    tentative: 'Forse',
+    none: 'Nessuna risposta',
   },
   visibility: {
     label: (host: string) => `Visibile anche a chi può aprire ${host}`,

@@ -14,13 +14,19 @@
  */
 import { vi } from 'vitest'
 import type {
+  Availability,
+  CalendarEvent,
+  CalendarEvents,
+  CalendarPreflight,
   ConversationTurn,
   HostInfo,
   HostView,
+  InviteeCandidates,
   Meeting,
   MeetingCan,
   MeetingRow,
   PersonRef,
+  ScheduleState,
   Summary,
   Template,
   Transcript,
@@ -112,6 +118,9 @@ export const CAN_NONE: MeetingCan = {
   summarise: false,
   ask: false,
   retryHostNotice: false,
+  editSchedule: false,
+  cancel: false,
+  addToCalendar: false,
 }
 
 /** What a creator holding `meetings:access` may do on a fresh draft. */
@@ -166,6 +175,11 @@ export const meeting = (overrides: Partial<Meeting> = {}): Meeting => ({
   transcriptVersion: 1,
   capabilities: 'resolved',
   can: CAN_CREATOR_DRAFT,
+  scheduled: false,
+  plannedStart: null,
+  plannedEnd: null,
+  schedule: null,
+  cancelled: null,
   ...overrides,
 })
 
@@ -194,6 +208,9 @@ export const meetingRow = (overrides: Partial<MeetingRow> = {}): MeetingRow => (
   role: 'creator',
   summaryCount: 1,
   creator: ADA,
+  scheduled: false,
+  plannedStart: null,
+  plannedEnd: null,
   ...overrides,
 })
 
@@ -361,3 +378,209 @@ export const turn = (overrides: Partial<ConversationTurn> = {}): ConversationTur
   createdAt: '2026-11-03T11:05:00.000Z',
   ...overrides,
 })
+
+// ─── Scheduling (specs/20261126-meeting-scheduling plan.md § API contracts) ─────────────────────
+
+export const PLANNED_START = '2026-12-01T09:00:00.000Z'
+export const PLANNED_END = '2026-12-01T10:00:00.000Z'
+
+/** What the creator may do on a scheduled draft: the schedule actions, no "Edit details", no relinking (AC-4.6, AC-4.8). */
+export const CAN_CREATOR_SCHEDULED: MeetingCan = {
+  ...CAN_NONE,
+  changeSource: true,
+  manageParticipants: true,
+  capture: true,
+  deleteMeeting: true,
+  editSchedule: true,
+  cancel: true,
+}
+
+/** A scheduled draft seen by its creator: a host, a colleague who accepted and an external who has not answered. */
+export const scheduledMeeting = (overrides: Partial<Meeting> = {}): Meeting =>
+  meeting({
+    startsAt: PLANNED_START,
+    scheduled: true,
+    plannedStart: PLANNED_START,
+    plannedEnd: PLANNED_END,
+    schedule: {
+      plannedStart: PLANNED_START,
+      plannedEnd: PLANNED_END,
+      timeZone: 'Europe/Rome',
+      organiser: ADA,
+      following: true,
+      lastSyncedAt: '2026-11-26T08:00:00.000Z',
+    },
+    host: hostView(),
+    participants: [
+      { id: 'p1', kind: 'operai', person: GRACE, answer: 'accepted' },
+      {
+        id: 'p2',
+        kind: 'external',
+        name: 'Marie Curie',
+        organisation: 'Acme',
+        email: 'marie@acme.example',
+        answer: 'noAnswer',
+      },
+    ],
+    can: CAN_CREATOR_SCHEDULED,
+    ...overrides,
+  })
+
+/** What cancelling leaves: read-only, and only the creator may still delete it (AC-4.7). */
+export const cancelledMeeting = (overrides: Partial<Meeting> = {}): Meeting =>
+  scheduledMeeting({
+    status: 'cancelled',
+    cancelled: { at: '2026-11-27T08:00:00.000Z', via: 'creator' },
+    can: { ...CAN_NONE, deleteMeeting: true },
+    ...overrides,
+  })
+
+export const scheduledRow = (overrides: Partial<MeetingRow> = {}): MeetingRow =>
+  meetingRow({
+    status: 'draft',
+    startsAt: PLANNED_START,
+    scheduled: true,
+    plannedStart: PLANNED_START,
+    plannedEnd: PLANNED_END,
+    summaryCount: 0,
+    ...overrides,
+  })
+
+export const preflight = (overrides: Partial<CalendarPreflight> = {}): CalendarPreflight => ({
+  calendar: 'available',
+  recordingNotice: {
+    en: 'This meeting may be recorded.',
+    it: 'Questa riunione potrebbe essere registrata.',
+  },
+  ...overrides,
+})
+
+export const scheduleState = (overrides: Partial<ScheduleState> = {}): ScheduleState => ({
+  status: 'draft',
+  scheduled: true,
+  plannedStart: PLANNED_START,
+  plannedEnd: PLANNED_END,
+  title: 'Kick-off with Acme',
+  scheduleVersion: 0,
+  lastSyncedAt: '2026-11-26T08:00:00.000Z',
+  answers: [
+    { participantId: 'p1', answer: 'accepted' },
+    { participantId: 'p2', answer: 'noAnswer' },
+  ],
+  ...overrides,
+})
+
+export const inviteeCandidates = (overrides: Partial<Extract<InviteeCandidates, { state: 'ok' }>> = {}): InviteeCandidates => ({
+  state: 'ok',
+  organisation: 'Acme',
+  contacts: [{ key: 'c1', name: 'Marie Curie', email: 'marie@acme.example' }],
+  ...overrides,
+})
+
+export const calendarEvent = (overrides: Partial<CalendarEvent> = {}): CalendarEvent => ({
+  id: 'ev1',
+  title: 'Dentist',
+  start: '2026-12-01T13:00:00.000Z',
+  end: '2026-12-01T14:00:00.000Z',
+  allDay: false,
+  declined: false,
+  operai: null,
+  ...overrides,
+})
+
+export const calendarEvents = (overrides: Partial<CalendarEvents> = {}): CalendarEvents => ({
+  google: 'ok',
+  events: [calendarEvent()],
+  operaiMeetings: [],
+  ...overrides,
+})
+
+export const availability = (overrides: Partial<Availability> = {}): Availability => ({
+  items: [
+    { userId: ADA.id, state: 'known', busy: [] },
+    { userId: GRACE.id, state: 'known', busy: [{ start: '2026-12-01T09:30:00.000Z', end: '2026-12-01T10:30:00.000Z' }] },
+  ],
+  ...overrides,
+})
+
+const headerOf = (init: RequestInit | undefined, name: string): string | null => new Headers(init?.headers).get(name)
+
+const bodyOf = (init: RequestInit | undefined): unknown =>
+  typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined
+
+/**
+ * The scheduling routes with the server's contract rules, for a page test to spread into `fakeApi({ ...scheduleRoutes(), … })`
+ * and override per route. State is per call: a created meeting is remembered under its `Idempotency-Key`, so the same key
+ * answers 200 with the same meeting (AC-1.6) and a different body under it answers 422 `idempotency_key_reused`; a
+ * `PATCH …/schedule` needs `If-Match: "s<n>"` (428 without it, 412 `stale` when `n` is not the current version) and bumps it.
+ */
+export function scheduleRoutes(options: { meeting?: Meeting } = {}): Record<string, FakeHandler> {
+  const created = new Map<string, { body: string; meeting: Meeting }>()
+  const versions = new Map<string, number>()
+  let sequence = 0
+
+  const create = (path: string, init: RequestInit | undefined, build: () => Meeting): FakeAnswer => {
+    const key = headerOf(init, 'Idempotency-Key')
+    if (key === null || key === '') return { status: 422, body: problem(422, 'validation', { errors: [{ field: 'Idempotency-Key', code: 'required' }] }) }
+    const body = JSON.stringify(bodyOf(init))
+    const seen = created.get(`${path} ${key}`)
+    if (seen !== undefined) {
+      return seen.body === body
+        ? { status: 200, body: seen.meeting, headers: { ETag: '"s0"' } }
+        : { status: 422, body: problem(422, 'idempotency_key_reused') }
+    }
+    const made = build()
+    created.set(`${path} ${key}`, { body, meeting: made })
+    versions.set(made.id, 0)
+    return { status: 201, body: made, headers: { ETag: '"s0"' } }
+  }
+
+  return {
+    'GET /calendar/v1/preflight': () => ({ status: 200, body: preflight() }),
+    'POST /meetings/schedule': (_url, init) =>
+      create('/meetings/schedule', init, () => {
+        const input = bodyOf(init) as { title: string; plannedStart: string; plannedEnd: string; host: { app: string; entityType: string; entityId: string } }
+        sequence += 1
+        return scheduledMeeting({
+          id: `m-scheduled-${sequence}`,
+          title: input.title,
+          startsAt: input.plannedStart,
+          plannedStart: input.plannedStart,
+          plannedEnd: input.plannedEnd,
+        })
+      }),
+    'POST /meetings/:id/schedule': (url, init, params) =>
+      create(url.pathname, init, () => scheduledMeeting({ ...(options.meeting ?? {}), id: params['id']! })),
+    'PATCH /meetings/:id/schedule': (_url, init, params) => {
+      const id = params['id']!
+      const ifMatch = headerOf(init, 'If-Match')
+      if (ifMatch === null) return { status: 428, body: problem(428, 'precondition_required') }
+      const current = versions.get(id) ?? 0
+      if (ifMatch !== `"s${current}"`) return { status: 412, body: problem(412, 'stale') }
+      versions.set(id, current + 1)
+      return {
+        status: 200,
+        body: { ...(options.meeting ?? scheduledMeeting({ id })), ...(bodyOf(init) as object) },
+        headers: { ETag: `"s${current + 1}"` },
+      }
+    },
+    'POST /meetings/:id/cancel': (_url, _init, params) => ({
+      status: 200,
+      body: cancelledMeeting({ id: params['id']! }),
+    }),
+    'GET /meetings/:id/schedule-state': (_url, init, params) => {
+      const version = versions.get(params['id']!) ?? 0
+      const etag = `"s${version}.0"`
+      return headerOf(init, 'If-None-Match') === etag
+        ? { status: 304, headers: { ETag: etag } }
+        : { status: 200, body: scheduleState({ scheduleVersion: version }), headers: { ETag: etag } }
+    },
+    'POST /meetings/lookup': (_url, init) => {
+      const { ids } = bodyOf(init) as { ids: string[] }
+      return { status: 200, body: { items: ids.map((id) => ({ id, title: `Meeting ${id}` })) } }
+    },
+    'GET /hosts/:app/:type/:id/invitee-candidates': () => ({ status: 200, body: inviteeCandidates() }),
+    'GET /calendar/v1/events': () => ({ status: 200, body: calendarEvents() }),
+    'POST /calendar/v1/availability': () => ({ status: 200, body: availability() }),
+  }
+}

@@ -16,6 +16,34 @@ const en = {
     editDetails: 'Edit details',
     deleteMeeting: 'Delete meeting',
   },
+  /** The mark of a meeting with a calendar event (`ScheduledBadge`): a flag, not a status. */
+  scheduled: 'Scheduled',
+  /** The same word as `common.status.meeting.cancelled`, which the `StatusBadge` renders (a test keeps them equal). */
+  status: {
+    cancelled: 'Cancelled',
+  },
+  cancelledBanner:
+    'This meeting was cancelled. Nothing can be recorded or changed. The creator can delete it.',
+  cancel: {
+    action: 'Cancel meeting',
+    title: 'Cancel this meeting?',
+    body: 'The calendar event is cancelled and Google tells the invitees. The meeting stays here, read-only, until you delete it.',
+    keep: 'Keep meeting',
+    busy: 'Cancelling…',
+    saved: 'Meeting cancelled. Google told the invitees.',
+    failed: 'The calendar could not be reached. The meeting was not cancelled. Try again.',
+  },
+  delete: {
+    calendarLine: 'Its calendar event is cancelled and Google tells the invitees.',
+    calendarFailed: 'Nothing was deleted. The calendar could not be reached. Try again.',
+  },
+  /** What the page says when the 60 s read finds Google changed something (polite live region, F8). */
+  polling: {
+    timeChanged: (range: string) => `The planned time changed in Google Calendar: ${range}`,
+    titleChanged: (title: string) => `The title changed in Google Calendar: ${title}`,
+    cancelled: 'This meeting was cancelled in Google Calendar.',
+    refreshFailed: "We couldn't refresh the calendar answers",
+  },
   format: {
     in_person: 'In person',
     online: 'Online',
@@ -57,6 +85,12 @@ const en = {
       consent: 'Consent',
       access: 'Your access',
     },
+    /** Replaces the *Date and time* fact for a scheduled meeting (its value is the planned range). */
+    plannedTime: 'Planned time',
+    calendar: 'Calendar',
+    calendarEvent: (name: string) => `Google Calendar event, organised by ${name}`,
+    eventDetached: 'The event no longer follows this meeting.',
+    eventCancelled: 'Event cancelled',
     deletedUser: 'Deleted user',
     unknownUser: 'Unknown user',
     host: {
@@ -137,6 +171,31 @@ const it: typeof en = {
     editDetails: 'Modifica dettagli',
     deleteMeeting: 'Elimina riunione',
   },
+  scheduled: 'Pianificata',
+  status: {
+    cancelled: 'Annullata',
+  },
+  cancelledBanner:
+    "Questa riunione è stata annullata. Non si può registrare né modificare nulla. Chi l'ha creata può eliminarla.",
+  cancel: {
+    action: 'Annulla riunione',
+    title: 'Annullare questa riunione?',
+    body: "L'evento in calendario viene annullato e Google avvisa gli invitati. La riunione resta qui, in sola lettura, finché non la elimini.",
+    keep: 'Mantieni la riunione',
+    busy: 'Annullamento…',
+    saved: 'Riunione annullata. Google ha avvisato gli invitati.',
+    failed: 'Impossibile raggiungere il calendario. La riunione non è stata annullata. Riprova.',
+  },
+  delete: {
+    calendarLine: 'Il suo evento in calendario viene annullato e Google avvisa gli invitati.',
+    calendarFailed: 'Non è stato eliminato nulla. Impossibile raggiungere il calendario. Riprova.',
+  },
+  polling: {
+    timeChanged: (range) => `L'orario previsto è cambiato in Google Calendar: ${range}`,
+    titleChanged: (title) => `Il titolo è cambiato in Google Calendar: ${title}`,
+    cancelled: 'Questa riunione è stata annullata in Google Calendar.',
+    refreshFailed: 'Non siamo riusciti ad aggiornare le risposte del calendario',
+  },
   format: {
     in_person: 'Di persona',
     online: 'Online',
@@ -179,6 +238,11 @@ const it: typeof en = {
       consent: 'Consenso',
       access: 'Il tuo accesso',
     },
+    plannedTime: 'Orario previsto',
+    calendar: 'Calendario',
+    calendarEvent: (name) => `Evento di Google Calendar, organizzato da ${name}`,
+    eventDetached: "L'evento non segue più questa riunione.",
+    eventCancelled: 'Evento annullato',
     deletedUser: 'Utente eliminato',
     unknownUser: 'Utente sconosciuto',
     host: {

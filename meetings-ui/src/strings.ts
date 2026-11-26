@@ -12,6 +12,7 @@ import { agenda } from './strings/agenda'
 import { attachments } from './strings/attachments'
 import { ask } from './strings/ask'
 import { audio } from './strings/audio'
+import { calendar } from './strings/calendar'
 import { capture } from './strings/capture'
 import { common } from './strings/common'
 import { consent } from './strings/consent'
@@ -26,6 +27,7 @@ import { nav } from './strings/nav'
 import { notes } from './strings/notes'
 import { newMeeting } from './strings/newMeeting'
 import { participants } from './strings/participants'
+import { schedule } from './strings/schedule'
 import { summaries } from './strings/summaries'
 import { templates } from './strings/templates'
 import { text } from './strings/text'
@@ -38,6 +40,7 @@ export const en = {
   ask: ask.en,
   attachments: attachments.en,
   audio: audio.en,
+  calendar: calendar.en,
   capture: capture.en,
   common: common.en,
   consent: consent.en,
@@ -52,6 +55,7 @@ export const en = {
   notes: notes.en,
   newMeeting: newMeeting.en,
   participants: participants.en,
+  schedule: schedule.en,
   summaries: summaries.en,
   templates: templates.en,
   text: text.en,
@@ -65,6 +69,7 @@ export const it: typeof en = {
   ask: ask.it,
   attachments: attachments.it,
   audio: audio.it,
+  calendar: calendar.it,
   capture: capture.it,
   common: common.it,
   consent: consent.it,
@@ -79,6 +84,7 @@ export const it: typeof en = {
   notes: notes.it,
   newMeeting: newMeeting.it,
   participants: participants.it,
+  schedule: schedule.it,
   summaries: summaries.it,
   templates: templates.it,
   text: text.it,

@@ -5,6 +5,7 @@ const en = {
   landmarkLabel: 'Meetings sections',
   tabs: {
     meetings: 'Meetings',
+    calendar: 'Calendar',
     templates: 'Templates',
     erase: 'Erase',
   },
@@ -23,6 +24,7 @@ const it: typeof en = {
   landmarkLabel: 'Sezioni delle riunioni',
   tabs: {
     meetings: 'Riunioni',
+    calendar: 'Calendario',
     templates: 'Modelli',
     erase: 'Elimina',
   },

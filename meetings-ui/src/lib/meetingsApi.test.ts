@@ -7,7 +7,9 @@ vi.mock('shell/session', () => ({
 }))
 
 import { apiFetch } from 'shell/session'
+import { ApiError } from './api'
 import * as api from './meetingsApi'
+import type { ScheduleFields, ScheduleInput } from './types'
 
 beforeEach(() => {
   vi.mocked(apiFetch).mockReset()
@@ -22,8 +24,29 @@ type Row = {
   url: string
   body?: unknown
   ifMatch?: string
+  /** Further request headers the contract fixes (`Idempotency-Key`, `If-None-Match`). */
+  headers?: Record<string, string>
   /** What the server answers, when the client reads the body (the default is `{}`). */
   reply?: unknown
+}
+
+const SCHEDULE_FIELDS: ScheduleFields = {
+  title: 'Kick-off',
+  format: 'online',
+  language: 'it',
+  plannedStart: '2026-12-01T09:00:00.000Z',
+  plannedEnd: '2026-12-01T10:00:00.000Z',
+  timeZone: 'Europe/Rome',
+  participants: [
+    { kind: 'user', userId: 'u2' },
+    { kind: 'external', name: 'Marie Curie', email: 'marie@acme.example' },
+  ],
+}
+
+const SCHEDULE_INPUT: ScheduleInput = {
+  ...SCHEDULE_FIELDS,
+  host: { app: 'crm', entityType: 'deal', entityId: 'd1' },
+  originTaskId: 't1',
 }
 
 const POST = 'POST'
@@ -379,6 +402,65 @@ const ROWS: Row[] = [
     method: DELETE,
     url: '/meetings/m1/conversation',
   },
+  // Scheduling (specs/20261126-meeting-scheduling)
+  { name: 'getCalendarPreflight', call: () => api.getCalendarPreflight(), method: GET, url: '/calendar/v1/preflight' },
+  {
+    name: 'scheduleMeeting',
+    call: () => api.scheduleMeeting(SCHEDULE_INPUT, 'key-1'),
+    method: POST,
+    url: '/meetings/schedule',
+    body: SCHEDULE_INPUT,
+    headers: { 'Idempotency-Key': 'key-1' },
+  },
+  {
+    name: 'addMeetingToCalendar',
+    call: () => api.addMeetingToCalendar('m 1', SCHEDULE_FIELDS, 'key-2'),
+    method: POST,
+    url: '/meetings/m%201/schedule',
+    body: SCHEDULE_FIELDS,
+    headers: { 'Idempotency-Key': 'key-2' },
+  },
+  {
+    name: 'updateSchedule',
+    call: () => api.updateSchedule('m1', 3, { title: 'Moved', plannedStart: '2026-12-02T09:00:00.000Z' }),
+    method: PATCH,
+    url: '/meetings/m1/schedule',
+    body: { title: 'Moved', plannedStart: '2026-12-02T09:00:00.000Z' },
+    ifMatch: '"s3"',
+  },
+  { name: 'cancelMeeting', call: () => api.cancelMeeting('m1'), method: POST, url: '/meetings/m1/cancel' },
+  {
+    name: 'getScheduleState',
+    call: () => api.getScheduleState('m1'),
+    method: GET,
+    url: '/meetings/m1/schedule-state',
+  },
+  {
+    name: 'lookupMeetings',
+    call: () => api.lookupMeetings(['m1', 'm2']),
+    method: POST,
+    url: '/meetings/lookup',
+    body: { ids: ['m1', 'm2'] },
+  },
+  {
+    name: 'getInviteeCandidates',
+    call: () => api.getInviteeCandidates('crm', 'deal', 'd 1'),
+    method: GET,
+    url: '/hosts/crm/deal/d%201/invitee-candidates',
+  },
+  {
+    name: 'listCalendarEvents',
+    call: () => api.listCalendarEvents('2026-11-30T00:00:00+01:00', '2026-12-07T00:00:00+01:00'),
+    method: GET,
+    url: '/calendar/v1/events?from=2026-11-30T00%3A00%3A00%2B01%3A00&to=2026-12-07T00%3A00%3A00%2B01%3A00',
+  },
+  {
+    name: 'getAvailability',
+    call: () => api.getAvailability({ from: '2026-12-01T06:00:00.000Z', to: '2026-12-01T19:00:00.000Z', userIds: ['u1', 'u2'] }),
+    method: POST,
+    url: '/calendar/v1/availability',
+    body: { from: '2026-12-01T06:00:00.000Z', to: '2026-12-01T19:00:00.000Z', userIds: ['u1', 'u2'] },
+  },
   // Erase
   {
     name: 'listEraseMeetings',
@@ -392,12 +474,14 @@ describe('every exported function is covered by this table', () => {
   it('lists each function of the client exactly once (a new route without a row fails here)', () => {
     const exported = Object.keys(api).filter((key) => typeof api[key as keyof typeof api] === 'function')
     const withRows = ROWS.map((row) => row.name)
-    expect(withRows.sort()).toEqual([...exported.filter((name) => name !== 'listDirectory')].sort())
+    // Not routes: the directory is tested below, and the two scheduling helpers are pure functions.
+    const notRoutes = ['listDirectory', 'scheduleEntityTag', 'newIdempotencyKey']
+    expect(withRows.sort()).toEqual([...exported.filter((name) => !notRoutes.includes(name))].sort())
   })
 })
 
 describe('the plan route table', () => {
-  it.each(ROWS)('$name sends $method $url', async ({ call, method, url, body, ifMatch, reply }) => {
+  it.each(ROWS)('$name sends $method $url', async ({ call, method, url, body, ifMatch, reply, headers: extra }) => {
     if (reply !== undefined) {
       vi.mocked(apiFetch).mockImplementation(async () => new Response(JSON.stringify(reply), { status: 200 }))
     }
@@ -409,6 +493,7 @@ describe('the plan route table', () => {
     else expect(init?.body).toBeUndefined()
     const headers = (init?.headers ?? {}) as Record<string, string>
     expect(headers['If-Match']).toBe(ifMatch)
+    for (const [name, value] of Object.entries(extra ?? {})) expect(headers[name]).toBe(value)
   })
 
   it('answers with the parsed JSON body', async () => {
@@ -477,5 +562,74 @@ describe('listDirectory (the participant picker, plan G9)', () => {
   it('never narrows by appId: a participant needs no tool grant (AC-10.4)', async () => {
     await api.listDirectory()
     expect(String(vi.mocked(apiFetch).mock.calls[0]![0])).not.toContain('appId')
+  })
+})
+
+describe('scheduling requests (specs/20261126-meeting-scheduling)', () => {
+  const headersOf = (index = 0) => (vi.mocked(apiFetch).mock.calls[index]![1] as RequestInit).headers as Record<string, string>
+
+  it('both schedule POSTs send the Idempotency-Key, and no other precondition', async () => {
+    await api.scheduleMeeting(SCHEDULE_INPUT, 'k-a')
+    await api.addMeetingToCalendar('m1', SCHEDULE_FIELDS, 'k-b')
+    expect(headersOf(0)).toEqual({ 'Content-Type': 'application/json', 'Idempotency-Key': 'k-a' })
+    expect(headersOf(1)).toEqual({ 'Content-Type': 'application/json', 'Idempotency-Key': 'k-b' })
+  })
+
+  it('refuses to send a schedule POST without a key: a retry could then create the meeting twice (AC-1.6)', () => {
+    expect(() => api.scheduleMeeting(SCHEDULE_INPUT, '')).toThrow(/Idempotency-Key/)
+    expect(() => api.addMeetingToCalendar('m1', SCHEDULE_FIELDS, '   ')).toThrow(/Idempotency-Key/)
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  it('newIdempotencyKey gives a fresh UUID each time', () => {
+    const [a, b] = [api.newIdempotencyKey(), api.newIdempotencyKey()]
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(a).not.toBe(b)
+  })
+
+  it('a change carries If-Match "s<scheduleVersion>" (and 0 is a version)', async () => {
+    await api.updateSchedule('m1', 0, { title: 'x' })
+    expect(headersOf()['If-Match']).toBe('"s0"')
+  })
+
+  it('scheduleEntityTag refuses a version that is not a whole non-negative number', () => {
+    expect(api.scheduleEntityTag(12)).toBe('"s12"')
+    for (const bad of [-1, 1.5, Number.NaN]) expect(() => api.scheduleEntityTag(bad)).toThrow()
+  })
+
+  it('a refused schedule reaches the caller as an ApiError with the Problem code (nothing was created)', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      new Response(JSON.stringify({ type: 'about:blank', title: 'Bad Gateway', status: 502, code: 'calendar_refused' }), {
+        status: 502,
+      }),
+    )
+    const error = await api.scheduleMeeting(SCHEDULE_INPUT, 'k').catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 502, code: 'calendar_refused' })
+  })
+
+  it('getScheduleState sends If-None-Match as a plain header record (apiFetch spreads it) and reads the state', async () => {
+    const state = { status: 'draft', scheduled: true, scheduleVersion: 4 }
+    vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify(state), { status: 200 }))
+    await expect(api.getScheduleState('m1', '"s4.1"', { headers: { 'X-Test': '1' } })).resolves.toEqual(state)
+    expect(headersOf()).toEqual({ 'x-test': '1', 'If-None-Match': '"s4.1"' })
+  })
+
+  it('a 304 from schedule-state is "nothing changed": null, not an error', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 304 }))
+    await expect(api.getScheduleState('m1', '"s4.1"')).resolves.toBeNull()
+  })
+
+  it('any other failure of schedule-state still throws (the polling hook counts it)', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify({ status: 503, title: 'x', code: 'calendar_unavailable' }), { status: 503 }))
+    await expect(api.getScheduleState('m1')).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('availability passes the abort signal of a debounced call', async () => {
+    const controller = new AbortController()
+    await api.getAvailability({ from: 'a', to: 'b', userIds: ['u1'] }, { signal: controller.signal })
+    const init = vi.mocked(apiFetch).mock.calls[0]![1] as RequestInit
+    expect(init.signal).toBe(controller.signal)
+    expect(init.method).toBe('POST')
   })
 })
