@@ -2,9 +2,14 @@
  * Service-token client (specs/20261104-meetings, copied from crm-api; ADR 20261006-scoped-service-jwt-fourth-notify-caller/0049).
  * Exchanges `SERVICE_CLIENT_ID`/`SERVICE_CLIENT_SECRET` for the 5-minute RS256
  * service JWT `auth POST /system/service-token` mints. meetings-api uses it as
- * `system:meetings-api` for two things (scopes `notifications.push` and
- * `host-notices.send`, never `emails.send`, AC-12.4): the Bearer credential for
- * notify-api's `/system/notifications` and for a host's notice endpoint.
+ * `system:meetings-api` for three things (scopes `notifications.push`,
+ * `host-notices.send` and, since specs/20261126-meeting-scheduling, `task-meetings.write`;
+ * never `emails.send`, AC-12.4): the Bearer credential for notify-api's
+ * `/system/notifications`, for a host's notice endpoint and for activities-api's
+ * `/system/v1/task-meetings/*` (the origin-task line, `calendar/taskNotices.ts`). The
+ * token carries every scope `auth`'s `SERVICE_CLIENTS` entry for `meetings-api` grants:
+ * the scope is the client entry's business, not a request parameter, and the
+ * receiving route is the one that checks it.
  *
  * - Cached in memory; refetched once the token is within 60 s of expiry.
  * - SINGLE-FLIGHT: concurrent callers share one in-flight exchange (a burst of
