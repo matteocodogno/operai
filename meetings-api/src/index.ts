@@ -19,7 +19,7 @@ import { eraseRouter } from "./erase/erase.routes";
 import { systemHostsRouter } from "./system/hosts.routes";
 import { calendarRouter } from "./calendar/calendar.routes";
 import { requestLogger } from "./lib/logger";
-import { handleProblemError, problem, validationHook } from "./lib/problem";
+import { handleProblemError, problem, titleFor, validationHook } from "./lib/problem";
 import { setupOpenAPI } from "./openapi/registry";
 import { createS3Client } from "./lib/storage";
 import { runStartupChecks } from "./lib/startupChecks";
@@ -101,7 +101,7 @@ app.onError((err: Error, c: Context) => {
   return c.json(
     {
       type: `https://httpstatuses.com/${status}`,
-      title: status === 500 ? "Internal Server Error" : err.message,
+      title: titleFor(status),
       status,
       detail: env.NODE_ENV === "development" ? err.message : "An unexpected error occurred",
       instance: c.req.path,

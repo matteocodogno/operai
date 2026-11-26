@@ -24,15 +24,23 @@ const TITLES: Record<number, string> = {
   405: "Method Not Allowed",
   409: "Conflict",
   410: "Gone",
+  412: "Precondition Failed",
   413: "Payload Too Large",
   415: "Unsupported Media Type",
   422: "Unprocessable Entity",
   428: "Precondition Required",
   429: "Too Many Requests",
   500: "Internal Server Error",
+  501: "Not Implemented",
   502: "Bad Gateway",
   503: "Service Unavailable",
+  504: "Gateway Timeout",
 };
+
+/** The fixed title for a status; never derived from an error message. */
+export function titleFor(status: number): string {
+  return TITLES[status] ?? "Error";
+}
 
 /** Members the standard shape owns; an `extras` key can never overwrite them. */
 const RESERVED = ["type", "title", "status", "detail", "instance", "code"];
@@ -60,7 +68,7 @@ export function problemBody(
     // Extension members first so the standard ones always win.
     ...extras,
     type: `https://httpstatuses.com/${init.status}`,
-    title: TITLES[init.status] ?? "Error",
+    title: titleFor(init.status),
     status: init.status,
     detail: init.detail,
     instance,
