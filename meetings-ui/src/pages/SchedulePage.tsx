@@ -780,7 +780,7 @@ function ScheduleForm({ meeting, onReload }: { meeting: Meeting | null; onReload
 
       {stale && (
         <div ref={failureRef} tabIndex={-1} data-testid="meetings-schedule-stale">
-          <StaleWriteBanner onReload={() => onReload?.()} />
+          <StaleWriteBanner onReload={() => onReload?.()} body={t.stale} />
         </div>
       )}
 

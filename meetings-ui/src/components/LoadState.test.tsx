@@ -88,4 +88,17 @@ describe('StaleWriteBanner', () => {
     await userEvent.click(screen.getByRole('button', { name: en.common.reload }))
     expect(onReload).toHaveBeenCalledTimes(1)
   })
+
+  it('says the generic sentence unless the caller passes its own body', () => {
+    const { rerender } = render(<StaleWriteBanner onReload={() => undefined} />)
+    const banner = screen.getByTestId('meetings-stale-write')
+    expect(banner.textContent).toContain(en.common.staleWrite.body)
+    expect(banner.textContent).toContain(en.common.staleWrite.title)
+
+    rerender(<StaleWriteBanner onReload={() => undefined} body={en.schedule.stale} />)
+    const own = screen.getByTestId('meetings-stale-write')
+    expect(own.textContent).toContain(en.schedule.stale)
+    expect(own.textContent).not.toContain(en.common.staleWrite.body)
+    expect(own.textContent).toContain(en.common.staleWrite.title)
+  })
 })

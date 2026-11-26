@@ -6,6 +6,7 @@ import {
   PageHeader,
   StatusBadge,
   Tabs,
+  VisuallyHidden,
   buttonClassName,
   formatDateTime,
   formatDateTimeRange,
@@ -32,6 +33,7 @@ import StatusPanels from '../components/meeting/StatusPanels'
 import SummariesPanel from '../components/summaries/SummariesPanel'
 import TranscriptView from '../components/transcript/TranscriptView'
 import { usePolling } from '../hooks/usePolling'
+import { isFollowingGoogle, useScheduleState } from '../hooks/useScheduleState'
 import { useResource } from '../hooks/useResource'
 import PermissionDenied from '../components/PermissionDenied'
 import { statusOf } from '../lib/errors'
@@ -209,8 +211,11 @@ type MeetingViewProps = {
   arrival: Arrival
 }
 
-/** How the person got here, from the history state the creating page set: `meetingCreated` (T-new) or `meetingScheduled` (T42). */
-type Arrival = 'created' | 'scheduled' | null
+/**
+ * How the person got here, from the history state the page before set: `meetingCreated` (new meeting), `meetingScheduled`
+ * (scheduled, T42) or `meetingScheduleUpdated` (a schedule edit was saved, T43).
+ */
+type Arrival = 'created' | 'scheduled' | 'updated' | null
 
 type Dialog = 'edit' | 'delete' | 'deleteRecording' | 'cancel' | null
 
@@ -222,7 +227,13 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
   const headingRef = useFocusOnMount<HTMLHeadingElement>()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [saved, setSaved] = useState<string | null>(
-    arrival === 'scheduled' ? strings.schedule.saved.created : arrival === 'created' ? t.saved.created : null,
+    arrival === 'scheduled'
+      ? strings.schedule.saved.created
+      : arrival === 'updated'
+        ? strings.schedule.saved.updated
+        : arrival === 'created'
+          ? t.saved.created
+          : null,
   )
   const [refreshFailed, setRefreshFailed] = useState(false)
   // A dialog that ends with its opener gone (cancelled, stale) hands focus to the heading, so it is never lost (S2).
@@ -271,6 +282,10 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
     [id],
   )
   usePolling(watch, { ...POLL, enabled: isWatched(meeting), until: (next) => !isWatched(next) })
+
+  // A scheduled draft follows Google Calendar (AC-5.1 to AC-5.4): read every minute while the tab shows, never under a dialog.
+  const following = isFollowingGoogle(meeting)
+  const google = useScheduleState({ meeting, replace, enabled: following && dialog === null })
 
   const { can } = meeting
   const cancelled = meeting.status === 'cancelled'
@@ -384,6 +399,16 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
             onChanged={(next) => changed(next, next.hostNotice === null ? t.hostNotice.saved : undefined)}
           />
         )}
+        {following && google.failed && (
+          <Banner
+            tone="warning"
+            onRetry={google.retry}
+            retryLabel={strings.common.retry}
+            data-testid="meetings-schedule-state-failed"
+          >
+            {t.polling.refreshFailed}
+          </Banner>
+        )}
         {refreshFailed && (
           <Banner tone="warning" onRetry={() => void refresh()} retryLabel={strings.common.retry}>
             {t.banners.refreshFailed}
@@ -398,6 +423,10 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
           </Banner>
         )}
         {saved !== null && <Saved message={saved} onDismiss={() => setSaved(null)} />}
+        {/* What Google changed, said politely and without moving focus (F8). Always mounted, so a first announcement is heard. */}
+        <VisuallyHidden live role="status" data-testid="meetings-google-announcement">
+          {google.announcement}
+        </VisuallyHidden>
 
         {/* A cancelled meeting has no capture panel, no tabs and nothing to write (AC-4.7): the banner is the state, and what was attached or noted stays readable. */}
         {!cancelled && <StatusPanels meeting={meeting} onChanged={changed} onRefresh={() => void refresh()} />}
@@ -484,11 +513,15 @@ export default function MeetingPage({ listPath }: MeetingPageProps) {
   const fetcher = useCallback((signal: AbortSignal) => getMeeting(id, { signal }), [id])
   const resource = useResource(fetcher)
   // NewMeetingPage navigates here with `meetingCreated` in the history state.
-  // SchedulePage navigates here with `meetingScheduled`, NewMeetingPage with `meetingCreated`.
+  // SchedulePage navigates here with `meetingScheduled` (new) or `meetingScheduleUpdated` (an edit), NewMeetingPage with `meetingCreated`.
   const arrival = useRouterState({
     select: (state): Arrival => {
-      const flags = state.location.state as { meetingCreated?: boolean; meetingScheduled?: boolean } | undefined
-      return flags?.meetingScheduled === true ? 'scheduled' : flags?.meetingCreated === true ? 'created' : null
+      const flags = state.location.state as
+        | { meetingCreated?: boolean; meetingScheduled?: boolean; meetingScheduleUpdated?: boolean }
+        | undefined
+      if (flags?.meetingScheduled === true) return 'scheduled'
+      if (flags?.meetingScheduleUpdated === true) return 'updated'
+      return flags?.meetingCreated === true ? 'created' : null
     },
   })
 

@@ -63,8 +63,11 @@ export function LoadFailure({ error, onRetry, notFound }: LoadFailureProps) {
   )
 }
 
-/** A write refused because the record changed meanwhile (409 version_conflict / 428): reload, then retry. */
-export function StaleWriteBanner({ onReload }: { onReload: () => void }) {
+/**
+ * A write refused because the record changed meanwhile (409 version_conflict / 428): reload, then retry.
+ * `body` replaces the generic sentence where the page knows who changed it (the schedule page: Google Calendar, T47).
+ */
+export function StaleWriteBanner({ onReload, body }: { onReload: () => void; body?: string }) {
   return (
     <Banner
       tone="danger"
@@ -74,7 +77,7 @@ export function StaleWriteBanner({ onReload }: { onReload: () => void }) {
       retryLabel={strings.common.reload}
       retryTestId="meetings-stale-write-reload"
     >
-      {strings.common.staleWrite.body}
+      {body ?? strings.common.staleWrite.body}
     </Banner>
   )
 }

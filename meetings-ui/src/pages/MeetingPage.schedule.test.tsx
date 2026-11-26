@@ -7,7 +7,7 @@
  * dialog and the read-only cancelled state.
  */
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { formatDateTimeRange } from '@operai/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +26,7 @@ import {
   meeting,
   problem,
   readyMeeting,
+  scheduleRoutes,
   scheduledMeeting,
 } from '../test-support/fakeApi'
 import type { FakeHandler } from '../test-support/fakeApi'
@@ -40,6 +41,7 @@ vi.mock('shell/session', () => ({
   navigateSuite: session.navigateSuite,
   registerNavigationBlocker: () => () => undefined,
   usePermissions: () => ({ epoch: 0, apps: ['meetings'], roles: [], departments: [], permissions: [] }),
+  useSession: () => ({ data: { user: { id: 'u-ada', name: 'Ada Lovelace' } } }),
 }))
 
 // The cards other tasks own: stubs that only say they were mounted.
@@ -156,6 +158,21 @@ describe('MeetingPage: a scheduled draft (S2)', () => {
     await loaded('/meetings/m/m1', false, { meetingScheduled: true })
     expect(screen.getByText(en.schedule.saved.created)).not.toBeNull()
     expect(screen.queryByText(t.saved.created)).toBeNull()
+  })
+
+  it('confirms "Schedule updated" after an edit was saved, and puts focus on the heading like the other confirmations', async () => {
+    serve(scheduledMeeting())
+    await loaded('/meetings/m/m1', false, { meetingScheduleUpdated: true })
+    expect(screen.getByTestId('meetings-saved').textContent).toBe(en.schedule.saved.updated)
+    expect(screen.queryByText(en.schedule.saved.created)).toBeNull()
+    expect(screen.queryByText(t.saved.created)).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(heading()))
+  })
+
+  it('says nothing of the kind without the history state (a reload or a link)', async () => {
+    serve(scheduledMeeting())
+    await loaded()
+    expect(screen.queryByTestId('meetings-saved')).toBeNull()
   })
 
   it('keeps "Meeting created" for the new-meeting page', async () => {
@@ -535,5 +552,26 @@ describe('MeetingPage: Delete meeting of a scheduled meeting (F7, AC-4.4)', () =
     await userEvent.click(within(dialog).getByRole('checkbox'))
     await userEvent.click(within(dialog).getByRole('button', { name: en.erase.delete.confirm }))
     await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/?$/))
+  })
+})
+
+describe('the schedule page: its stale banner (T47)', () => {
+  it('reads schedule.stale, in place of the generic sentence, when the save is refused as stale', async () => {
+    const current = scheduledMeeting()
+    serve(current, {
+      ...scheduleRoutes({ meeting: current }),
+      'PATCH /meetings/:id/schedule': () => ({ status: 412, body: problem(412, 'stale') }),
+    })
+    const router = createAppRouter('/meetings', undefined, createMemoryHistory({ initialEntries: ['/meetings/m/m1/schedule'] }))
+    render(<RouterProvider router={router} />)
+    await screen.findByTestId('meetings-schedule-form')
+    const title = (await screen.findByLabelText(new RegExp(`^${en.newMeeting.fields.title}`))) as HTMLInputElement
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Typed title')
+    await userEvent.click(screen.getByRole('button', { name: en.schedule.save.label }))
+
+    const banner = await screen.findByTestId('meetings-stale-write')
+    expect(banner.textContent).toContain(en.schedule.stale)
+    expect(banner.textContent).not.toContain(en.common.staleWrite.body)
   })
 })
