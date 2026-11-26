@@ -252,7 +252,7 @@ describe("scheduling migrations", () => {
     const i = names.indexOf("20261126120000_scheduling_enums");
     expect(i).toBeGreaterThan(0);
     expect(names[i - 1]).toBe("20261117120000_meeting_attachments");
-    expect(names.slice(i)).toEqual(["20261126120000_scheduling_enums", "20261126120100_meeting_scheduling"]);
+    expect(names.slice(i)).toEqual(["20261126120000_scheduling_enums", "20261126120100_meeting_scheduling", "20261126150000_calendar_event_detached"]);
   });
 
   it("a participant carries no CRM-contact column (AC-2.6): an email is the address invited, nothing more", async () => {
