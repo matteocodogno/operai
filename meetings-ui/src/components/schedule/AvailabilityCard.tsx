@@ -70,8 +70,7 @@ function windowOf(start: string, end: string): { start: Date; end: Date; from: D
 function knownOf(item: unknown): Known {
   if (typeof item !== 'object' || item === null) return null
   const { state, busy } = item as Record<string, unknown>
-  // `known` is the contract of the plan; `busy` / `free` are accepted too, so a server worded that way is still read, not shown as unknown.
-  if ((state !== 'known' && state !== 'busy' && state !== 'free') || !Array.isArray(busy)) return null
+  if (state !== 'known' || !Array.isArray(busy)) return null
   const intervals: BusyInterval[] = []
   for (const entry of busy as unknown[]) {
     if (typeof entry !== 'object' || entry === null) return null
@@ -86,11 +85,11 @@ function knownOf(item: unknown): Known {
 }
 
 /** Index of the answer by user. A person the answer leaves out, or names twice, is unknown (the first mention wins). */
-function indexOf(answer: Availability): Map<string, Known> {
+function indexOf(answer: Availability): Map<string, Known> | null {
+  const items: unknown = (answer as { items?: unknown } | null)?.items
+  // Not the contract's `{ items: [...] }`: nothing here can be trusted, so the whole card says it cannot read availability.
+  if (!Array.isArray(items)) return null
   const byUser = new Map<string, Known>()
-  const body = answer as { items?: unknown; rows?: unknown }
-  const items: unknown = body.items ?? body.rows
-  if (!Array.isArray(items)) return byUser
   for (const item of items as unknown[]) {
     const userId = typeof item === 'object' && item !== null ? (item as { userId?: unknown }).userId : undefined
     if (typeof userId !== 'string' || byUser.has(userId)) continue
@@ -147,7 +146,9 @@ export function AvailabilityCard({ start, end, people }: AvailabilityCardProps) 
     const controller = new AbortController()
     getAvailability({ from: withOffset(new Date(from)), to: withOffset(new Date(to)), userIds: ids }, { signal: controller.signal }).then(
       (answer) => {
-        if (!controller.signal.aborted) setResult({ key: settledKey, attempt, outcome: { ok: true, byUser: indexOf(answer) } })
+        if (controller.signal.aborted) return
+        const byUser = indexOf(answer)
+        setResult({ key: settledKey, attempt, outcome: byUser === null ? { ok: false } : { ok: true, byUser } })
       },
       () => {
         if (!controller.signal.aborted) setResult({ key: settledKey, attempt, outcome: { ok: false } })

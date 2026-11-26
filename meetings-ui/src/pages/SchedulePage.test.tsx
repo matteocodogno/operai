@@ -908,6 +908,7 @@ describe('accessibility', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       en.schedule.details.title,
       en.schedule.when.title,
+      en.schedule.participants.title,
       en.schedule.invitation.title,
     ])
     const result = await axe.run(screen.getByTestId('meetings-schedule-page'), { rules: { 'color-contrast': { enabled: false } } })

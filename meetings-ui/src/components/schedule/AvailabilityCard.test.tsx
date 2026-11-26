@@ -318,6 +318,23 @@ describe('the read: debounce, window and people', () => {
   })
 })
 
+describe('the contract', () => {
+  it('reads only { items: [...] }: another shape is the whole-card warning, never a verdict', async () => {
+    serve(() => ({ status: 200, body: { rows: [{ userId: 'u-ada', state: 'free', busy: [] }] } }))
+    render(<AvailabilityCard start={local(11)} end={local(12)} people={[ADA]} />)
+    await settle()
+    expect(screen.getByTestId('meetings-schedule-availability-failed')).not.toBeNull()
+    expect(screen.queryAllByTestId('meetings-schedule-availability-row')).toHaveLength(0)
+  })
+
+  it('a state other than known or unknown is unknown', async () => {
+    serve(() => ({ status: 200, body: { items: [{ userId: 'u-ada', state: 'free', busy: [] }] } }))
+    render(<AvailabilityCard start={local(11)} end={local(12)} people={[ADA]} />)
+    await settle()
+    expect(verdictOf('You')).toBe(t.unknown)
+  })
+})
+
 describe('the live summary (polite, after the debounce)', () => {
   const summary = () => screen.getByTestId('meetings-schedule-availability-summary')
 
