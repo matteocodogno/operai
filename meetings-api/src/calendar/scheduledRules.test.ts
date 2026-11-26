@@ -261,9 +261,11 @@ describe("the view of a scheduled meeting (AC-2.5, AC-6.1)", () => {
       const text = await res.text();
       expect(text).not.toContain("pat.directory");
       const body = JSON.parse(text) as { participants: Record<string, unknown>[] };
+      // OWASP F5: the external's address is the creator's and an Operai participant's; a host reader gets null.
+      const email = who === "reader" ? null : "eve@acme.test";
       expect(body.participants).toEqual([
         { id: expect.any(String), kind: "operai", person: { id: "pat", name: "Name pat", status: "active" }, answer: "accepted" },
-        { id: expect.any(String), kind: "external", name: "Eve", organisation: "ACME", email: "eve@acme.test", answer: "noAnswer" },
+        { id: expect.any(String), kind: "external", name: "Eve", organisation: "ACME", email, answer: "noAnswer" },
       ]);
     }
   });
