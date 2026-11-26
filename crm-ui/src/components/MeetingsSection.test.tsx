@@ -116,3 +116,58 @@ describe('MeetingsSection', () => {
     spy.mockRestore()
   })
 })
+
+describe('MeetingsSection on the company page (specs/20261126-meeting-scheduling AC-6.2)', () => {
+  it('hands the company to HostExtension as {hostApp: crm, entityType: company, entityId}', async () => {
+    const MeetingsSection = await load(() => ({ HostExtension: hostExtension }))
+    render(<MeetingsSection entityType="company" entityId="c1" />)
+
+    expect(screen.getByRole('heading', { name: 'Meetings' })).not.toBeNull()
+    expect(screen.getByTestId('crm-company-meetings')).not.toBeNull()
+    await screen.findByTestId('host-extension')
+    expect(rendered).toEqual([
+      { name: 'meetings.hostMeetings', props: { hostApp: 'crm', entityType: 'company', entityId: 'c1' } },
+    ])
+  })
+
+  it('the entityType form with deal is the same as the dealId form', async () => {
+    const MeetingsSection = await load(() => ({ HostExtension: hostExtension }))
+    render(<MeetingsSection entityType="deal" entityId="d1" />)
+    await screen.findByTestId('host-extension')
+    expect(rendered).toEqual([
+      { name: 'meetings.hostMeetings', props: { hostApp: 'crm', entityType: 'deal', entityId: 'd1' } },
+    ])
+  })
+
+  it('keeps the heading in the unavailable fallback when the seam import fails', async () => {
+    const MeetingsSection = await load(() => {
+      throw new Error('Failed to fetch dynamically imported module')
+    })
+    render(<MeetingsSection entityType="company" entityId="c1" />)
+    expect(await screen.findByText('Meetings are unavailable. Reload the page to try again.')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Meetings' })).not.toBeNull()
+    expect(screen.getByTestId('crm-company-meetings-unavailable')).not.toBeNull()
+    expect(screen.queryByTestId('crm-deal-meetings')).toBeNull()
+  })
+
+  it('a HostExtension that throws is contained and the fallback keeps the heading', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const MeetingsSection = await load(() => ({
+      HostExtension: () => {
+        throw new Error('boom')
+      },
+    }))
+    render(
+      <div>
+        <p>rest of the page</p>
+        <MeetingsSection entityType="company" entityId="c1" />
+      </div>,
+    )
+    expect(await screen.findByText('Meetings are unavailable. Reload the page to try again.')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Meetings' })).not.toBeNull()
+    expect(screen.getByText('rest of the page')).not.toBeNull()
+    spy.mockRestore()
+    warn.mockRestore()
+  })
+})

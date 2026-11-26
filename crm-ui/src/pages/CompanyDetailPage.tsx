@@ -26,6 +26,7 @@ import CompanyFormDialog from '../components/CompanyFormDialog'
 import ContactFormDialog from '../components/ContactFormDialog'
 import DealFormDialog from '../components/DealFormDialog'
 import LinkContactDialog from '../components/LinkContactDialog'
+import MeetingsSection from '../components/MeetingsSection'
 import { LoadFailure, Loading, Saved, StaleWriteBanner } from '../components/LoadState'
 import { isStaleWrite } from '../lib/api'
 import { getCompany, getContact, listContacts, listDeals, setCompanyArchived } from '../lib/crmApi'
@@ -189,6 +190,7 @@ export default function CompanyDetailPage() {
         </Card>
         <CompanyContactsCard company={current} />
         <CompanyDealsCard company={current} />
+        <MeetingsSection entityType="company" entityId={current.id} />
         <ActivityTimeline target={{ companyId: current.id }} company={{ id: current.id, name: current.name }} />
       </div>
       {editing && (

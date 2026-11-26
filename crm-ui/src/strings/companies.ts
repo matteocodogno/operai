@@ -66,6 +66,12 @@ const en = {
     dealsCaption: 'Deals with this company',
     noDeals: 'No deals yet.',
   },
+  /** The company page's Meetings card (specs/20261126-meeting-scheduling AC-6.2): the panel is Meetings' own; these are the host's loading and fallback copy. */
+  meetings: {
+    heading: 'Meetings',
+    loading: 'Loading meetings…',
+    unavailable: 'Meetings are unavailable. Reload the page to try again.',
+  },
   linkContact: {
     title: (company: string) => `Add an existing contact to ${company}`,
     contact: 'Contact',
@@ -184,6 +190,11 @@ const it: typeof en = {
     newDeal: 'Nuova opportunità',
     dealsCaption: 'Opportunità con questa azienda',
     noDeals: 'Ancora nessuna opportunità.',
+  },
+  meetings: {
+    heading: 'Riunioni',
+    loading: 'Caricamento delle riunioni…',
+    unavailable: 'Le riunioni non sono disponibili. Ricarica la pagina per riprovare.',
   },
   linkContact: {
     title: (company: string) => `Aggiungi un contatto esistente a ${company}`,
