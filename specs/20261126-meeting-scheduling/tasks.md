@@ -352,7 +352,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - owner step: the e2e stack cannot run unattended (shared Postgres :5435, 1Password secrets)
   - touch: unknown — where the e2e stack sets meetings-api's `MEETINGS_CALENDAR=on` / `MEETINGS_CALENDAR_PROVIDER=fake` (direnv / 1Password, protected files): a person sets them; the agent edits nothing outside the list above
 
-- [ ] T62: [QE] owasp-reviewer pass at the **frontier tier** (plan § Security, surfaces 1–8: delegated identity, webhook, scheduling routes, availability, Calendar page, disclosure routes incl. `invitees` and `lookup`, new service credentials, data at rest and logs), in parallel with QE; findings fixed or accepted by the owner — refs: AC-1.9, AC-2.3, AC-5.8, AC-6.6, AC-8.4 — deps: T31, T32, T34, T35, T36, T37, T54, T55, T73, T74, T75, T76, T77, T78, T79, T80
+- [x] T62: [QE] owasp-reviewer pass at the **frontier tier** (plan § Security, surfaces 1–8: delegated identity, webhook, scheduling routes, availability, Calendar page, disclosure routes incl. `invitees` and `lookup`, new service credentials, data at rest and logs), in parallel with QE; findings fixed or accepted by the owner — refs: AC-1.9, AC-2.3, AC-5.8, AC-6.6, AC-8.4 — deps: T31, T32, T34, T35, T36, T37, T54, T55, T73, T74, T75, T76, T77, T78, T79, T80
   - touch: `specs/20261126-meeting-scheduling/owasp-report.md`
   - done when: `owasp-report.md` verdict PASS (or each finding closed by a named fix commit or an owner acceptance line), covering every one of the eight surfaces
 
