@@ -338,7 +338,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/calendar/sync.test.ts`
   - done when: the test passes with the clock pinned at 21:30, 22:30, 23:30 and 00:30 UTC (asserted by parameterising it), `bun test src/calendar/sync.test.ts` passes, and no production file changes
 
-- [ ] T82: [BE] meetings-api `src/onError.test.ts` (T78) registers throwing routes on the exported `app`, which fails in the full suite with "Can not add a route since the matcher is already built" once an earlier file built the matcher (found at T73): test the error handler without adding routes to the shared app (e.g. export the `onError` handler and mount it on a test-local Hono app, or build the app through a factory) so the file passes alone and in the full suite — refs: AC-5.8 — deps: T78 (re-sync 2026-11-26)
+- [x] T82: [BE] meetings-api `src/onError.test.ts` (T78) registers throwing routes on the exported `app`, which fails in the full suite with "Can not add a route since the matcher is already built" once an earlier file built the matcher (found at T73): test the error handler without adding routes to the shared app (e.g. export the `onError` handler and mount it on a test-local Hono app, or build the app through a factory) so the file passes alone and in the full suite — refs: AC-5.8 — deps: T78 (re-sync 2026-11-26)
   - touch: `meetings-api/src/onError.test.ts`, `meetings-api/src/index.ts`
   - done when: `bun test src/onError.test.ts` passes alone and the full meetings-api `bun test` on a fresh DB shows no "matcher is already built" error; `app.onError` behaviour is unchanged (fixed title per status, never `err.message`)
 
