@@ -86,10 +86,7 @@ describe("switch off: every calendar route is a 404", () => {
 });
 
 describe("switch off: no job of the new kinds", () => {
-  // DRIFT (reported by T8): `enqueueJob` lives in src/jobs/runner.ts, which is not in T8's touch list. The one-line hook is
-  // `assertJobKindEnabled(input.kind);` as the first statement of `enqueueJob` (import from ../calendar/featureSwitch). Until it
-  // lands these are `.failing`: when the hook is added they start "unexpectedly passing" and the owner of the hook flips them to `it.each`.
-  it.failing.each(NEW_KINDS)("enqueueJob refuses %s and leaves no row", async (kind) => {
+  it.each(NEW_KINDS)("enqueueJob refuses %s and leaves no row", async (kind) => {
     await expect(kit.db.$transaction((tx) => enqueueJob(tx, { kind }))).rejects.toBeInstanceOf(CalendarSwitchedOffError);
     expect(await kit.db.meetingJob.count({ where: { kind } })).toBe(0);
   });

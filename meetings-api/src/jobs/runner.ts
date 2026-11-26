@@ -39,6 +39,7 @@
  */
 
 import { Client } from "pg";
+import { assertJobKindEnabled } from "../calendar/featureSwitch";
 import { Prisma, type JobKind, type PrismaClient } from "../lib/generated/prisma/client";
 
 export const JOBS_CHANNEL = "meetings_jobs";
@@ -150,6 +151,8 @@ export interface EnqueueInput {
  * is delivered at COMMIT, so a rolled-back request wakes nobody and leaves no job.
  */
 export async function enqueueJob(tx: Prisma.TransactionClient, input: EnqueueInput): Promise<string> {
+  // The seven scheduling kinds are never enqueued while MEETINGS_CALENDAR=off (specs/20261126-meeting-scheduling T8).
+  assertJobKindEnabled(input.kind);
   const job = await tx.meetingJob.create({
     data: {
       kind: input.kind,
