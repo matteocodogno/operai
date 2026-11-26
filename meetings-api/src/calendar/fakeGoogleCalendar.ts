@@ -102,6 +102,8 @@ export interface FakeGoogleCalendar extends CalendarClient {
   simulateDelete(subject: string, eventId: string): void;
   /** Makes the event recurring (as a person would in Google). */
   makeRecurring(subject: string, eventId: string, rule?: string): void;
+  /** An instance of a recurring event (id `<parent>_<UTC start>`, `recurringEventId` = the parent), as Google reports one. */
+  addInstance(subject: string, parentId: string, start: EventTime, end: EventTime): CalendarEvent;
   /** Every sync token issued so far for `subject` becomes invalid: the next `list` with one is 410. */
   invalidateSyncTokens(subject: string): void;
   /** Puts an event on `subject`'s calendar that Operai did not make (a colleague's own meeting, for free/busy and sync noise). */
@@ -470,6 +472,30 @@ export function createFakeGoogleCalendar(options: FakeGoogleCalendarOptions = {}
       const e = live(a, eventId);
       e.recurrence = [rule];
       stamp(a, e);
+    },
+    addInstance(subject, parentId, start, end) {
+      const a = account(subject);
+      const parent = live(a, parentId);
+      if (!parent.recurrence) throw new Error(`fake calendar: ${parentId} is not recurring`);
+      requireWindow(start, end);
+      const id = `${parentId}_${new Date(instant(start)).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`;
+      if (a.events.has(id)) throw new Error(`fake calendar: instance ${id} exists`);
+      const e: Stored = {
+        seq: 0,
+        id,
+        etag: "",
+        updated: "",
+        status: "confirmed",
+        start: structuredClone(start),
+        end: structuredClone(end),
+        recurringEventId: parentId,
+        ...(parent.summary !== undefined ? { summary: parent.summary } : {}),
+        ...(parent.attendees ? { attendees: structuredClone(parent.attendees) as EventAttendee[] } : {}),
+        ...(parent.extendedProperties ? { extendedProperties: structuredClone(parent.extendedProperties) } : {}),
+      };
+      stamp(a, e);
+      a.events.set(e.id, e);
+      return view(e);
     },
     invalidateSyncTokens(subject) {
       account(subject).epoch += 1;

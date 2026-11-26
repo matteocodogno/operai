@@ -335,6 +335,40 @@ describe("recurrence and Google-side edits", () => {
     expect(g.eventOf(ORG, ID1)?.recurrence).toEqual(["RRULE:FREQ=DAILY"]);
   });
 
+  test("a recurring event's get and list return `recurrence`; an instance returns `recurringEventId` in both", async () => {
+    const g = createFakeGoogleCalendar();
+    await g.insertEvent(ORG, insertInput(ID1));
+    expect((await g.getEvent(ORG, ID1)).recurrence).toBeUndefined();
+    const token = (await g.listEvents(ORG, {})).nextSyncToken!;
+    g.makeRecurring(ORG, ID1, "RRULE:FREQ=WEEKLY;COUNT=3");
+    const got = await g.getEvent(ORG, ID1);
+    expect(got.recurrence).toEqual(["RRULE:FREQ=WEEKLY;COUNT=3"]);
+    expect(got.recurringEventId).toBeUndefined();
+
+    const instance = g.addInstance(ORG, ID1, { dateTime: "2026-12-08T09:00:00Z" }, { dateTime: "2026-12-08T10:00:00Z" });
+    expect(instance.id).toBe(`${ID1}_20261208T090000Z`);
+    expect(instance.recurringEventId).toBe(ID1);
+    expect(instance.recurrence).toBeUndefined();
+    const gotInstance = await g.getEvent(ORG, instance.id);
+    expect(gotInstance.recurringEventId).toBe(ID1);
+    expect(gotInstance.extendedProperties?.private?.["operaiMeetingId"]).toBe("m1");
+
+    const listed = await g.listEvents(ORG, { syncToken: token });
+    expect(listed.items.map((i) => [i.id, i.recurrence, i.recurringEventId])).toEqual([
+      [ID1, ["RRULE:FREQ=WEEKLY;COUNT=3"], undefined],
+      [instance.id, undefined, ID1],
+    ]);
+    const full = await g.listEvents(ORG, {});
+    expect(full.items.find((i) => i.id === ID1)?.recurrence).toHaveLength(1);
+    expect(full.items.find((i) => i.id === instance.id)?.recurringEventId).toBe(ID1);
+  });
+
+  test("an instance needs a recurring parent", async () => {
+    const g = createFakeGoogleCalendar();
+    await g.insertEvent(ORG, insertInput(ID1));
+    expect(() => g.addInstance(ORG, ID1, { dateTime: "2026-12-08T09:00:00Z" }, { dateTime: "2026-12-08T10:00:00Z" })).toThrow();
+  });
+
   test("a guest that was not invited cannot answer; an unknown event cannot be simulated on", async () => {
     const g = createFakeGoogleCalendar();
     await g.insertEvent(ORG, insertInput(ID1));
