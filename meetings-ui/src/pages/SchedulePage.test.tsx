@@ -138,6 +138,18 @@ describe('opening it from a host (AC-1.1, AC-1.8)', () => {
     expect(screen.getByTestId('meetings-schedule-duration').textContent).toBe(en.schedule.when.duration('1 h'))
   })
 
+  it('Format shows the Online video-call hint (only while Online is selected) and Language the schedule hint (AC-1.7)', async () => {
+    serve()
+    await renderForm()
+    const format = screen.getByRole('radiogroup', { name: new RegExp(en.newMeeting.fields.format) })
+    const language = screen.getByRole('radiogroup', { name: new RegExp(en.newMeeting.fields.language) })
+    expect(within(format.parentElement as HTMLElement).getByText(en.schedule.details.formatOnlineHint)).not.toBeNull()
+    expect(within(language.parentElement as HTMLElement).getByText(en.schedule.details.languageHint)).not.toBeNull()
+    expect(screen.queryByText(en.newMeeting.fields.languageHint)).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: en.newMeeting.format.in_person }))
+    expect(screen.queryByText(en.schedule.details.formatOnlineHint)).toBeNull()
+  })
+
   it('Online is the default and the Invitation card says a video-call link is added; In person says none (AC-1.7)', async () => {
     serve()
     await renderForm()
@@ -824,6 +836,20 @@ describe('other refusals', () => {
     await userEvent.click(submit())
     expect(await screen.findByTestId('meetings-permission-denied')).not.toBeNull()
     expect(screen.queryByTestId('meetings-schedule-form')).toBeNull()
+  })
+
+  it('503 activities_unavailable at submit shows its own sentence, not the server detail, and keeps the form', async () => {
+    serve({
+      'POST /meetings/schedule': () => ({
+        status: 503,
+        body: { ...problem(503, 'activities_unavailable'), detail: 'upstream activities-api timed out' },
+      }),
+    })
+    await renderForm()
+    await waitFor(() => expect(titleInput().value).toBe('Acme renewal'))
+    await userEvent.click(submit())
+    expect((await screen.findByTestId('meetings-schedule-form-error')).textContent).toBe(en.schedule.errors.codes.activities_unavailable)
+    expect(titleInput().value).toBe('Acme renewal')
   })
 
   it('503 host_unavailable at submit keeps the form and says the linked app is not responding', async () => {

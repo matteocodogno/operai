@@ -509,6 +509,8 @@ export default function SchedulePage() {
             }}
             errors={basicsErrors}
             titleTestId={TITLE_TEST_ID}
+            formatHint={{ online: t.details.formatOnlineHint }}
+            languageHint={t.details.languageHint}
           />
         </div>
       </Card>

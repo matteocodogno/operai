@@ -78,6 +78,12 @@ describe('the scheduling copy table (specs/20261126-meeting-scheduling design.md
     ['schedule.errors.tooLong', [], 'A meeting can last at most 3 hours.', 'Una riunione può durare al massimo 3 ore.'],
     ['schedule.errors.email', [], 'Enter a valid email address.', 'Inserisci un indirizzo email valido.'],
     ['schedule.errors.emailNeeded', ['{n}'], 'Add an email address for {n}, or remove them.', 'Aggiungi un indirizzo email per {n}, oppure rimuovi la persona.'],
+    [
+      'schedule.errors.codes.activities_unavailable',
+      [],
+      'Tasks cannot be checked right now. Nothing was created. Try again in a moment.',
+      'Al momento non è possibile controllare le attività. Non è stato creato nulla. Riprova tra un attimo.',
+    ],
     ['schedule.participants.addColleague', [], 'Add a colleague', 'Aggiungi un collega'],
     ['schedule.participants.addContact', ['{c}'], 'Add a contact of {c}', 'Aggiungi un contatto di {c}'],
     ['schedule.participants.addOther', [], 'Add someone else', "Aggiungi un'altra persona"],

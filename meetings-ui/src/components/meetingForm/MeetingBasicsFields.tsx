@@ -17,6 +17,8 @@ export interface MeetingBasicsErrors {
  * The fields the new-meeting and the schedule forms share: title, format and language. The copy is the
  * new-meeting page's (`strings.newMeeting`), so both forms say the same words. `afterFormat` is where a
  * form puts the fields that sit between format and language (the new-meeting form's start time).
+ * `formatHint.online` is the Format field's hint, shown while Online is selected, and `languageHint` replaces the
+ * Language field's hint; a form that passes neither keeps the new-meeting defaults (no format hint).
  */
 export function MeetingBasicsFields({
   title,
@@ -28,6 +30,8 @@ export function MeetingBasicsFields({
   errors,
   titleTestId,
   afterFormat,
+  formatHint,
+  languageHint,
 }: {
   title: string
   onTitleChange: (value: string) => void
@@ -38,6 +42,8 @@ export function MeetingBasicsFields({
   errors: MeetingBasicsErrors
   titleTestId?: string
   afterFormat?: ReactNode
+  formatHint?: { online?: string }
+  languageHint?: string
 }) {
   const t = strings.newMeeting
   const radioName = useId()
@@ -54,7 +60,12 @@ export function MeetingBasicsFields({
         )}
       </Field>
 
-      <RadioGroupField label={t.fields.format} error={errors.format} required>
+      <RadioGroupField
+        label={t.fields.format}
+        hint={format === 'online' ? formatHint?.online : undefined}
+        error={errors.format}
+        required
+      >
         {(['online', 'in_person'] as const).map((value) => (
           <RadioOption
             key={value}
@@ -69,7 +80,12 @@ export function MeetingBasicsFields({
 
       {afterFormat}
 
-      <RadioGroupField label={t.fields.language} hint={t.fields.languageHint} error={errors.language} required>
+      <RadioGroupField
+        label={t.fields.language}
+        hint={languageHint ?? t.fields.languageHint}
+        error={errors.language}
+        required
+      >
         {(['en', 'it'] as const).map((value) => (
           <RadioOption
             key={value}

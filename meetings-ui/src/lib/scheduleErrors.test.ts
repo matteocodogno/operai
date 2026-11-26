@@ -138,9 +138,18 @@ describe('scheduleErrorMessage', () => {
       'origin_task_not_found',
       'origin_task_host_mismatch',
       'origin_task_without_parent',
+      'activities_unavailable',
     ]) {
       expect(en.schedule.errors.codes, code).toHaveProperty(code)
     }
+  })
+
+  it('a 503 activities_unavailable is its own sentence, never the server detail, and is not one of the four Google failures', () => {
+    const error = new ApiError({ status: 503, title: 'Service Unavailable', detail: 'upstream activities-api timed out', code: 'activities_unavailable' })
+    expect(scheduleFailureKey(error)).toBeNull()
+    expect(scheduleErrorMessage(error)).toBe(en.schedule.errors.codes.activities_unavailable)
+    expect(scheduleErrorMessage(error, 'update')).toBe(en.schedule.errors.codes.activities_unavailable)
+    expect(scheduleErrorMessage(error)).not.toContain('timed out')
   })
 
   it('falls back to the suite-wide message for a code it does not own, then to the generic line', () => {

@@ -14,7 +14,15 @@ import type { MeetingBasicsErrors } from './MeetingBasicsFields'
 
 afterEach(cleanup)
 
-function Harness({ errors = {}, withSlot = false }: { errors?: MeetingBasicsErrors; withSlot?: boolean }) {
+function Harness({
+  errors = {},
+  withSlot = false,
+  hints = false,
+}: {
+  errors?: MeetingBasicsErrors
+  withSlot?: boolean
+  hints?: boolean
+}) {
   const [title, setTitle] = useState('Kick-off')
   const [format, setFormat] = useState<MeetingFormat>('online')
   const [language, setLanguage] = useState<MeetingLanguage>('en')
@@ -30,6 +38,8 @@ function Harness({ errors = {}, withSlot = false }: { errors?: MeetingBasicsErro
         errors={errors}
         titleTestId="the-title"
         afterFormat={withSlot ? <p data-testid="slot">between</p> : undefined}
+        formatHint={hints ? { online: 'Online hint' } : undefined}
+        languageHint={hints ? 'Language hint' : undefined}
       />
     </form>
   )
@@ -38,6 +48,21 @@ function Harness({ errors = {}, withSlot = false }: { errors?: MeetingBasicsErro
 const t = en.newMeeting
 
 describe('MeetingBasicsFields', () => {
+  it('keeps the new-meeting defaults without overrides: no format hint, the default language hint', () => {
+    render(<Harness />)
+    expect(screen.queryByText('Online hint')).toBeNull()
+    expect(screen.getByText(t.fields.languageHint)).not.toBeNull()
+  })
+
+  it('formatHint.online shows only while Online is selected; languageHint replaces the default', async () => {
+    render(<Harness hints />)
+    expect(screen.getByText('Online hint')).not.toBeNull()
+    expect(screen.getByText('Language hint')).not.toBeNull()
+    expect(screen.queryByText(t.fields.languageHint)).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: t.format.in_person }))
+    expect(screen.queryByText('Online hint')).toBeNull()
+  })
+
   it('renders the title and the format and language radios with their current values', () => {
     render(<Harness />)
     expect((screen.getByTestId('the-title') as HTMLInputElement).value).toBe('Kick-off')
