@@ -48,6 +48,8 @@ enum MeetingStatus {
   processing
   ready
   failed
+  // a scheduled meeting cancelled in Google or by its creator (specs/20261126-meeting-scheduling)
+  cancelled
 }
 
 enum ProcessingStage {
@@ -77,6 +79,13 @@ enum JobKind {
   transcribe
   summarize
   deliver_host_notice
+  schedule_recovery
+  calendar_sync
+  calendar_reconcile
+  calendar_channels
+  calendar_deactivation
+  meeting_reminder
+  deliver_task_notice
 }
 
 enum JobState {
@@ -102,6 +111,7 @@ enum NoticeEvent {
   changed
   unlinked
   deleted
+  cancelled
 }
 
 enum NoticePolicy {
@@ -113,6 +123,30 @@ enum NoticeState {
   pending
   delivered
   failed
+}
+
+// Meeting scheduling (specs/20261126-meeting-scheduling plan.md § Data model).
+enum InviteAnswer {
+  no_answer
+  accepted
+  declined
+  tentative
+}
+
+enum CancelledVia {
+  creator
+  google
+  deactivation
+}
+
+enum ScheduleReqState {
+  pending
+  done
+}
+
+enum ChannelState {
+  active
+  stopping
 }
 
 model Meeting {
@@ -135,6 +169,17 @@ model Meeting {
   hostEntityId   String?
   hostVisible    Boolean @default(false)
   hostNoticeSeq  Int     @default(0)
+
+  // Scheduling (additive; "scheduled" is derived: a `calendarEvent` row exists). The planned start is `startsAt`.
+  // CHECK meeting_planned_end_after_start, meeting_cancelled_fields, meeting_origin_task_len (raw SQL).
+  plannedEndsAt   DateTime?
+  // activities-api task id; set at creation only
+  originTaskId    String?
+  cancelledAt     DateTime?
+  cancelledVia    CancelledVia?
+  // If-Match of the schedule; bumped by Operai AND by applied Google changes
+  scheduleVersion Int           @default(0)
+  taskNoticeSeq   Int           @default(0)
 
   // all or none (CHECK); none on a `text` meeting
   consentUserId        String?
@@ -181,6 +226,7 @@ model Meeting {
   folderEntries MeetingFolderEntry[]
   turns         ConversationTurn[]
   jobs          MeetingJob[]
+  calendarEvent CalendarEvent?
 
   @@index([creatorUserId, startsAt(sort: Desc)])
   @@index([hostApp, hostEntityType, hostEntityId])
@@ -244,6 +290,13 @@ model MeetingParticipant {
   externalOrganisation String?
   addedBy              String
   createdAt            DateTime @default(now())
+  // Scheduling: the address invited (a snapshot, lower-case; CHECK meeting_participant_email_shape; unique per meeting
+  // where set: meeting_participant_email_key). A fact about the event, not an identity attribute. There is deliberately
+  // no CRM-contact column here (AC-2.6).
+  email                String?
+  // null on an unscheduled meeting
+  answer               InviteAnswer?
+  answeredAt           DateTime?
 
   speakerLabels SpeakerLabel[]
 
@@ -470,6 +523,8 @@ model MeetingJob {
   meeting       Meeting?  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   summaryId     String?
   noticeId      String?
+  // calendar_sync target; no FK (a channel may be gone). One queued sync per channel: meeting_job_sync_queued_key.
+  channelId     String?
   attemptId     String?
   state         JobState  @default(queued)
   attempts      Int       @default(0)
@@ -497,6 +552,8 @@ model HostNotice {
   title         String?
   startsAt      DateTime?
   creatorUserId String
+  // carried on linked / changed: the host's meeting is a scheduled one
+  scheduled     Boolean      @default(false)
   policy        NoticePolicy
   state         NoticeState  @default(pending)
   attempts      Int          @default(0)
@@ -520,4 +577,88 @@ model MeetingDeletion {
   deletedAt       DateTime @default(now())
 
   @@map("meeting_deletion")
+}
+
+// The Google Calendar event of a scheduled meeting (1:1). `organiserEmail` is the only subject background jobs use.
+model CalendarEvent {
+  meetingId        String    @id
+  meeting          Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  googleEventId    String    @unique
+  // = meeting.creatorUserId (an app rule, covered by a test)
+  organiserUserId  String
+  organiserEmail   String
+  // IANA, from the form
+  timeZone         String
+  // online at last write
+  conference       Boolean
+  etag             String
+  // ordering guard (AC-5.9)
+  googleUpdatedAt  DateTime
+  lastSyncedAt     DateTime?
+  // a change in flight
+  writeLeaseUntil  DateTime?
+  // the planned start the start reminder was sent for
+  reminderStartFor DateTime?
+  reminderEndFor   DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([organiserUserId])
+  @@map("calendar_event")
+}
+
+// Idempotent create: one row per (creator, Idempotency-Key). Rows older than 24 h are deleted on insert.
+model ScheduleRequest {
+  id             String           @id @default(uuid())
+  creatorUserId  String
+  idempotencyKey String
+  requestHash    String
+  meetingId      String
+  googleEventId  String
+  organiserEmail String
+  state          ScheduleReqState
+  leaseUntil     DateTime?
+  // validated body + resolved emails; nulled when done
+  payload        Json?
+  createdAt      DateTime         @default(now())
+
+  @@unique([creatorUserId, idempotencyKey])
+  @@map("schedule_request")
+}
+
+// A Google push channel per organiser. The token is never stored, only its SHA-256.
+// One `active` channel per organiser: calendar_channel_active_key (raw SQL).
+model CalendarChannel {
+  id              String       @id
+  organiserUserId String
+  organiserEmail  String
+  resourceId      String
+  tokenHash       String
+  expiresAt       DateTime
+  syncToken       String?
+  state           ChannelState
+  lastNotifiedAt  DateTime?
+  lastSyncedAt    DateTime?
+  createdAt       DateTime     @default(now())
+
+  @@index([organiserUserId])
+  @@map("calendar_channel")
+}
+
+// Outbox to activities-api. meetingId has NO foreign key: the row outlives a deletion.
+// CHECK task_meeting_notice_event (raw SQL): the event is closed, and `deleted` has no plannedStart.
+model TaskMeetingNotice {
+  id            String    @id @default(uuid())
+  meetingId     String
+  taskId        String
+  seq           Int
+  // linked | changed | cancelled | deleted
+  event         String
+  plannedStart  DateTime?
+  cancelled     Boolean   @default(false)
+  attempts      Int       @default(0)
+  lastErrorCode String?
+  createdAt     DateTime  @default(now())
+
+  @@index([meetingId])
+  @@map("task_meeting_notice")
 }

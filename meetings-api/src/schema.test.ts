@@ -229,3 +229,38 @@ describe("deleting a meeting", () => {
     expect(await db.hostNotice.count({ where: { meetingId: m.id } })).toBe(1);
   });
 });
+
+// ─── Meeting scheduling: the migration series (specs/20261126-meeting-scheduling plan.md § Data model, T2) ───
+
+describe("scheduling migrations", () => {
+  const dir = new URL("../prisma/migrations/", import.meta.url);
+  const sql = (name: string) => Bun.file(new URL(`${name}/migration.sql`, dir)).text();
+
+  it("migration 1 holds only ALTER TYPE … ADD VALUE (Postgres cannot use a new enum value in its own transaction)", async () => {
+    const lines = (await sql("20261126120000_scheduling_enums"))
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== "" && !l.startsWith("--"));
+    expect(lines.length).toBe(9);
+    for (const line of lines) expect(line).toMatch(/^ALTER TYPE "[A-Za-z]+" ADD VALUE '[a-z_]+';$/);
+    // ... and migration 2 adds no enum value, so its statements may reference them
+    expect(await sql("20261126120100_meeting_scheduling")).not.toMatch(/ADD VALUE/);
+  });
+
+  it("the two are one numbered series: consecutive, right after the last applied migration", () => {
+    const names = [...new Bun.Glob("*/migration.sql").scanSync({ cwd: dir.pathname })].map((p) => p.split("/")[0]!).sort();
+    const i = names.indexOf("20261126120000_scheduling_enums");
+    expect(i).toBeGreaterThan(0);
+    expect(names[i - 1]).toBe("20261117120000_meeting_attachments");
+    expect(names.slice(i)).toEqual(["20261126120000_scheduling_enums", "20261126120100_meeting_scheduling"]);
+  });
+
+  it("a participant carries no CRM-contact column (AC-2.6): an email is the address invited, nothing more", async () => {
+    const rows = await db.$queryRawUnsafe<{ column_name: string }[]>(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'meeting_participant' ORDER BY column_name",
+    );
+    expect(rows.map((r) => r.column_name)).toEqual([
+      "addedBy", "answer", "answeredAt", "createdAt", "email", "externalName", "externalOrganisation", "id", "meetingId", "userId",
+    ]);
+  });
+});
