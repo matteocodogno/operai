@@ -17,6 +17,7 @@ import { templatesRouter } from "./templates/templates.routes";
 import { conversationRouter } from "./conversation/conversation.routes";
 import { eraseRouter } from "./erase/erase.routes";
 import { systemHostsRouter } from "./system/hosts.routes";
+import { calendarRouter } from "./calendar/calendar.routes";
 import { requestLogger } from "./lib/logger";
 import { handleProblemError, problem, validationHook } from "./lib/problem";
 import { setupOpenAPI } from "./openapi/registry";
@@ -35,7 +36,7 @@ app.use(
   "*",
   cors({
     origin: env.ALLOWED_ORIGINS,
-    allowHeaders: ["Content-Type", "Authorization", "If-Match", "Accept-Language"],
+    allowHeaders: ["Content-Type", "Authorization", "If-Match", "If-None-Match", "Idempotency-Key", "Accept-Language"],
     exposeHeaders: ["ETag", "Retry-After"],
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true,
@@ -69,6 +70,8 @@ app.route("/", summariesRouter);
 app.route("/", templatesRouter);
 app.route("/", conversationRouter);
 app.route("/", eraseRouter);
+// Scheduling (specs/20261126-meeting-scheduling): every route answers 404 while MEETINGS_CALENDAR=off.
+app.route("/", calendarRouter);
 // The only `/system/*` route: a scoped service credential, never a user JWT (specs/20261112-time-tracking T9, ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route).
 app.route("/", systemHostsRouter);
 

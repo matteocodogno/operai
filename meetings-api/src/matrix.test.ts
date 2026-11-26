@@ -10,11 +10,17 @@
  * route refuses a caller without the grant with a 403 BEFORE it looks at any record.
  */
 
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { createKit } from "./test-support/routeKit";
-import { PERSONAS, PUBLIC_ROUTES, ROWS, SPECS, SYSTEM_ROUTES, kindsOf, rowName, seedWorld, type Cell, type Persona, type RouteRow, type World } from "./test-support/matrixKit";
+import { CALENDAR_ROWS, PERSONAS, PUBLIC_ROUTES, ROWS, SPECS, SYSTEM_ROUTES, WEBHOOK_ROUTES, kindsOf, rowName, seedWorld, type CalendarRow, type Cell, type Persona, type RouteRow, type World } from "./test-support/matrixKit";
 
 const kit = await createKit();
+
+// The calendar routes are 404 while the switch is off (featureSwitch.test.ts); this file walks the app with it ON, so the
+// guard stacks of the new routes are what is under test. A dynamic import: no route module before createKit() has its mocks up.
+const { setCalendarSwitchForTests } = await import("./calendar/featureSwitch");
+beforeAll(() => setCalendarSwitchForTests(true));
+afterAll(() => setCalendarSwitchForTests(null));
 
 const registered = new Set(kit.app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`));
 const split = (route: string) => route.split(" ") as [string, string];
@@ -36,8 +42,12 @@ const describeCell =(cell: Cell, row: RouteRow) => (cell === "ok" ? `${row.ok}` 
 describe("the matrix covers the real route table", () => {
   it("has a row for every route the app serves, and no row for one it does not", () => {
     const rowRoutes = new Set(ROWS.map((row) => row.route));
-    expect([...registered].filter((key) => !PUBLIC_ROUTES.has(key) && !SYSTEM_ROUTES.has(key) && !rowRoutes.has(key))).toEqual([]);
-    expect([...rowRoutes].filter((key) => !registered.has(key))).toEqual([]);
+    const calendarRoutes = new Set(CALENDAR_ROWS.map((row) => row.route));
+    const covered = (key: string) => PUBLIC_ROUTES.has(key) || SYSTEM_ROUTES.has(key) || WEBHOOK_ROUTES.has(key) || rowRoutes.has(key) || calendarRoutes.has(key);
+    expect([...registered].filter((key) => !covered(key))).toEqual([]);
+    expect([...rowRoutes, ...calendarRoutes, ...WEBHOOK_ROUTES].filter((key) => !registered.has(key))).toEqual([]);
+    // One table per route: a route in both would be judged twice, by different rules.
+    expect([...calendarRoutes].filter((key) => rowRoutes.has(key) || WEBHOOK_ROUTES.has(key))).toEqual([]);
   });
 
   it("the routes served without a token are exactly the pinned public ones, and each is mounted", () => {
@@ -128,5 +138,114 @@ describe("system routes serve a service credential and no person (specs/20261112
     }
     expect(wrong).toEqual([]);
     expect(JSON.parse(anonymousBody!)).toMatchObject({ status: 401 });
+  });
+});
+
+// ─── The calendar routes (specs/20261126-meeting-scheduling T8; AC-1.8, AC-5.8, AC-8.1) ──────────────────────
+
+const calendarSend = async (row: CalendarRow, persona: Persona) => {
+  const world = await seedWorld(kit, persona, row.meeting ? [row.meeting] : []);
+  return kit.call(SPECS[persona].caller, row.route.split(" ")[0]!, row.path(world), row.body?.(world), row.headers);
+};
+
+describe("the calendar routes, switch on: what the guard stack decides", () => {
+  it("every row gives every persona a cell, and anonymous is always 401", () => {
+    for (const row of CALENDAR_ROWS) {
+      for (const persona of PERSONAS) expect(row.cells[persona], `${row.route} / ${persona}`).toBeDefined();
+      expect(row.cells.anonymous, row.route).toEqual([401]);
+    }
+  });
+
+  it.each(CALENDAR_ROWS.map((row) => [row.route, row] as const))("%s", async (_name, row) => {
+    const wrong: string[] = [];
+    for (const persona of PERSONAS) {
+      const cell = row.cells[persona];
+      const res = await calendarSend(row, persona);
+      const body = (await res.json().catch(() => null)) as { code?: string } | null;
+      const got = `${res.status}${body?.code ? ` ${body.code}` : ""}`;
+      if (Array.isArray(cell)) {
+        if (res.status !== cell[0] || (cell[1] !== undefined && body?.code !== cell[1])) wrong.push(`${persona}: expected ${cell.join(" ")}, got ${got}`);
+      } else if (res.status === 401) {
+        wrong.push(`${persona}: expected to pass authentication, got ${got}`);
+      } else if (cell === "passes" && (res.status === 403 || res.status === 503)) {
+        wrong.push(`${persona}: expected to pass the guard, got ${got}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it.each(CALENDAR_ROWS.map((row) => [row.route, row] as const))("%s: `auth` down fails closed or keeps serving, as pinned", async (_name, row) => {
+    const world = await seedWorld(kit, "creator", row.meeting ? [row.meeting] : []);
+    kit.setAuthDown(true);
+    const res = await kit.call(SPECS.creator.caller, row.route.split(" ")[0]!, row.path(world), row.body?.(world), row.headers);
+    if (row.outage === "unavailable") expect(res.status).toBe(503);
+    else expect(res.status).not.toBe(503);
+    kit.setAuthDown(false);
+  });
+
+  it("the user routes refuse a caller without meetings:access with the same 403 for every one of them", async () => {
+    const bodies = new Set<string>();
+    for (const row of CALENDAR_ROWS.filter((r) => r.kind === "user")) {
+      const world = await seedWorld(kit, "outsiderNoAccess", []);
+      const res = await kit.call(SPECS.outsiderNoAccess.caller, row.route.split(" ")[0]!, row.path(world), row.body?.(world), row.headers);
+      expect(res.status, row.route).toBe(403);
+      const body = (await res.json()) as { code: string; instance: string };
+      expect(body.code).toBe("meetings_access_required");
+      bodies.add(body.code);
+    }
+    expect(bodies.size).toBe(1);
+  });
+});
+
+describe("the webhook, switch on (AC-5.8)", () => {
+  const [method, path] = [...WEBHOOK_ROUTES][0]!.split(" ") as [string, string];
+
+  it("is reachable without Operai authentication, and is not behind the JWT middleware", async () => {
+    await kit.reset();
+    const res = await kit.call(null, method, path, undefined, { "X-Goog-Channel-ID": "c", "X-Goog-Channel-Token": "t", "X-Goog-Resource-State": "exists" });
+    expect([401, 403, 404, 413]).not.toContain(res.status);
+  });
+
+  it("is reachable with a garbage Authorization header too: the header is never read", async () => {
+    const res = await kit.app.request(path, { method, headers: { Authorization: "Bearer not-a-jwt" } });
+    expect([401, 403, 404, 413]).not.toContain(res.status);
+  });
+
+  it("answers 413 above 1 KiB, whether or not Content-Length is declared, and lets exactly 1 KiB through", async () => {
+    const big = "x".repeat(2048);
+    const undeclared = await kit.app.request(path, { method, body: big });
+    expect(undeclared.status).toBe(413);
+    const declared = await kit.app.request(path, { method, body: big, headers: { "Content-Length": "2048" } });
+    expect(declared.status).toBe(413);
+    // A lying Content-Length does not hide a large body.
+    const lying = await kit.app.request(path, { method, body: big, headers: { "Content-Length": "10" } });
+    expect(lying.status).toBe(413);
+    const edge = await kit.app.request(path, { method, body: "x".repeat(1024) });
+    expect(edge.status).not.toBe(413);
+    const empty = await kit.app.request(path, { method });
+    expect(empty.status).not.toBe(413);
+  });
+
+  it("is not a persona route: a user token changes nothing", async () => {
+    await seedWorld(kit, "creator", []);
+    const res = await kit.call(SPECS.creator.caller, method, path);
+    expect([401, 403, 404, 413]).not.toContain(res.status);
+  });
+});
+
+describe("CORS (plan § API contracts)", () => {
+  it("a preflight lists Idempotency-Key and If-None-Match, next to the headers it already allowed", async () => {
+    const res = await kit.app.request("/meetings/schedule", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:5173",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "idempotency-key,if-none-match,if-match,content-type,authorization",
+      },
+    });
+    const allowed = (res.headers.get("access-control-allow-headers") ?? "").toLowerCase().split(",").map((h) => h.trim());
+    for (const header of ["idempotency-key", "if-none-match", "if-match", "content-type", "authorization", "accept-language"]) {
+      expect(allowed, header).toContain(header);
+    }
   });
 });

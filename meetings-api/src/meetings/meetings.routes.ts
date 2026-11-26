@@ -8,6 +8,7 @@ import { coreRouter } from "./core.routes";
 import { consentRouter } from "./consent.routes";
 import { deleteRouter } from "./delete.routes";
 import { listRouter } from "./list.routes";
+import { lookupRouter } from "./lookup.routes";
 import { participantsRouter } from "./participants.routes";
 import { titleRouter } from "./title.routes";
 
@@ -28,3 +29,5 @@ meetingsRouter.route("/", agendaRouter);
 meetingsRouter.route("/", attachmentsRouter);
 meetingsRouter.route("/", notesRouter);
 meetingsRouter.route("/", foldersRouter);
+// Behind the calendar switch (specs/20261126-meeting-scheduling T22): a stub until its task.
+meetingsRouter.route("/", lookupRouter);

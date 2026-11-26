@@ -687,6 +687,83 @@ export const ROWS: readonly RouteRow[] = [
   row("GET /erase/meetings", null, { path: () => "/erase/meetings", ok: 200, cells: ERASE_ONLY, outage: "unavailable" }),
 ];
 
+// ─── The calendar routes (specs/20261126-meeting-scheduling T8) ────────────────
+
+/**
+ * What a persona gets from a calendar route with the switch ON, as far as the GUARD STACK decides it (src/calendar/featureSwitch.ts).
+ * The routes are 501 stubs here and their fillers (T11, T16–T30) never edit this table, so a cell pins only what stays true once the
+ * handler is real:
+ *   `[401]`            no token
+ *   `[403, code]`      refused by the guard before any record is looked at
+ *   `"passes"`         past authentication AND the capability check: not a 401, not the guard's 403
+ *   `"authenticated"`  past authentication; the handler's own record rules (a 404 for a stranger, `creator_only`, `frozen`, a
+ *                      `meetings_access_required` after the visibility check) come after and are the filler's tests
+ */
+export type CalendarCell = readonly [401] | readonly [403, "meetings_access_required"] | "passes" | "authenticated";
+
+export interface CalendarRow {
+  readonly route: string;
+  readonly kind: "user" | "meeting-control" | "meeting-read" | "signed-in";
+  readonly path: (w: World) => string;
+  readonly body?: (w: World) => unknown;
+  readonly headers?: Record<string, string>;
+  readonly meeting?: MeetingKind;
+  readonly cells: Record<Persona, CalendarCell>;
+  /** What `auth` being down does to the guard: `unavailable` fails closed (503), `serves` goes on to the handler. */
+  readonly outage: Outage;
+}
+
+const PASS: CalendarCell = "passes";
+const AUTHED: CalendarCell = "authenticated";
+const NO_TOKEN: CalendarCell = [401];
+const NO_ACCESS: CalendarCell = [403, "meetings_access_required"];
+
+/** Not about one meeting: JWT + live resolve + `meetings:access`, whoever holds it (a deactivated account's token included: it is not refused here). */
+const USER_CELLS: Record<Persona, CalendarCell> = {
+  creator: PASS, creatorNoAccess: NO_ACCESS, frozenCreator: PASS, participant: PASS, participantNoAccess: NO_ACCESS,
+  outsider: PASS, outsiderNoAccess: NO_ACCESS, eraser: PASS, anonymous: NO_TOKEN, hostReader: PASS, hostReaderNoAccess: NO_ACCESS,
+};
+/** About one meeting, creator-control or read: authentication only; the record rules come from the handler. */
+const RECORD_CELLS: Record<Persona, CalendarCell> = {
+  creator: AUTHED, creatorNoAccess: AUTHED, frozenCreator: AUTHED, participant: AUTHED, participantNoAccess: AUTHED,
+  outsider: AUTHED, outsiderNoAccess: AUTHED, eraser: AUTHED, anonymous: NO_TOKEN, hostReader: AUTHED, hostReaderNoAccess: AUTHED,
+};
+/** Any signed-in user (`POST /meetings/lookup`). */
+const SIGNED_IN_CELLS: Record<Persona, CalendarCell> = { ...RECORD_CELLS };
+
+const ISO = "2099-01-01T10:00:00.000Z";
+const scheduleBody = (w: World) => ({
+  host: { app: "testhost", entityType: "widget", entityId: "w1" },
+  title: w.texts.title,
+  format: "online",
+  language: "en",
+  plannedStart: ISO,
+  plannedEnd: "2099-01-01T11:00:00.000Z",
+  timeZone: "Europe/Zurich",
+  participants: [],
+});
+const idempotent = { "Idempotency-Key": "00000000-0000-4000-8000-000000000001" };
+
+export const CALENDAR_ROWS: readonly CalendarRow[] = [
+  { route: "GET /calendar/v1/preflight", kind: "user", path: () => "/calendar/v1/preflight", cells: USER_CELLS, outage: "unavailable" },
+  { route: "POST /meetings/schedule", kind: "user", path: () => "/meetings/schedule", body: scheduleBody, headers: idempotent, cells: USER_CELLS, outage: "unavailable" },
+  { route: "POST /meetings/:id/schedule", kind: "meeting-control", meeting: "draft", path: M("draft", "/schedule"), body: scheduleBody, headers: idempotent, cells: RECORD_CELLS, outage: "unavailable" },
+  { route: "PATCH /meetings/:id/schedule", kind: "meeting-control", meeting: "draft", path: M("draft", "/schedule"), body: (w) => ({ title: w.texts.title }), headers: { "If-Match": '"s1"' }, cells: RECORD_CELLS, outage: "unavailable" },
+  { route: "POST /meetings/:id/cancel", kind: "meeting-control", meeting: "draft", path: M("draft", "/cancel"), cells: RECORD_CELLS, outage: "unavailable" },
+  { route: "GET /meetings/:id/schedule-state", kind: "meeting-read", meeting: "draft", path: M("draft", "/schedule-state"), cells: RECORD_CELLS, outage: "serves" },
+  { route: "POST /meetings/lookup", kind: "signed-in", path: () => "/meetings/lookup", body: (w) => ({ ids: [w.m.draft ?? "none"] }), cells: SIGNED_IN_CELLS, outage: "serves" },
+  { route: "GET /hosts/:app/:type/:id/invitee-candidates", kind: "user", path: () => "/hosts/testhost/widget/w1/invitee-candidates", cells: USER_CELLS, outage: "unavailable" },
+  { route: "GET /calendar/v1/events", kind: "user", path: () => `/calendar/v1/events?from=${encodeURIComponent(ISO)}&to=${encodeURIComponent("2099-01-02T10:00:00.000Z")}`, cells: USER_CELLS, outage: "unavailable" },
+  { route: "POST /calendar/v1/availability", kind: "user", path: () => "/calendar/v1/availability", body: () => ({ from: ISO, to: "2099-01-01T12:00:00.000Z", userIds: ["u-creator"] }), cells: USER_CELLS, outage: "unavailable" },
+];
+
+/**
+ * The one calendar route with NO Operai authentication: Google calls it and the handler verifies the channel (plan § Security).
+ * Not a persona route and not in `PUBLIC_ROUTES` (that one answers 200 and is open with the switch off too): it is 404 with the
+ * switch off, reachable without a token with it on, and 413 above 1 KiB.
+ */
+export const WEBHOOK_ROUTES: ReadonlySet<string> = new Set(["POST /google/calendar/v1/notifications"]);
+
 /** Served without a token, on purpose. Pinned, so another route cannot hide here. */
 export const PUBLIC_ROUTES: ReadonlySet<string> = new Set(["GET /health", "GET /openapi.json", "GET /docs"]);
 
