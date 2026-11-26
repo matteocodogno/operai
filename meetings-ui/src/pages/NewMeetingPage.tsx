@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -13,7 +13,6 @@ import {
   RadioGroupField,
   SectionsEditor,
   Skeleton,
-  StatePanel,
   VisuallyHidden,
   focusFirstInvalid,
   resolveLocale,
@@ -25,16 +24,15 @@ import {
   validateAgendaRows,
   type AgendaRow,
 } from '../components/agenda/agendaRows'
-import PermissionDenied from '../components/PermissionDenied'
-import { useResource } from '../hooks/useResource'
+import { HostProblemFrame } from '../components/meetingForm/HostProblemFrame'
+import { MeetingBasicsFields, TITLE_MAX } from '../components/meetingForm/MeetingBasicsFields'
+import { RadioOption } from '../components/meetingForm/RadioOption'
+import { HOST_NOT_FOUND_CODES, useHostLookup } from '../components/meetingForm/useHostLookup'
 import { codeOf, errorMessage, fieldErrorsOf, isAuthUnavailable, statusOf } from '../lib/errors'
-import { describeHost, hostNames, useHosts } from '../lib/hostLinks'
-import { createMeeting, getHost } from '../lib/meetingsApi'
+import { createMeeting } from '../lib/meetingsApi'
 import type { CreateMeetingInput } from '../lib/meetingsApi'
 import type { HostRef, MeetingFormat, MeetingLanguage, MeetingSource } from '../lib/types'
 import { strings } from '../strings'
-
-const TITLE_MAX = 200
 
 // The one thing this page hands to the meeting page it navigates to: a flag in the history state
 // (no query parameter to bookmark, gone on reload), so the new meeting can say "Meeting created".
@@ -83,56 +81,6 @@ const parseSuggestedTitle = (search: Record<string, unknown>): string | null => 
   return value !== '' && value.length <= TITLE_MAX ? value : null
 }
 
-type HostProblem = 'forbidden' | 'notFound' | 'unavailable'
-
-const HOST_NOT_FOUND_CODES = new Set(['host_entity_not_found', 'host_not_registered'])
-
-/** Sorts a failed host lookup (or create) into what the page shows; AC-1.5 and AC-1.6 read the same. */
-const hostProblemOf = (error: unknown): HostProblem => {
-  if (statusOf(error) === 403) return 'forbidden'
-  const code = codeOf(error)
-  if (statusOf(error) === 404 || (code !== null && HOST_NOT_FOUND_CODES.has(code))) return 'notFound'
-  return 'unavailable'
-}
-
-function RadioOption<T extends string>({
-  name,
-  value,
-  current,
-  label,
-  hint,
-  onSelect,
-}: {
-  name: string
-  value: T
-  current: T
-  label: string
-  hint?: string
-  onSelect: (value: T) => void
-}) {
-  const hintId = useId()
-  return (
-    <div className="flex flex-col gap-1">
-      <label>
-        <input
-          type="radio"
-          name={name}
-          value={value}
-          checked={current === value}
-          aria-describedby={hint ? hintId : undefined}
-          onChange={() => onSelect(value)}
-        />
-        {label}
-      </label>
-      {hint && (
-        <span id={hintId} className="field-hint">
-          {hint}
-        </span>
-      )}
-    </div>
-  )
-}
-
 /**
  * The new meeting page (specs/20261104-meetings S2, F1, F2; T56): a form (a page, not a dialog), opened
  * from the list or from a host record (`?hostApp&hostType&hostId`). A host record is looked up as the
@@ -143,14 +91,13 @@ function RadioOption<T extends string>({
 export default function NewMeetingPage() {
   const t = strings.newMeeting
   const navigate = useNavigate()
-  const hosts = useHosts()
   const search = useSearch({ strict: false })
   const hostRef = parseHostRef(search)
   const suggestedTitle = parseSuggestedTitle(search)
-  const { app: hostApp, entityType: hostType, entityId: hostId } = hostRef ?? { app: '', entityType: '', entityId: '' }
+  const { lookedUp, problem, retry, names, hostText, markGone, clearGone } = useHostLookup(hostRef)
 
   const formRef = useRef<HTMLFormElement>(null)
-  const radioName = useId()
+  const sourceRadioName = useId()
 
   // `null` until the person types: until then the title is the suggested one (`?title=`), else the host record's.
   const [titleInput, setTitleInput] = useState<string | null>(null)
@@ -164,34 +111,17 @@ export default function NewMeetingPage() {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [hostGone, setHostGone] = useState(false)
   const [focusTick, setFocusTick] = useState(0)
-
-  const fetchHost = useCallback(
-    (signal: AbortSignal) => (hostApp ? getHost(hostApp, hostType, hostId, { signal }) : Promise.resolve(null)),
-    [hostApp, hostType, hostId],
-  )
-  const lookup = useResource(fetchHost)
-  const lookedUp = lookup.data?.host ?? null
 
   // After a failed submit, the first invalid control takes focus once the errors are on screen.
   useEffect(() => {
     if (focusTick > 0) focusFirstInvalid(formRef.current)
   }, [focusTick])
 
-  const names = hostNames(hosts, hostApp, hostType)
-  let problem: HostProblem | null = null
-  if (hostRef !== null) {
-    if (lookup.status === 'error') problem = hostProblemOf(lookup.error)
-    else if (hostGone) problem = 'notFound'
-    else if (lookedUp !== null && (lookedUp.state === 'closed' || lookedUp.state === 'missing')) problem = 'notFound'
-    else if (lookedUp !== null && lookedUp.state === 'unavailable') problem = 'unavailable'
-  }
-
   const title = titleInput ?? suggestedTitle ?? lookedUp?.title ?? ''
 
   const startStandalone = () => {
-    setHostGone(false)
+    clearGone()
     void navigate({ to: '/new', replace: true })
   }
 
@@ -245,7 +175,7 @@ export default function NewMeetingPage() {
         setFormError(unplaced.length > 0 ? unplaced.join(' ') : null)
         setFocusTick((tick) => tick + 1)
       } else if (hostRef !== null && statusOf(error) === 422 && HOST_NOT_FOUND_CODES.has(codeOf(error) ?? '')) {
-        setHostGone(true)
+        markGone()
       } else {
         setErrors({})
         setFormError(isAuthUnavailable(error) ? strings.common.authUnavailable.body : errorMessage(error))
@@ -268,44 +198,17 @@ export default function NewMeetingPage() {
     </section>
   )
 
-  if (problem === 'forbidden') return frame(<PermissionDenied />)
-
-  if (problem === 'notFound') {
+  if (problem !== null) {
     return frame(
-      <StatePanel
-        title={t.host.notFound.title}
-        testId="meetings-new-host-not-found"
-        action={
-          <Button variant="secondary" onClick={startStandalone}>
-            {t.host.notFound.standalone}
-          </Button>
-        }
-      >
-        {t.host.notFound.body}
-      </StatePanel>,
+      <HostProblemFrame
+        problem={problem}
+        entityName={names.entity}
+        onRetry={retry}
+        onStandalone={startStandalone}
+        testIdPrefix="meetings-new"
+      />,
     )
   }
-
-  if (problem === 'unavailable') {
-    return frame(
-      <Banner
-        tone="warning"
-        title={t.host.unavailable.title(names.entity.toLocaleLowerCase(resolveLocale()))}
-        data-testid="meetings-new-host-unavailable"
-        onRetry={lookup.retry}
-        retryLabel={strings.common.retry}
-        actions={
-          <Button size="sm" variant="secondary" onClick={startStandalone}>
-            {t.host.unavailable.standalone}
-          </Button>
-        }
-      >
-        {t.host.unavailable.body}
-      </Banner>,
-    )
-  }
-
-  const hostText = lookedUp ? describeHost(lookedUp, hosts) : null
 
   return frame(
     <form ref={formRef} noValidate onSubmit={onSubmit} data-testid="meetings-new-form">
@@ -340,57 +243,32 @@ export default function NewMeetingPage() {
             </Banner>
           )}
 
-          <Field label={t.fields.title} hint={t.fields.titleHint} error={errors.title} required>
-            {(control) => (
-              <input
-                {...control}
-                value={title}
-                onChange={(event) => setTitleInput(event.target.value)}
-                data-testid="meetings-new-title"
-              />
-            )}
-          </Field>
-
-          <RadioGroupField label={t.fields.format} error={errors.format} required>
-            {(['online', 'in_person'] as const).map((value) => (
-              <RadioOption
-                key={value}
-                name={`${radioName}-format`}
-                value={value}
-                current={format}
-                label={t.format[value]}
-                onSelect={setFormat}
-              />
-            ))}
-          </RadioGroupField>
-
-          <Field label={t.fields.startsAt} hint={t.fields.startsAtHint} error={errors.startsAt} required>
-            {(control) => (
-              <DateTimeInput
-                {...control}
-                value={startsAt}
-                onChange={(event) => setStartsAt(event.target.value)}
-                data-testid="meetings-new-starts-at"
-              />
-            )}
-          </Field>
-
-          <RadioGroupField label={t.fields.language} hint={t.fields.languageHint} error={errors.language} required>
-            {(['en', 'it'] as const).map((value) => (
-              <RadioOption
-                key={value}
-                name={`${radioName}-language`}
-                value={value}
-                current={language}
-                label={t.language[value]}
-                onSelect={setLanguage}
-              />
-            ))}
-          </RadioGroupField>
+          <MeetingBasicsFields
+            title={title}
+            onTitleChange={setTitleInput}
+            format={format}
+            onFormatChange={setFormat}
+            language={language}
+            onLanguageChange={setLanguage}
+            errors={errors}
+            titleTestId="meetings-new-title"
+            afterFormat={
+              <Field label={t.fields.startsAt} hint={t.fields.startsAtHint} error={errors.startsAt} required>
+                {(control) => (
+                  <DateTimeInput
+                    {...control}
+                    value={startsAt}
+                    onChange={(event) => setStartsAt(event.target.value)}
+                    data-testid="meetings-new-starts-at"
+                  />
+                )}
+              </Field>
+            }
+          />
 
           <RadioGroupField label={t.fields.source} error={errors.source} required>
             <RadioOption
-              name={`${radioName}-source`}
+              name={`${sourceRadioName}-source`}
               value="recorded"
               current={source}
               label={t.source.recorded}
@@ -398,7 +276,7 @@ export default function NewMeetingPage() {
               onSelect={setSource}
             />
             <RadioOption
-              name={`${radioName}-source`}
+              name={`${sourceRadioName}-source`}
               value="uploaded"
               current={source}
               label={t.source.uploaded}
@@ -406,7 +284,7 @@ export default function NewMeetingPage() {
               onSelect={setSource}
             />
             <RadioOption
-              name={`${radioName}-source`}
+              name={`${sourceRadioName}-source`}
               value="text"
               current={source}
               label={t.source.text}
