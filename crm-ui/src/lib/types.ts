@@ -354,8 +354,11 @@ export type Activity = {
    * The meeting this activity mirrors (specs/20261104-meetings US-14): set only on a `meeting`
    * activity that Meetings created. Its body is null — the link is the content.
    * Absent from a server that predates Meetings.
+   * `scheduled` (specs/20261126-meeting-scheduling AC-6.4): the meeting was scheduled with a calendar event, so
+   * `occurredAt` is its planned start and may lie in the future. `cancelled` (AC-6.5, D12): the meeting was cancelled;
+   * the activity stays in the timeline. Both are absent from a server that predates scheduling: read as false.
    */
-  meeting?: { id: string; href: string } | null
+  meeting?: { id: string; href: string; scheduled?: boolean; cancelled?: boolean } | null
   createdAt: string
   updatedAt: string
 }

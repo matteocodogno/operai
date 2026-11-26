@@ -7,6 +7,10 @@ const en = {
   emptyBody: 'Calls, meetings, emails, notes and follow-up tasks appear here, newest first.',
   listLabel: 'Activity, newest first',
   by: (who: string, when: string) => `${who} · ${when}`,
+  /** A scheduled meeting's activity: the date-time is the planned start, possibly in the future (AC-6.4). */
+  scheduledBy: (who: string, when: string) => `Scheduled by ${who} for ${when}`,
+  /** The mark on a cancelled meeting's activity (AC-6.5, D12): a badge with glyph and text, never strikethrough. */
+  meetingCancelled: 'Cancelled',
   /** Before the contact and the linked deal an activity is about. */
   aboutLabel: 'About',
   due: (date: string) => `Due ${date}`,
@@ -147,6 +151,8 @@ const it: typeof en = {
   emptyBody: 'Telefonate, riunioni, email, note e promemoria compaiono qui, dai più recenti.',
   listLabel: 'Attività, dalla più recente',
   by: (who: string, when: string) => `${who} · ${when}`,
+  scheduledBy: (who: string, when: string) => `Programmata da ${who} per ${when}`,
+  meetingCancelled: 'Annullata',
   aboutLabel: 'Riguarda',
   due: (date: string) => `Scadenza ${date}`,
   noDue: 'Nessuna scadenza',

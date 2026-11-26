@@ -8,6 +8,7 @@ import {
   formatDateTime,
   listRowClassName,
   listRowMetaClassName,
+  StatusBadge,
   TaskRow,
 } from '@operai/ui'
 import { RichTextFilesView } from '@operai/ui/rich-text'
@@ -174,7 +175,11 @@ export default function ActivityItem({
 
   const byline = (
     <>
-      {t.by(personName(activity.author, currentUserId), formatDateTime(activity.occurredAt))}
+      {/* A scheduled meeting's occurred-at is its planned start, possibly in the future: "Scheduled by … for …" (AC-6.4). */}
+      {(activity.meeting?.scheduled === true ? t.scheduledBy : t.by)(
+        personName(activity.author, currentUserId),
+        formatDateTime(activity.occurredAt),
+      )}
       {showCompany && (
         <>
           {' · '}
@@ -312,6 +317,13 @@ export default function ActivityItem({
       <div className="flex flex-wrap items-center gap-2">
         {typeBadge}
         <span className="font-medium text-text">{activity.subject}</span>
+        {/* A cancelled meeting's activity stays (AC-6.5, D12) and says so with glyph and text — no strikethrough,
+            no colour alone. `voided` is the dictionary's "no longer counts: cancelled". */}
+        {activity.meeting?.cancelled === true && (
+          <StatusBadge status="voided" data-testid={`crm-activity-${activity.id}-cancelled`}>
+            {t.meetingCancelled}
+          </StatusBadge>
+        )}
       </div>
       {body}
       <p className={listRowMetaClassName}>{byline}</p>

@@ -256,3 +256,27 @@ export function offerDraftServer(initial: OfferDraftView | null = null, dealId =
   }
   return { server, routes }
 }
+
+/**
+ * A `meeting` activity as the activities view returns it (specs/20261126-meeting-scheduling AC-6.4, AC-6.5): the mirror's
+ * `meeting` is `{ id, href, scheduled, cancelled }`. A company-hosted meeting has no deal.
+ */
+export const meetingActivity = (
+  meeting: { scheduled?: boolean; cancelled?: boolean } | null = {},
+  overrides: Record<string, unknown> = {},
+) => ({
+  id: 'a1',
+  type: 'meeting' as const,
+  subject: 'Kick-off with Acme',
+  body: null,
+  occurredAt: '2026-11-27T09:00:00.000Z',
+  company: { id: 'c1', name: 'Acme SA' },
+  contact: null,
+  deal: null,
+  author: ADA,
+  task: null,
+  createdAt: '2026-11-26T08:00:00.000Z',
+  updatedAt: '2026-11-26T08:00:00.000Z',
+  meeting: meeting === null ? null : { id: 'm-42', href: '/my-meetings/m/m-42', ...meeting },
+  ...overrides,
+})
