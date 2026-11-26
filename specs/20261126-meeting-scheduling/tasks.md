@@ -282,6 +282,10 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/owner-steps.md`, `infra/README.md`
   - done when: `owner-steps.md` has one numbered checklist per deployment step with the exact variable and scope names of T58 and plan § Deployment and owner steps, a rollback line per step (`MEETINGS_CALENDAR=off`), and the M checklist pointer; `infra/README.md` links it under meetings-api; a grep of both files finds no secret value
 
+- [ ] T68: [FE] declare `getMeetingsApiBaseUrl` on `shell/session` in crm-ui and projects-ui federation types and drop the workarounds found at T54/T55 (crm-ui's cast in `meetingsLookup.ts`, projects-ui's local module augmentation in `lib/meetings.ts`) — refs: AC-6.6 — deps: T54, T55 (re-sync 2026-11-26)
+  - touch: `crm-ui/src/federation/remotes.d.ts`, `crm-ui/src/lib/meetingsLookup.ts`, `projects-ui/src/federation/remotes.d.ts`, `projects-ui/src/lib/meetings.ts`
+  - done when: `cd crm-ui && pnpm lint && pnpm build && pnpm test` and `cd projects-ui && pnpm lint && pnpm build && pnpm test` pass; both lookups use a named `getMeetingsApiBaseUrl` import; no `declare module 'shell/session'` remains outside `remotes.d.ts` and no `DRIFT:` comment remains in the two lookup files
+
 - [ ] T60: [QE] **OWNER-DEPENDENT** adopt the spike (release gate): T1's scrubbed recordings replace the hand-built contract fixtures, the default `MEETINGS_CALENDAR_SCOPES` is set to the pair the spike passed, and the plan note is linked from the runbook — refs: AC-1.7, AC-1.9, AC-8.4 — deps: T1, T4, T5, T59, T65
   - touch: `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `meetings-api/test-fixtures/google-calendar/*.json`, `meetings-api/test-fixtures/google-calendar/README.md`, `meetings-api/src/lib/env.ts`, `meetings-api/src/lib/env.test.ts`, `specs/20261126-meeting-scheduling/owner-steps.md`
   - done when: `cd meetings-api && bun test src/calendar/googleCalendar.contract.test.ts src/lib/env.test.ts` passes on the recorded fixtures (no hand-built fixture left, per the README); the default scope pair equals the plan note's; `owner-steps.md` names the same pair
