@@ -171,7 +171,7 @@ Rejected:
    (`[calendar] orphan event NOT removed`, an operator alert, R4).
    Residual: invitees may receive an invitation followed by a cancellation in that window. Accepted (R4).
 
-**Change** (`PATCH /meetings/:id/schedule`, If-Match `"s<scheduleVersion>"`):
+**Change** (`PATCH /meetings/:id/schedule`, If-Match `"s<scheduleVersion>"`, built by the UI from the view's `schedule.version`):
 
 1. Creator control (`assertCreatorControl`: 403 `creator_only` / `frozen`), `status = draft` (else 409 `not_draft`, AC-4.6),
    scheduled (else 409 `not_scheduled`), version match (else 412 `stale`), same validation as create (AC-4.1).
@@ -211,10 +211,12 @@ Google call (AC-4.4). If the transaction fails after Google cancelled, the next 
   closed reason and no header value. The answer is **204 in every case** (no oracle telling a prober which check failed; Google does
   not retry a 2xx).
 - **`calendar_sync` job** (one organiser): `events.list(primary, syncToken, showDeleted=true, maxResults=250,
-  fields=items(id,etag,status,updated,summary,start,end,attendees(email,responseStatus,self,organizer)),nextPageToken,nextSyncToken)`,
+  fields=items(id,etag,status,updated,summary,start,end,recurrence,recurringEventId,attendees(email,responseStatus,self,organizer)),nextPageToken,nextSyncToken)`,
   paginated. Every item whose `id` is not a `calendar_event.googleEventId` of this organiser is dropped at once, unread beyond the id
   check, never stored or logged (R7). For ours, in one transaction per meeting under `lockMeeting`:
   - meeting not `draft`, or cancelled → ignore entirely (AC-5.6);
+  - item with a non-empty `recurrence` or a `recurringEventId` (the event was made recurring in Google) → `detach`: nothing is
+    applied, now or on any later item that still carries them, and one log line with a closed code (A9 / PA-4, R9);
   - item `updated` ≤ stored `googleUpdatedAt` → ignore (AC-5.9: duplicates and out-of-order are no-ops; our own writes stored their
     `updated`, so their echo is a no-op);
   - `status = cancelled` → meeting `cancelled`, `cancelledVia=google`, `cancelled` host + task notice (AC-5.2);
@@ -226,7 +228,8 @@ Google call (AC-4.4). If the transaction fails after Google cancelled, the next 
     `tentative`); attendees not among the participants are ignored and participants are never added or removed (AC-5.4, AC-5.5);
     the organiser's own answer is not shown;
   - store `etag`, `googleUpdatedAt`, `lastSyncedAt`; save the new sync token on the channel only after every page committed.
-  - 410 Gone → clear the token, `events.get` each followed meeting of the organiser (bounded by their count), then mint a new token as
+  - 410 Gone → clear the token, `events.get` each followed meeting of the organiser (bounded by their count) with the same item
+    `fields` mask (`id,etag,status,updated,summary,start,end,recurrence,recurringEventId,attendees(…)`), then mint a new token as
     at channel creation.
 - **`calendar_reconcile`** (singleton, every 20 minutes): runs `calendar_sync` for every active channel (lost or delayed pushes are
   applied within 20 minutes plus run time, AC-5.7 asks 1 hour) and creates the missing channel of any organiser with a followed
@@ -553,6 +556,7 @@ body {
 }
 201 Meeting  + ETag: "s<scheduleVersion>"        (200 with the same Meeting on an idempotent repeat)
 422 { code: "validation", errors: [{ field: "title"|"plannedStart"|"plannedEnd"|"timeZone"|`participants[${i}].email`|…, code }] }
+    // shape confirmed at implementation: `errors: [{ field, code }]`, no message text; meetings-ui (T42) maps each code to its copy
 422 { code: "host_not_registered" | "host_entity_not_found" | "origin_task_not_found" | "origin_task_host_mismatch"
           | "origin_task_without_parent" | "calendar_not_available" | "idempotency_key_reused" }
 403 { code: "meetings_access_required" }
@@ -565,7 +569,7 @@ body { title; format; language; plannedStart; plannedEnd; timeZone; participants
 // externals without email -> 422 participants[i].email "required" (AC-7.3)
 409 { code: "not_draft" | "already_scheduled" | "no_host" }   403 creator_only | frozen   + every error of POST /meetings/schedule
 
-// PATCH /meetings/{id}/schedule   If-Match: "s<n>" (428 if absent)                                 AC-4.1, AC-4.2, AC-4.5, AC-4.6
+// PATCH /meetings/{id}/schedule   If-Match: "s<schedule.version>" (428 if absent)                                 AC-4.1, AC-4.2, AC-4.5, AC-4.6
 body { title?; format?; language?; plannedStart?; plannedEnd?; timeZone?; participants? }
 200 Meeting + ETag
 412 { code: "stale" }   409 { code: "calendar_changed" | "not_draft" | "not_scheduled" }   403 creator_only | frozen
@@ -580,7 +584,9 @@ body { title?; format?; language?; plannedStart?; plannedEnd?; timeZone?; partic
 
 // GET /meetings/{id}/schedule-state   visibility as GET /meetings/{id}; If-None-Match → 304            N14, F8
 200 { status, scheduled: true, plannedStart, plannedEnd, title, scheduleVersion, lastSyncedAt,
-      answers: [{ participantId, answer }] }  + ETag: "s<scheduleVersion>.<lastSyncedAt epoch>"
+      answers: [{ participantId, answer }] }  + ETag: "s<scheduleVersion>.<lastSyncedAt epoch ms>"
+// The client builds If-None-Match from the body (`scheduleVersion`, `lastSyncedAt`; "s<scheduleVersion>.0" when never synced), never
+// from the header: an answer arriving changes lastSyncedAt without bumping the version, so a version-only tag would hide it.
 // DB only: never calls Google; host resolve only for a host_reader (as GET /meetings/{id}).
 
 // POST /meetings/lookup   (signed in)  body { ids: string[] /* 1..50 */ }                          A1, § Tasks
@@ -606,11 +612,13 @@ body { from: string; to: string /* <= 50h */; userIds: string[] /* 1..31, caller
 422 validation   429 + Retry-After   503 identity_unavailable
 ```
 
-**Meeting view additions** (N5): `scheduled: boolean`; `schedule: { plannedStart, plannedEnd, timeZone, organiser: PersonRef,
-following: boolean /* false once not draft: "The event no longer follows this meeting" */, lastSyncedAt: string | null } | null`;
+**Meeting view additions** (N5): `scheduled: boolean`; `schedule: { version: number /* = scheduleVersion */, plannedStart, plannedEnd,
+timeZone, organiser: PersonRef, following: boolean /* false once not draft: "The event no longer follows this meeting" */,
+lastSyncedAt: string | null } | null`;
 `status` includes `"cancelled"`; `cancelled: { at, via: "creator" | "google" | "deactivation" } | null`; participants gain
 `email` (externals only; Operai participants' addresses are never returned) and `answer: "accepted" | "declined" | "tentative" |
-"noAnswer" | null` (null when unscheduled); `ETag: "s<scheduleVersion>"` on GET. `can` gains `editSchedule`, `cancel`,
+"noAnswer" | null` (null when unscheduled); `ETag: "s<scheduleVersion>"` on GET, kept alongside `schedule.version` (the UI's
+`requestJson` cannot read response headers, so it builds `If-Match` from the body). `can` gains `editSchedule`, `cancel`,
 `addToCalendar`; for `cancelled` every `can.*` is false except `deleteMeeting` for the creator (AC-4.7). For a scheduled meeting
 `can.edit` covers only what `PATCH /meetings/{id}` still accepts (below), `can.link` is false (AC-4.8).
 
@@ -871,3 +879,17 @@ All five accepted by the owner on 2026-11-26 and written into the spec as A6 to 
   20260807-live-identity-resolution-by-id-fail-soft.
 - **C7:** create/change ordering — Google first with a caller-chosen event id, a short-lived request row and a compensating job
   (an application of ADR 20261110-caller-chosen-ids-replace-cross-service-transactions to an outside provider).
+
+## Amendments during implementation (2026-11-26)
+
+Drift reported by the development tasks; the plan text above is already updated.
+
+1. **(T39) Schedule version in the body.** The meeting view's `schedule` carries `version: number` (= `scheduleVersion`), because
+   meetings-ui's `requestJson` cannot read the `ETag` header. `PATCH /meetings/{id}/schedule` sends `If-Match: "s<version>"` built from
+   it; `GET /meetings/{id}/schedule-state`'s `If-None-Match` is built from its body (`"s<scheduleVersion>.<lastSyncedAt epoch ms>"`, so
+   an answer update still invalidates it). The `ETag` headers stay.
+2. **(T3) Recurrence fields in the sync masks.** The `events.list` (incremental sync) and `events.get` (410 path) `fields` masks
+   include `recurrence` and `recurringEventId`, so an event made recurring in Google is detected and no longer followed (spec A9,
+   PA-4): the merge returns `detach` and applies nothing.
+3. **(T39) 422 field-error shape confirmed.** `{ code: "validation", errors: [{ field, code }] }` stays as specified; meetings-ui
+   (T42) maps each `code` to its message.
