@@ -176,6 +176,10 @@ describe("every write on a cancelled meeting is 409 meeting_cancelled and change
       "POST /meetings/{id}/host-notice/retry",
       // the creator's own delete is allowed on a cancelled meeting
       "DELETE /meetings/{id}",
+      // the scheduling routes: T19 / T20 own their cancelled behaviour (not_scheduled / already_cancelled)
+      "PATCH /meetings/{id}/schedule",
+      "POST /meetings/{id}/schedule",
+      "POST /meetings/{id}/cancel",
     ]);
     const mounted: string[] = [];
     for (const [path, ops] of Object.entries(spec.paths ?? {})) {
