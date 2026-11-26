@@ -310,3 +310,25 @@ describe("wake-up", () => {
     expect(await db.meetingJob.count()).toBe(0);
   });
 });
+
+describe("startWorker", () => {
+  const boot = async () => {
+    const before = process.listeners("SIGTERM");
+    const { startWorker } = await import("./handlers");
+    const runner = await startWorker();
+    for (const l of process.listeners("SIGTERM")) if (!before.includes(l)) process.off("SIGTERM", l);
+    if (runner) runners.push(runner);
+    return runner;
+  };
+
+  it("starts the singletons with MEETINGS_CALENDAR=on", async () => {
+    expect(await boot()).not.toBeNull();
+    for (const kind of SINGLETON_KINDS) expect(await db.meetingJob.count({ where: { kind } })).toBe(1);
+  });
+
+  it("starts none with MEETINGS_CALENDAR=off", async () => {
+    setCalendarSwitchForTests(false);
+    expect(await boot()).not.toBeNull();
+    expect(await db.meetingJob.count({ where: { kind: { in: [...SINGLETON_KINDS] } } })).toBe(0);
+  });
+});

@@ -2,6 +2,7 @@ import { db } from "../../lib/db";
 import { env } from "../../lib/env";
 import type { JobKind } from "../../lib/generated/prisma/client";
 import { createRunner, type JobHandler, type Runner } from "../runner";
+import { startSingletons } from "../singletons";
 import { calendarChannels } from "./calendarChannels";
 import { calendarDeactivation } from "./calendarDeactivation";
 import { calendarReconcile } from "./calendarReconcile";
@@ -38,6 +39,8 @@ export async function startWorker(): Promise<Runner | null> {
   if (env.MEETINGS_WORKER === "off") return null;
   const runner = createRunner({ db, handlers, listenUrl: env.DATABASE_URL });
   await runner.start();
+  // The periodic duties (channels, reconcile, deactivation): created here, only with MEETINGS_CALENDAR=on.
+  await startSingletons();
   process.once("SIGTERM", () => {
     console.log("[jobs] SIGTERM: draining");
     void runner.stop().then(() => process.exit(0));
