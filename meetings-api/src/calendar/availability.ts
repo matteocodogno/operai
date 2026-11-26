@@ -26,13 +26,18 @@ import { normaliseEmail } from "./access";
 
 export const MAX_AVAILABILITY_USERS = 31;
 export const MAX_AVAILABILITY_WINDOW_MS = 50 * 3_600_000;
+/** `from` may be at most this far in the past, `to` this far ahead (plan amendment 6, F6). */
+export const MAX_AVAILABILITY_PAST_MS = 24 * 3_600_000;
+export const MAX_AVAILABILITY_AHEAD_MS = 366 * 86_400_000;
+/** Person-lookups a caller may spend per UTC day (each call costs its number of `userIds`). */
+export const AVAILABILITY_DAILY_LOOKUPS = 1000;
 
 // Local midnight only: seconds and any fraction are zero. The offset is mandatory.
 const MIDNIGHT = /^(\d{4})-(\d{2})-(\d{2})T00:00:00(?:\.0{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 
 export type WindowResult =
   | { readonly ok: true; readonly timeMin: string; readonly timeMax: string }
-  | { readonly ok: false; readonly field: "from" | "to" | "window"; readonly code: "invalid" | "not_whole_days" | "not_after_from" | "too_long" };
+  | { readonly ok: false; readonly field: "from" | "to" | "window"; readonly code: "invalid" | "not_whole_days" | "too_early" | "too_late" | "not_after_from" | "too_long" };
 
 type Bound = { readonly at: number } | { readonly code: "invalid" | "not_whole_days" };
 
@@ -64,11 +69,13 @@ function parseBound(raw: unknown): Bound {
   return { at: local - offsetMs };
 }
 
-export function parseAvailabilityWindow(from: unknown, to: unknown): WindowResult {
+export function parseAvailabilityWindow(from: unknown, to: unknown, now: number = Date.now()): WindowResult {
   const start = parseBound(from);
   const end = parseBound(to);
   if ("code" in start) return { ok: false, field: "from", code: start.code };
   if ("code" in end) return { ok: false, field: "to", code: end.code };
+  if (start.at < now - MAX_AVAILABILITY_PAST_MS) return { ok: false, field: "from", code: "too_early" };
+  if (end.at > now + MAX_AVAILABILITY_AHEAD_MS) return { ok: false, field: "to", code: "too_late" };
   if (end.at <= start.at) return { ok: false, field: "window", code: "not_after_from" };
   if (end.at - start.at > MAX_AVAILABILITY_WINDOW_MS) return { ok: false, field: "window", code: "too_long" };
   return { ok: true, timeMin: new Date(start.at).toISOString(), timeMax: new Date(end.at).toISOString() };

@@ -5,6 +5,9 @@ import { CalendarError, type CalendarClient } from "./calendarClient";
 import { MAX_AVAILABILITY_WINDOW_MS, buildAvailability, parseAvailabilityWindow } from "./availability";
 import { createFakeGoogleCalendar, type FakeGoogleCalendar } from "./fakeGoogleCalendar";
 import { createCalendarRateLimits } from "./rateLimit";
+import { createDailyCap } from "./dailyCap";
+import { AVAILABILITY_DAILY_LOOKUPS } from "./availability";
+
 
 // AC-8.4, AC-8.5, A5, D3 (specs/20261126-meeting-scheduling T30): `POST /calendar/v1/availability` through the real app, with the
 // fake Google behind CalendarAccess and the directory answered by a `fetch` wrapper. Nothing here reaches Google or auth.
@@ -12,9 +15,13 @@ import { createCalendarRateLimits } from "./rateLimit";
 const kit: Kit = await createKit();
 // featureSwitch pulls in the JWT middleware: it must be imported after the kit installed the auth mocks.
 const { setCalendarSwitchForTests } = await import("./featureSwitch");
+const { setAvailabilityCapForTests } = await import("./routes/availability.routes");
 
 const FROM = "2026-12-01T00:00:00+01:00";
 const TO = "2026-12-03T00:00:00+01:00"; // 48 h: two whole days
+// The clock the bounds are judged against, so the fixed December dates below never age out.
+const NOW = Date.parse("2026-12-01T10:00:00Z");
+const win = (from: unknown, to: unknown, now: number = NOW) => parseAvailabilityWindow(from, to, now);
 const DOMAINS = ["welld.ch", "welld.it"] as const;
 
 // Operai user id -> address, the active roster of the fake directory.
@@ -38,6 +45,7 @@ beforeEach(async () => {
   google = createFakeGoogleCalendar();
   setCalendarAccessForTests(createCalendarAccess({ client: google, domains: DOMAINS }));
   setCalendarSwitchForTests(true);
+  setAvailabilityCapForTests(createDailyCap({ limit: AVAILABILITY_DAILY_LOOKUPS, now: () => NOW }));
   directoryCalls = [];
   directoryMode = "ok";
   // Layered over whatever is installed now (the kit's wrapper), and put back exactly as found.
@@ -93,10 +101,10 @@ function deepKeys(value: unknown, out = new Set<string>()): Set<string> {
 
 describe("the window (A5)", () => {
   it("whole days with their own offset, at most 50 hours", () => {
-    expect(parseAvailabilityWindow(FROM, TO)).toEqual({ ok: true, timeMin: "2026-11-30T23:00:00.000Z", timeMax: "2026-12-02T23:00:00.000Z" });
-    expect(parseAvailabilityWindow("2026-12-01T00:00:00Z", "2026-12-02T00:00:00.000Z")).toMatchObject({ ok: true });
+    expect(win(FROM, TO)).toEqual({ ok: true, timeMin: "2026-11-30T23:00:00.000Z", timeMax: "2026-12-02T23:00:00.000Z" });
+    expect(win("2026-12-01T00:00:00Z", "2026-12-02T00:00:00.000Z")).toMatchObject({ ok: true });
     // The autumn DST change: 49 h between two local midnights, still a window of whole days.
-    expect(parseAvailabilityWindow("2026-10-25T00:00:00+02:00", "2026-10-27T00:00:00+01:00")).toMatchObject({ ok: true });
+    expect(win("2026-10-25T00:00:00+02:00", "2026-10-27T00:00:00+01:00", Date.parse("2026-10-20T00:00:00Z"))).toMatchObject({ ok: true });
     expect(MAX_AVAILABILITY_WINDOW_MS).toBe(50 * 3_600_000);
   });
 
@@ -113,7 +121,7 @@ describe("the window (A5)", () => {
     ["empty window", FROM, FROM, "window", "not_after_from"],
     ["three days", FROM, "2026-12-04T00:00:00+01:00", "window", "too_long"],
   ] as [string, unknown, unknown, string, string][])("%s is refused", (_name, from, to, field, code) => {
-    expect(parseAvailabilityWindow(from, to)).toEqual({ ok: false, field, code } as never);
+    expect(win(from, to)).toEqual({ ok: false, field, code } as never);
   });
 });
 
@@ -350,5 +358,110 @@ describe("buildAvailability", () => {
     await expect(buildAvailability(limited, new Map([["a", "a@welld.ch"]]), { timeMin: "x", timeMax: "y" })).rejects.toBeInstanceOf(CalendarRateLimitedError);
     const down: any = { freeBusy: async () => { throw new CalendarError("unavailable"); } };
     expect(await buildAvailability(down, new Map([["a", "a@welld.ch"]]), { timeMin: "x", timeMax: "y" })).toEqual([{ userId: "a", state: "unknown" }]);
+  });
+});
+
+const DAY = 86_400_000;
+const midnightOf = (ms: number) => `${new Date(ms).toISOString().slice(0, 10)}T00:00:00Z`;
+
+describe("window bounds (F6)", () => {
+  const now = NOW;
+
+  it("from 25 h ago is 422 naming from, 23 h ago passes the bound", () => {
+    const old = win("2026-11-30T00:00:00Z", "2026-12-01T00:00:00Z", now); // 34 h before now
+    expect(old).toEqual({ ok: false, field: "from", code: "too_early" });
+    expect(win("2026-12-01T00:00:00+13:00", "2026-12-02T00:00:00+13:00", now).ok).toBe(true); // from = 2026-11-30T11:00Z, 23 h before now
+  });
+
+  it("the 24 h edge and the 366 day edge are inclusive", () => {
+    const from = "2026-11-30T00:00:00Z";
+    expect(win(from, "2026-12-01T00:00:00Z", Date.parse("2026-12-01T00:00:00Z")).ok).toBe(true);
+    expect(win(from, "2026-12-01T00:00:00Z", Date.parse("2026-12-01T00:00:01Z"))).toEqual({ ok: false, field: "from", code: "too_early" });
+    const to = "2027-12-02T00:00:00Z"; // exactly 366 days after the 2026-12-01T00:00Z now
+    const t0 = Date.parse("2026-12-01T00:00:00Z");
+    expect(win("2027-12-01T00:00:00Z", to, t0).ok).toBe(true);
+    expect(win("2027-12-01T00:00:00Z", to, t0 - 1)).toEqual({ ok: false, field: "to", code: "too_late" });
+  });
+
+  it("over HTTP: from yesterday-and-a-bit and to beyond 366 days are 422, a window 11 months ahead is 200", async () => {
+    const t = NOW;
+    const tooOld = await ask(q({ from: midnightOf(t - 3 * DAY), to: midnightOf(t - 2 * DAY) }));
+    expect(tooOld.status).toBe(422);
+    expect((await json(tooOld))["errors"]?.[0]?.field ?? (await json(tooOld))["field"]).toBe("from");
+    const far = t + 368 * DAY;
+    const tooFar = await ask(q({ from: midnightOf(far), to: midnightOf(far + DAY) }));
+    expect(tooFar.status).toBe(422);
+    const body = await json(tooFar);
+    expect(body["field"]).toBe("to");
+    expect(google.calls).toHaveLength(0);
+    const ahead = t + 335 * DAY;
+    const ok = await ask(q({ from: midnightOf(ahead), to: midnightOf(ahead + DAY) }));
+    expect(ok.status).toBe(200);
+  });
+});
+
+describe("the daily budget (F6)", () => {
+  const start = Date.parse("2026-12-01T10:00:00Z");
+  const ids31 = Object.keys(ROSTER).concat(Array.from({ length: 26 }, (_, i) => `p${i}`)).slice(0, 31);
+
+  function clocked(): { now: () => number; set: (ms: number) => void } {
+    let now = start;
+    setAvailabilityCapForTests(createDailyCap({ limit: AVAILABILITY_DAILY_LOOKUPS, now: () => now }));
+    // Never the per-minute window: this test is about the day.
+    let limiterNow = 0;
+    setCalendarAccessForTests(createCalendarAccess({ client: google, domains: DOMAINS, limits: createCalendarRateLimits(() => (limiterNow += 61_000)) }));
+    return { now: () => now, set: (ms) => (now = ms) };
+  }
+  // Unknown ids are 422, so 31 ids need 31 active users: the roster is widened for these calls.
+  async function widen(): Promise<void> {
+    for (let i = 0; i < 26; i++) ROSTER[`p${i}`] = `p${i}@welld.ch`;
+  }
+
+  it("32 calls of 31 people pass, the 33rd is 429 availability_daily_limit with the seconds to UTC midnight and no Google call", async () => {
+    await widen();
+    const clock = clocked();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    for (let i = 0; i < 32; i++) expect((await ask(q({ userIds: ids31 }))).status).toBe(200);
+    const calls = google.callsOf("freeBusy").length;
+    clock.set(Date.parse("2026-12-01T22:00:00Z"));
+    const res = await ask(q({ userIds: ids31 }));
+    expect(res.status).toBe(429);
+    const body = await json(res);
+    expect(body["code"]).toBe("availability_daily_limit");
+    expect(Number(res.headers.get("Retry-After"))).toBe(body["retryAfterSeconds"]);
+    expect(body["retryAfterSeconds"]).toBe(7_200);
+    expect(google.callsOf("freeBusy")).toHaveLength(calls);
+    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("daily cap"));
+    expect(lines).toEqual(["[calendar] availability daily cap reached user=anna count=992"]);
+    // a second refusal the same day writes no second line
+    await ask(q({ userIds: ids31 }));
+    expect(warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("daily cap"))).toHaveLength(1);
+    warn.mockRestore();
+    for (let i = 0; i < 26; i++) delete ROSTER[`p${i}`];
+  });
+
+  it("is per caller, and a request refused by validation costs nothing", async () => {
+    const clock = clocked();
+    expect(clock.now()).toBe(start);
+    await ask(q({ from: "tomorrow" }));
+    const cap = createDailyCap({ limit: 2, now: () => start });
+    setAvailabilityCapForTests(cap);
+    expect((await ask(q({ userIds: ["bruno", "carla"] }))).status).toBe(200);
+    expect((await ask(q({ userIds: ["bruno"] }))).status).toBe(429);
+    expect((await ask(q({ userIds: ["bruno"] }), "carla")).status).toBe(200);
+    expect(cap.used("anna")).toBe(2);
+  });
+
+  it("resets at UTC midnight", async () => {
+    let now = Date.parse("2026-12-01T23:59:00Z");
+    const cap = createDailyCap({ limit: 2, now: () => now });
+    setAvailabilityCapForTests(cap);
+    expect((await ask(q({ from: "2026-12-02T00:00:00Z", to: "2026-12-03T00:00:00Z", userIds: ["bruno", "carla"] }))).status).toBe(200);
+    const day2 = q({ from: "2026-12-02T00:00:00Z", to: "2026-12-03T00:00:00Z" });
+    const res = await ask(day2);
+    expect(res.status).toBe(429);
+    expect((await json(res))["retryAfterSeconds"]).toBe(60);
+    now = Date.parse("2026-12-02T00:00:00Z");
+    expect((await ask(day2)).status).toBe(200);
   });
 });
