@@ -147,7 +147,8 @@ export const updateMeeting = (id: string, patch: MeetingPatch) => sendJson<Meeti
 /** 204; 503 `storage_unavailable` means nothing was deleted. */
 export const deleteMeeting = (id: string) => sendJson<void>(meetingPath(id), 'DELETE')
 
-export type ParticipantInput = { userId: string } | { name: string; organisation?: string }
+/** An Operai person by id, or an external by name; an external's `email` is optional on an unscheduled draft (AC-2.5). */
+export type ParticipantInput = { userId: string } | { name: string; organisation?: string; email?: string }
 
 /** A full replace, at most 30 (AC-5.1). */
 export const replaceParticipants = (id: string, participants: ParticipantInput[]) =>

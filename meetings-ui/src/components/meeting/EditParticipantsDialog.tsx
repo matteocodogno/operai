@@ -3,6 +3,7 @@ import type { PersonChoice, PersonLoadFailure } from '@operai/ui'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api'
 import { listDirectory, replaceParticipants } from '../../lib/meetingsApi'
+import type { ParticipantInput } from '../../lib/meetingsApi'
 import { scheduleErrorMessage } from '../../lib/scheduleErrors'
 import type { Meeting, Participant } from '../../lib/types'
 import { strings } from '../../strings'
@@ -26,9 +27,6 @@ type Entry =
   | { key: string; kind: 'operai'; userId: string; name: string | null; deleted: boolean }
   | { key: string; kind: 'external'; name: string; organisation: string | null; email: string | null }
 
-/** What `PUT …/participants` takes: an external's address is optional on an unscheduled draft (AC-2.5). */
-type DialogInput = { userId: string } | { name: string; organisation?: string; email?: string }
-
 const toEntry = (participant: Participant): Entry =>
   participant.kind === 'operai'
     ? {
@@ -48,7 +46,7 @@ const toEntry = (participant: Participant): Entry =>
       }
 
 /** An address already given is sent back as it is, so a save never drops one. */
-const toInput = (entry: Entry): DialogInput =>
+const toInput = (entry: Entry): ParticipantInput =>
   entry.kind === 'operai'
     ? { userId: entry.userId }
     : {

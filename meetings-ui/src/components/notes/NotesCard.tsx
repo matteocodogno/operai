@@ -23,7 +23,7 @@ type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
  * not even the meeting's creator, and the AI never does. A save carries the version it last saw, so the same
  * person typing in two tabs gets "saved from another tab" here instead of losing what they wrote there.
  */
-export default function NotesCard({ meetingId }: { meetingId: string }) {
+export default function NotesCard({ meetingId, readOnly = false }: { meetingId: string; readOnly?: boolean }) {
   const t = strings.notes
   const fetcher = useCallback((signal: AbortSignal) => getNotes(meetingId, { signal }), [meetingId])
   const resource = useResource(fetcher)
@@ -36,6 +36,7 @@ export default function NotesCard({ meetingId }: { meetingId: string }) {
         <NotesEditor
           key={`${resource.data.version}:${loads}`}
           meetingId={meetingId}
+          readOnly={readOnly}
           initial={resource.data}
           onReload={() => {
             setLoads((n) => n + 1)
@@ -56,7 +57,17 @@ export default function NotesCard({ meetingId }: { meetingId: string }) {
   )
 }
 
-function NotesEditor({ meetingId, initial, onReload }: { meetingId: string; initial: Notes; onReload: () => void }) {
+function NotesEditor({
+  meetingId,
+  initial,
+  readOnly,
+  onReload,
+}: {
+  meetingId: string
+  initial: Notes
+  readOnly: boolean
+  onReload: () => void
+}) {
   const t = strings.notes
   const hintId = useId()
   const [state, setState] = useState<SaveState>('saved')
@@ -70,7 +81,13 @@ function NotesEditor({ meetingId, initial, onReload }: { meetingId: string; init
   const latest = useRef<{ json: string; doc: NotesDoc | null }>({ json: initialJson, doc: initial.content })
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inFlight = useRef(false)
-  const stopped = useRef(false)
+  // A frozen meeting (cancelled, AC-4.7) shows the notes and writes nothing, now or when it freezes under the editor.
+  const stopped = useRef(readOnly)
+  useEffect(() => {
+    if (!readOnly) return
+    stopped.current = true
+    clearTimeout(timer.current)
+  }, [readOnly])
 
   const save = useCallback(async () => {
     clearTimeout(timer.current)
@@ -155,21 +172,23 @@ function NotesEditor({ meetingId, initial, onReload }: { meetingId: string; init
         describedBy={hintId}
         placeholder={t.placeholder}
         maxLength={NOTES_MAX_CHARS}
-        readOnly={state === 'conflict'}
+        readOnly={readOnly || state === 'conflict'}
         copy={t.toolbar}
         testIdPrefix="meetings-notes"
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-soft">
-        <span role="status" aria-live="polite" data-testid="meetings-notes-status">
-          {statusText}
-        </span>
-        {state === 'failed' && (
-          <Button size="sm" variant="secondary" onClick={() => void save()} data-testid="meetings-notes-retry">
-            {t.retry}
-          </Button>
-        )}
-        {length !== null && <span>{t.count(length, NOTES_MAX_CHARS)}</span>}
-      </div>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-soft">
+          <span role="status" aria-live="polite" data-testid="meetings-notes-status">
+            {statusText}
+          </span>
+          {state === 'failed' && (
+            <Button size="sm" variant="secondary" onClick={() => void save()} data-testid="meetings-notes-retry">
+              {t.retry}
+            </Button>
+          )}
+          {length !== null && <span>{t.count(length, NOTES_MAX_CHARS)}</span>}
+        </div>
+      )}
     </div>
   )
 }

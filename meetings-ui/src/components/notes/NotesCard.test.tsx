@@ -158,3 +158,45 @@ describe('NotesCard', () => {
     expect(puts(api)).toHaveLength(2)
   })
 })
+
+describe('NotesCard read-only (a cancelled meeting, AC-4.7)', () => {
+  const held = (content: unknown) => ({
+    'GET /meetings/:id/notes': () => ({ status: 200, body: { content, version: 2, updatedAt: '2026-11-12T10:00:00Z' } }),
+    'PUT /meetings/:id/notes': () => ({ status: 409, body: problem(409, 'meeting_cancelled') }),
+  })
+
+  it('shows what was written with nothing that writes, and sends nothing', async () => {
+    const api = serve(held(doc('Earlier')))
+    const view = render(<NotesCard meetingId="m1" readOnly />)
+    const box = await editor()
+    expect(box.textContent).toBe('Earlier')
+    expect(box.getAttribute('contenteditable')).toBe('false')
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByText(t.hint)).toBeTruthy()
+    view.unmount()
+    expect(puts(api)).toHaveLength(0)
+  })
+
+  it('shows an empty box, not an error, when nothing was ever written', async () => {
+    serve(held(null))
+    render(<NotesCard meetingId="m1" readOnly />)
+    expect((await editor()).textContent).toBe('')
+    expect(screen.queryByText(t.loadFailed)).toBeNull()
+  })
+
+  it('stops saving, and drops what was pending, when the meeting freezes under the editor', async () => {
+    const api = serve(held(doc('Earlier')))
+    const view = render(<NotesCard meetingId="m1" />)
+    await editor()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await makeList()
+    view.rerender(<NotesCard meetingId="m1" readOnly />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTES_DEBOUNCE_MS * 2)
+    })
+    view.unmount()
+    expect(puts(api)).toHaveLength(0)
+  })
+})

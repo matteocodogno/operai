@@ -17,6 +17,11 @@ import { acceptList, contentTypeOf, formatFileSize, parseWebUrl, refusalOf } fro
 
 export type AttachmentsCardProps = {
   meetingId: string
+  /**
+   * The meeting is frozen (a cancelled one, AC-4.7): the list and the downloads stay, and nothing that writes is
+   * offered. Set from the meeting view, not inferred from the attachments route, which does not say so.
+   */
+  readOnly?: boolean
   /** Leaves for a download URL; a test replaces it. */
   navigate?: (url: string) => void
 }
@@ -54,7 +59,7 @@ const defaultNavigate = (url: string) => window.location.assign(url)
  * by one: type and size checked here first, then the bucket, then a confirm), adds links and removes.
  * Files are kept 29 days; a link is text only, shown as a link just when it is http(s).
  */
-export default function AttachmentsCard({ meetingId, navigate = defaultNavigate }: AttachmentsCardProps) {
+export default function AttachmentsCard({ meetingId, readOnly = false, navigate = defaultNavigate }: AttachmentsCardProps) {
   const t = strings.attachments
   const fetcher = useCallback((signal: AbortSignal) => getAttachments(meetingId, { signal }), [meetingId])
   const { status, data, retry, replace } = useResource(fetcher)
@@ -141,7 +146,7 @@ export default function AttachmentsCard({ meetingId, navigate = defaultNavigate 
     }
   }
 
-  const editor = data?.can.edit === true
+  const editor = !readOnly && data?.can.edit === true
   const nameOf = (item: Attachment) => (item.kind === 'file' ? item.name : item.label !== '' ? item.label : item.url)
 
   return (
@@ -251,7 +256,7 @@ export default function AttachmentsCard({ meetingId, navigate = defaultNavigate 
         </ul>
       )}
 
-      {linkOpen && (
+      {editor && linkOpen && (
         <AddLinkDialog
           meetingId={meetingId}
           onClose={() => setLinkOpen(false)}
@@ -261,7 +266,7 @@ export default function AttachmentsCard({ meetingId, navigate = defaultNavigate 
           }}
         />
       )}
-      {removing !== null && (
+      {editor && removing !== null && (
         <ConfirmDialog
           title={t.removeDialog.title}
           confirmLabel={t.removeDialog.confirm}

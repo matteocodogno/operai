@@ -388,7 +388,8 @@ export const PLANNED_END = '2026-12-01T10:00:00.000Z'
 export const CAN_CREATOR_SCHEDULED: MeetingCan = {
   ...CAN_NONE,
   changeSource: true,
-  manageParticipants: true,
+  // The server never offers the dialog on a scheduled draft: its people change on the schedule page (`editSchedule`).
+  manageParticipants: false,
   capture: true,
   deleteMeeting: true,
   editSchedule: true,

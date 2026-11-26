@@ -97,10 +97,11 @@ const ROWS: Row[] = [
   { name: 'deleteMeeting', call: () => api.deleteMeeting('m1'), method: DELETE, url: '/meetings/m1' },
   {
     name: 'replaceParticipants',
-    call: () => api.replaceParticipants('m1', [{ userId: 'u1' }, { name: 'Eve', organisation: 'Acme' }]),
+    call: () =>
+      api.replaceParticipants('m1', [{ userId: 'u1' }, { name: 'Eve', organisation: 'Acme', email: 'eve@acme.example' }]),
     method: PUT,
     url: '/meetings/m1/participants',
-    body: { participants: [{ userId: 'u1' }, { name: 'Eve', organisation: 'Acme' }] },
+    body: { participants: [{ userId: 'u1' }, { name: 'Eve', organisation: 'Acme', email: 'eve@acme.example' }] },
   },
   {
     name: 'confirmConsent',

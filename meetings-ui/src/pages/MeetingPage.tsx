@@ -399,12 +399,12 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
         )}
         {saved !== null && <Saved message={saved} onDismiss={() => setSaved(null)} />}
 
-        {/* A cancelled meeting has no capture panel, no tabs and nothing to attach or note (AC-4.7): the banner is the state. */}
+        {/* A cancelled meeting has no capture panel, no tabs and nothing to write (AC-4.7): the banner is the state, and what was attached or noted stays readable. */}
         {!cancelled && <StatusPanels meeting={meeting} onChanged={changed} onRefresh={() => void refresh()} />}
 
         <AgendaCard meetingId={meeting.id} live={meeting.status === 'recording'} />
-        {!cancelled && <AttachmentsCard meetingId={meeting.id} />}
-        {!cancelled && <NotesCard meetingId={meeting.id} />}
+        <AttachmentsCard meetingId={meeting.id} readOnly={cancelled} />
+        <NotesCard meetingId={meeting.id} readOnly={cancelled} />
 
         <DetailsCard meeting={meeting} hostInfo={hostInfo} />
         <ParticipantsCard meeting={meeting} hostInfo={hostInfo} onChanged={changed} />

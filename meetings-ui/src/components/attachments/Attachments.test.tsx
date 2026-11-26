@@ -76,6 +76,46 @@ afterEach(() => {
 
 const user = () => userEvent.setup({ applyAccept: false })
 
+describe('read-only (a cancelled meeting, AC-4.7)', () => {
+  const frozen = async (edit: boolean) => {
+    serve({
+      'GET /meetings/:id/attachments': () => ({ status: 200, body: list([file(), link()], edit) }),
+    })
+    render(<AttachmentsCard meetingId="m1" readOnly />)
+    await screen.findByTestId('meetings-attachment-f1')
+  }
+
+  it.each([true, false])('lists files and links and offers only the download, whatever the server says (edit: %s)', async (edit) => {
+    await frozen(edit)
+    expect(screen.getByRole('list', { name: t.listLabel })).toBeTruthy()
+    expect(screen.getByRole('button', { name: t.downloadLabel('agenda.pdf') })).toBeTruthy()
+    expect(screen.getByRole('link', { name: t.openLinkLabel('Q3 deck') })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: t.addFile })).toBeNull()
+    expect(screen.queryByRole('button', { name: t.addLink })).toBeNull()
+    expect(screen.queryByRole('button', { name: t.removeLabel('agenda.pdf') })).toBeNull()
+    expect(screen.queryByRole('button', { name: t.removeLabel('Q3 deck') })).toBeNull()
+    expect(screen.queryByTestId('meetings-attachments-input')).toBeNull()
+    // Every button left is a download.
+    for (const button of screen.getAllByRole('button')) expect(button.getAttribute('aria-label')).toMatch(/agenda\.pdf/)
+  })
+
+  it('says nothing is attached, in the reader words, when the list is empty', async () => {
+    serve({ 'GET /meetings/:id/attachments': () => ({ status: 200, body: list([], true) }) })
+    render(<AttachmentsCard meetingId="m1" readOnly />)
+    expect((await screen.findByTestId('meetings-attachments-empty')).textContent).toBe(t.emptyReader)
+  })
+
+  it('closes an open remove dialog when the meeting freezes under it', async () => {
+    serve({ 'GET /meetings/:id/attachments': () => ({ status: 200, body: list([file()], true) }) })
+    const view = render(<AttachmentsCard meetingId="m1" />)
+    await user().click(await screen.findByRole('button', { name: t.removeLabel('agenda.pdf') }))
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+    view.rerender(<AttachmentsCard meetingId="m1" readOnly />)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByRole('button', { name: t.removeLabel('agenda.pdf') })).toBeNull()
+  })
+})
+
 describe('the list', () => {
   it('shows name, size, dates, the AI badge and a download for a file', async () => {
     serve({ 'GET /meetings/:id/attachments': () => ({ status: 200, body: list([file()]) }) })

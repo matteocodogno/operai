@@ -48,8 +48,13 @@ vi.mock('../components/meeting/RecordingPanel', () => ({ default: () => <div dat
 vi.mock('../components/meeting/UploadCard', () => ({ default: () => <div data-testid="stub-upload" /> }))
 vi.mock('../components/meeting/TextCard', () => ({ default: () => <div data-testid="stub-text" /> }))
 vi.mock('../components/agenda/AgendaCard', () => ({ default: () => <div data-testid="stub-agenda" /> }))
-vi.mock('../components/attachments/AttachmentsCard', () => ({ default: () => <div data-testid="stub-attachments" /> }))
-vi.mock('../components/notes/NotesCard', () => ({ default: () => <div data-testid="stub-notes" /> }))
+// They say whether the page asked them to be read-only (the cards' own behaviour is tested beside them).
+vi.mock('../components/attachments/AttachmentsCard', () => ({
+  default: ({ readOnly }: { readOnly?: boolean }) => <div data-testid="stub-attachments" data-read-only={String(readOnly === true)} />,
+}))
+vi.mock('../components/notes/NotesCard', () => ({
+  default: ({ readOnly }: { readOnly?: boolean }) => <div data-testid="stub-notes" data-read-only={String(readOnly === true)} />,
+}))
 vi.mock('../components/summaries/SummariesPanel', () => ({ default: () => <div data-testid="stub-summaries" /> }))
 vi.mock('../components/transcript/TranscriptView', () => ({ default: () => <div data-testid="stub-transcript" /> }))
 
@@ -433,19 +438,36 @@ describe('MeetingPage: Cancel meeting (F6, AC-4.3)', () => {
 })
 
 describe('MeetingPage: a cancelled meeting (F9, AC-4.7, AC-10.2)', () => {
-  it('shows the banner and the Cancelled status, with no capture panel, no tabs and no card to write in', async () => {
+  it('shows the banner and the Cancelled status, with no capture panel and no tabs', async () => {
     serve(cancelledMeeting({ source: 'recorded', summaryCount: 2 }))
     await loaded()
 
     expect(screen.getByTestId('meetings-cancelled-banner').textContent).toContain(t.cancelledBanner)
     expect(screen.getByText(en.common.status.meeting.cancelled)).not.toBeNull()
     expect(screen.getByText(t.scheduled)).not.toBeNull()
-    for (const id of ['stub-consent', 'stub-recording', 'stub-upload', 'stub-text', 'stub-notes', 'stub-attachments']) {
+    for (const id of ['stub-consent', 'stub-recording', 'stub-upload', 'stub-text']) {
       expect(screen.queryByTestId(id)).toBeNull()
     }
     expect(screen.queryByTestId('meetings-content-tabs')).toBeNull()
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByTestId('meetings-draft-empty')).toBeNull()
+  })
+
+  it('still shows the notes and the attachments, read-only, to the creator, a participant and a host reader (AC-4.7)', async () => {
+    for (const role of ['creator', 'participant', 'host_reader'] as const) {
+      serve(cancelledMeeting({ role, can: role === 'creator' ? { ...CAN_NONE, deleteMeeting: true } : CAN_NONE }))
+      await loaded()
+      expect(screen.getByTestId('stub-notes').dataset['readOnly']).toBe('true')
+      expect(screen.getByTestId('stub-attachments').dataset['readOnly']).toBe('true')
+      cleanup()
+    }
+  })
+
+  it('leaves the notes and the attachments writable on a meeting that is not cancelled', async () => {
+    serve(readyMeeting())
+    await loaded()
+    expect(screen.getByTestId('stub-notes').dataset['readOnly']).toBe('false')
+    expect(screen.getByTestId('stub-attachments').dataset['readOnly']).toBe('false')
   })
 
   it('still shows details and participants, with the Calendar fact "Event cancelled"', async () => {
