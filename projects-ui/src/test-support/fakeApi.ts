@@ -140,6 +140,13 @@ export const personRef = (
   status: 'active' | 'deleted' | 'unknown' = 'active',
 ) => ({ id, name, status })
 
+/** One entry of a task's `scheduledMeetings` (specs/20261126-meeting-scheduling AC-6.6): no title, by design (A1). */
+export const scheduledMeeting = (
+  meetingId: string,
+  plannedStart: string,
+  cancelled = false,
+): { meetingId: string; plannedStart: string; cancelled: boolean } => ({ meetingId, plannedStart, cancelled })
+
 /**
  * One project task as `GET /tasks?projectId=` returns it (specs/20261110-activities plan § API
  * contracts): open, due 2026-11-20, assigned to Ada, every `may` flag on.

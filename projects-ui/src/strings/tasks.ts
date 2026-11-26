@@ -67,6 +67,10 @@ const en = {
     delete: 'Delete',
     startMeeting: 'Start a meeting',
     startMeetingFor: (title: string) => `Start a meeting about ${title}`,
+    scheduleMeeting: 'Schedule meeting',
+    scheduleMeetingFor: (title: string) => `Schedule a meeting from ${title}`,
+    scheduledMeeting: (when: string) => `Scheduled meeting: ${when}`,
+    meetingCancelled: 'Cancelled',
     actionsFor: (title: string) => `Actions for ${title}`,
   },
   saved: {
@@ -262,6 +266,10 @@ const it: typeof en = {
     delete: 'Elimina',
     startMeeting: 'Avvia un meeting',
     startMeetingFor: (title: string) => `Avvia un meeting su ${title}`,
+    scheduleMeeting: 'Pianifica riunione',
+    scheduleMeetingFor: (title: string) => `Pianifica una riunione da ${title}`,
+    scheduledMeeting: (when: string) => `Meeting pianificato: ${when}`,
+    meetingCancelled: 'Annullata',
     actionsFor: (title: string) => `Azioni per ${title}`,
   },
   saved: {

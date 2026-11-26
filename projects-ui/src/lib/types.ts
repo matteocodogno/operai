@@ -260,3 +260,10 @@ export type OpsManagerList = { items: OpsManagerChoice[]; prefillId: string | nu
 
 /** One row of `auth GET /authz/users/directory` (ADR 20261006-user-directory-endpoint-capability-gated). */
 export type DirectoryUser = { id: string; name: string | null; email: string; entity: string | null }
+
+/**
+ * One meeting scheduled from a task, as activities-api carries it on a task payload
+ * (specs/20261126-meeting-scheduling, AC-6.6): the planned start and whether it is cancelled, never the
+ * title (A1). The title comes from meetings-api, and only for a reader who can open the meeting.
+ */
+export type ScheduledMeeting = { meetingId: string; plannedStart: string; cancelled: boolean }
