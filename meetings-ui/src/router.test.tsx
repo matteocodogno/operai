@@ -32,6 +32,7 @@ describe('createAppRouter (basepath /meetings)', () => {
     ['/meetings/schedule', 'meetings-schedule-page'],
     ['/meetings/schedule?hostApp=crm&hostType=deal&hostId=d1&title=Kick-off&originApp=crm&originTask=t1', 'meetings-schedule-page'],
     ['/meetings/m/abc', 'meetings-meeting-page'],
+    ['/meetings/m/abc/schedule', 'meetings-schedule-page'],
     ['/meetings/templates', 'meetings-templates-page'],
     ['/meetings/templates/new', 'meetings-template-editor-page'],
     ['/meetings/templates/t1', 'meetings-template-view-page'],
@@ -45,6 +46,12 @@ describe('createAppRouter (basepath /meetings)', () => {
   it('the /my-meetings router has no schedule page (the ungated entry cannot schedule)', async () => {
     await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/schedule')
     expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
+  })
+
+  it("a meeting's schedule page is its own route, not the meeting page with a tail", async () => {
+    await renderAt(createAppRouter, '/meetings', '/meetings/m/abc/schedule')
+    expect(await screen.findByTestId('meetings-schedule-page')).not.toBeNull()
+    expect(screen.queryByTestId('meetings-meeting-page')).toBeNull()
   })
 
   it('an unknown path shows the not-found state, not a blank page', async () => {
@@ -64,6 +71,11 @@ describe('createMyMeetingsRouter (basepath /my-meetings)', () => {
 
   it('has no tool-only routes: /my-meetings/erase is not found', async () => {
     await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/erase')
+    expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
+  })
+
+  it('has no schedule page for a meeting either (the ungated entry cannot add or edit a schedule)', async () => {
+    await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/m/abc/schedule')
     expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
   })
 

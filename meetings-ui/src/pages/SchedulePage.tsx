@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import {
   Banner,
   Button,
@@ -18,6 +18,7 @@ import {
 import { HostProblemFrame } from '../components/meetingForm/HostProblemFrame'
 import { MeetingBasicsFields, TITLE_MAX } from '../components/meetingForm/MeetingBasicsFields'
 import { HOST_NOT_FOUND_CODES, useHostLookup } from '../components/meetingForm/useHostLookup'
+import { LoadFailure, StaleWriteBanner } from '../components/LoadState'
 import PermissionDenied from '../components/PermissionDenied'
 import { AvailabilityCard } from '../components/schedule/AvailabilityCard'
 import { InvitationCard } from '../components/schedule/InvitationCard'
@@ -33,22 +34,48 @@ import { END_ID, MAX_DURATION_MS, START_ID, WhenCard } from '../components/sched
 import { useResource } from '../hooks/useResource'
 import { ApiError } from '../lib/api'
 import { codeOf, statusOf } from '../lib/errors'
-import { suiteLinkProps } from '../lib/hostLinks'
-import { getCalendarPreflight, getInviteeCandidates, newIdempotencyKey, scheduleMeeting } from '../lib/meetingsApi'
+import { describeHost, suiteLinkProps, useHosts } from '../lib/hostLinks'
+import {
+  addMeetingToCalendar,
+  getCalendarPreflight,
+  getInviteeCandidates,
+  getMeeting,
+  newIdempotencyKey,
+  scheduleMeeting,
+  updateSchedule,
+} from '../lib/meetingsApi'
 import { scheduleErrorMessage, scheduleFailureOf } from '../lib/scheduleErrors'
 import type { ScheduleFailure } from '../lib/scheduleErrors'
-import type { HostRef, Meeting, MeetingFormat, MeetingLanguage, ScheduleInput, ScheduleParticipantInput } from '../lib/types'
+import type {
+  HostRef,
+  Meeting,
+  MeetingFormat,
+  MeetingLanguage,
+  Participant,
+  ScheduleFields,
+  ScheduleInput,
+  SchedulePatch,
+  ScheduleParticipantInput,
+} from '../lib/types'
 import { strings } from '../strings'
 import * as shellSession from 'shell/session'
 import { navigateSuite } from 'shell/session'
 
-// The one thing this page hands to the meeting page it navigates to: a flag in the history state (no query parameter to
-// bookmark, gone on reload), so the new meeting can say "Meeting scheduled. Google Calendar sends the invitations."
+// What this page hands to the meeting page it navigates to: a flag in the history state (no query parameter to bookmark,
+// gone on reload). `meetingScheduled` (a new meeting, or an existing one added to the calendar) lets the meeting page say
+// "Meeting scheduled. Google Calendar sends the invitations."; `meetingScheduleUpdated` (an edit was saved) lets it say
+// "Schedule updated. Google sends the update to the invitees." (strings.schedule.saved.updated).
 declare module '@tanstack/react-router' {
   interface HistoryState {
     meetingScheduled?: boolean
+    meetingScheduleUpdated?: boolean
   }
 }
+
+/** `new`: from a host record; `add`: an existing hosted draft gets its event (US-7); `edit`: a scheduled draft's schedule (US-4). */
+type Mode = 'new' | 'add' | 'edit'
+
+const HEADING_ID = 'meetings-schedule-page-heading'
 
 /** What the page names an error by. `participants[i]…` and `other:<field>` carry a name no control of this page has. */
 type ErrorKey = string
@@ -213,6 +240,35 @@ const participantInputs = (rows: readonly ParticipantRow[]): ScheduleParticipant
         },
   )
 
+/** The rows an existing meeting starts the form with (the creator is the organiser, never a row). An external's missing email is an empty field to fill (AC-7.3). */
+function rowsOf(meeting: Meeting): ParticipantRow[] {
+  return meeting.participants.flatMap((participant: Participant): ParticipantRow[] => {
+    const key = `meeting-participant-${participant.id}`
+    if (participant.kind === 'operai') {
+      if (participant.person.id === meeting.creator.id) return []
+      const { person } = participant
+      const name =
+        person.name ?? (person.status === 'deleted' ? strings.participants.card.deletedUser : strings.participants.card.unknownUser)
+      return [{ key, kind: 'user', userId: person.id, name }]
+    }
+    return [
+      {
+        key,
+        kind: 'external',
+        name: participant.name,
+        email: participant.email ?? '',
+        ...(participant.organisation !== null && participant.organisation !== '' ? { organisation: participant.organisation } : {}),
+      },
+    ]
+  })
+}
+
+/** The planned time of a scheduled meeting as the form's `datetime-local` values (the viewer's wall-clock time). */
+const windowOf = (meeting: Meeting) =>
+  meeting.schedule === null
+    ? { start: '', end: '' }
+    : { start: toLocalInput(new Date(meeting.schedule.plannedStart)), end: toLocalInput(new Date(meeting.schedule.plannedEnd)) }
+
 const PARTICIPANT_KEY = /^participants\[(\d+)\]/
 
 /** Takes focus to what a participants problem is about: the list's adder, a row's own Email field, else the row's Remove. */
@@ -233,29 +289,119 @@ function focusParticipant(form: HTMLFormElement | null, target: ErrorKey): void 
 type HeldKey = { key: string; fingerprint: string; keep: boolean }
 
 /**
- * The Schedule meeting page, new mode (specs/20261126-meeting-scheduling T42; design.md S1, F1, F2; AC-1.1 to AC-1.9, AC-3.2):
- * opened from a host record (`?hostApp&hostType&hostId`) and, from a task, with `?title=` (the task's subject) and
- * `?originApp&originTask`. A page, not a dialog. The host is looked up as the caller; the calendar preflight answers before the
- * form is interactive, so a refusal never appears after the person typed. One `Idempotency-Key` is held for the life of the
- * form: the same request (a retry after a Google failure, a double click) is sent under the same key and creates one meeting.
- * Every Google failure keeps every typed value (AC-1.5). Add-to-calendar and edit modes are T44's, in this same file.
+ * Whether the server (or Google) said "no" before anything was created: a 4xx (except 409, "this is being scheduled right
+ * now": the first request is still running) or a 502 / 503. Anything else (no answer at all, a 500, a gateway timeout) may
+ * have created the meeting, so the key must stay and the server decides.
+ */
+const isDefiniteFailure = (error: unknown): boolean => {
+  const status = statusOf(error)
+  if (status === null || status === 409) return false
+  return (status >= 400 && status < 500) || status === 502 || status === 503
+}
+
+/** The page's frame: the section, its heading (one h2) and Back. */
+function Frame({ title, back, children }: { title: string; back: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-labelledby={HEADING_ID} data-testid="meetings-schedule-page">
+      <PageHeader title={title} titleId={HEADING_ID} back={back} />
+      {children}
+    </section>
+  )
+}
+
+/** Back, in add and edit mode: to the meeting this page changes. */
+function MeetingBack({ id }: { id: string }) {
+  return (
+    <Link to="/m/$id" params={{ id }} className="link" data-testid="meetings-schedule-back">
+      <Icon name="arrow-left" /> {strings.schedule.back.meeting}
+    </Link>
+  )
+}
+
+/** The skeleton of a page that is not interactive yet; `label` is the polite status line. */
+function LoadingCard({ label }: { label: string }) {
+  return (
+    <Card title={strings.schedule.details.title} aria-busy="true" data-testid="meetings-schedule-loading">
+      <VisuallyHidden live role="status">
+        {label}
+      </VisuallyHidden>
+      <div className="flex flex-col gap-3">
+        <Skeleton width={240} height={14} />
+        <Skeleton width={320} height={14} />
+        <Skeleton width={200} height={14} />
+      </div>
+    </Card>
+  )
+}
+
+/**
+ * The Schedule meeting page (specs/20261126-meeting-scheduling T42, T44; design.md S1, F1, F2, F4, F5): three modes of one
+ * form. New (`/schedule`, from a host record), add to calendar (`/m/$id/schedule` of a hosted draft with no event, AC-7.1)
+ * and edit (`/m/$id/schedule` of a scheduled draft, AC-4.1). The two meeting modes load the meeting as the caller and show
+ * the form only when the server's `can` says so (AC-4.5, AC-4.6, AC-7.2): anything else is the permission panel.
  */
 export default function SchedulePage() {
+  const { id } = useParams({ strict: false }) as { id?: string }
+  return id === undefined ? <ScheduleForm meeting={null} /> : <MeetingScheduleGate key={id} id={id} />
+}
+
+/** Loads the meeting of `/m/$id/schedule` and hands it to the form once the caller may change it. */
+function MeetingScheduleGate({ id }: { id: string }) {
+  const fetcher = useCallback((signal: AbortSignal) => getMeeting(id, { signal }), [id])
+  // No cache key: a reload (after a stale write) goes through `loading`, so the form is rebuilt from the fresh meeting.
+  const resource = useResource(fetcher)
+  const frame = (content: ReactNode) => (
+    <Frame title={strings.meeting.fallbackTitle} back={<MeetingBack id={id} />}>
+      {content}
+    </Frame>
+  )
+
+  if (resource.status === 'loading') return frame(<LoadingCard label={strings.meeting.loading} />)
+  const meeting = resource.data
+  if (resource.status === 'error' || meeting === null) {
+    // Any 403 on the read replaces the page, as on the meeting page: a refusal code is not a retryable warning here.
+    if (statusOf(resource.error) === 403) return frame(<PermissionDenied />)
+    return frame(<LoadFailure error={resource.error} onRetry={resource.retry} notFound={strings.meeting.notFound} />)
+  }
+  // The creator of a scheduled draft may edit; the creator of a hosted draft with no event may add it. Nobody else, never later.
+  const allowed = meeting.scheduled
+    ? meeting.can.editSchedule === true && meeting.schedule !== null
+    : meeting.can.addToCalendar === true
+  if (!allowed) return frame(<PermissionDenied />)
+  return <ScheduleForm meeting={meeting} onReload={resource.retry} />
+}
+
+/**
+ * The form, new mode (T42) and, with `meeting`, the add-to-calendar and edit modes (T44). The host is looked up as the
+ * caller (new mode) or read from the meeting (the other two, read-only: AC-4.8); the calendar preflight answers before the
+ * form is interactive, so a refusal never appears after the person typed. In new and add mode one `Idempotency-Key` is held
+ * for the life of the form: the same request (a retry after a Google failure, a double click) is sent under the same key and
+ * creates one event. Edit mode sends only what changed, under `If-Match: "s<schedule.version>"`; a stale write is the
+ * reload banner. Every Google failure keeps every typed value (AC-1.5, AC-4.2).
+ */
+function ScheduleForm({ meeting, onReload }: { meeting: Meeting | null; onReload?: () => void }) {
   const t = strings.schedule
   const navigate = useNavigate()
   const search = useSearch({ strict: false })
-  const hostRef = parseHostRef(search)
-  const suggestedTitle = parseSuggestedTitle(search)
-  const originTaskId = textParam(search['originTask']) || null
+  const existing = meeting !== null
+  const mode: Mode = meeting === null ? 'new' : meeting.scheduled ? 'edit' : 'add'
+  const schedule = meeting?.schedule ?? null
+  // The query of `/schedule` means nothing on a meeting's own page: its host is the meeting's.
+  const hostRef = existing ? null : parseHostRef(search)
+  const suggestedTitle = existing ? null : parseSuggestedTitle(search)
+  const originTaskId = existing ? null : textParam(search['originTask']) || null
   const { lookedUp, problem: lookupProblem, retry: retryHost, names, hostText, markGone } = useHostLookup(hostRef)
+  const hosts = useHosts()
 
   const preflight = useResource(fetchPreflight)
   const callerId = useShellSession().data?.user?.id ?? null
 
   // The contacts of the host's company (AC-2.2, AC-2.3): asked of the server, offered only when it answers with some.
-  const hostApp = hostRef?.app ?? null
-  const hostType = hostRef?.entityType ?? null
-  const hostId = hostRef?.entityId ?? null
+  const meetingHost = meeting?.host ?? null
+  const candidateHost: HostRef | null = existing ? (meetingHost !== null && meetingHost.state === 'open' ? meetingHost : null) : hostRef
+  const hostApp = candidateHost?.app ?? null
+  const hostType = candidateHost?.entityType ?? null
+  const hostId = candidateHost?.entityId ?? null
   const loadCandidates = useCallback(
     (signal: AbortSignal) => getInviteeCandidates(hostApp ?? '', hostType ?? '', hostId ?? '', { signal }),
     [hostApp, hostType, hostId],
@@ -266,18 +412,32 @@ export default function SchedulePage() {
   const submitting = useRef(false)
   const heldKey = useRef<HeldKey | null>(null)
 
+  // What the form started with: an edit sends only what differs from it.
+  const [baseline] = useState(() => {
+    const rows = meeting === null ? [] : rowsOf(meeting)
+    return {
+      rows,
+      window: meeting !== null && meeting.scheduled ? windowOf(meeting) : null,
+      participants: JSON.stringify(participantInputs(rows)),
+    }
+  })
+
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
-  // `null` until the person types: until then the title is the suggested one, else the host record's.
+  // `null` until the person types: until then the title is the meeting's, else the suggested one, else the host record's.
   const [titleInput, setTitleInput] = useState<string | null>(null)
-  const [format, setFormat] = useState<MeetingFormat>('online')
-  const [language, setLanguage] = useState<MeetingLanguage>(() => resolveLocale())
-  const [when, setWhen] = useState(defaultWindow)
-  const [participants, setParticipants] = useState<ParticipantRow[]>([])
+  const [format, setFormat] = useState<MeetingFormat>(meeting?.format ?? 'online')
+  const [language, setLanguage] = useState<MeetingLanguage>(() => meeting?.language ?? resolveLocale())
+  // New: the next full hour. Add to calendar: empty, the person chooses (AC-7.1). Edit: the current planned time.
+  const [when, setWhen] = useState(() => (meeting === null ? defaultWindow() : (baseline.window ?? { start: '', end: '' })))
+  const [participants, setParticipants] = useState<ParticipantRow[]>(baseline.rows)
 
   const [errors, setErrors] = useState<ErrorMap>({})
   const [failure, setFailure] = useState<ScheduleFailure | null>(null)
+  const [stale, setStale] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
+  // The meeting vanished under the form (a 404 on save): the load failure's own "not found" panel.
+  const [gone, setGone] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const [focusRequest, setFocusRequest] = useState<{ tick: number; target: ErrorKey | null }>({ tick: 0, target: null })
   const [failureTick, setFailureTick] = useState(0)
@@ -291,12 +451,17 @@ export default function SchedulePage() {
     else focusFirstInvalid(formRef.current)
   }, [focusRequest])
 
-  // A Google failure banner takes focus once, where it appears (design.md Accessibility).
+  // A Google failure banner (or the stale one) takes focus once, where it appears (design.md Accessibility).
   useEffect(() => {
     if (failureTick > 0) failureRef.current?.focus()
   }, [failureTick])
 
-  const title = titleInput ?? suggestedTitle ?? lookedUp?.title ?? ''
+  const title = titleInput ?? (meeting !== null ? meeting.title : (suggestedTitle ?? lookedUp?.title ?? ''))
+
+  // An edit that leaves the time as it was does not check it again: a meeting Google moved into the past, or made longer than
+  // 3 h, can still change its title (the rules of AC-1.3 apply to a change of the time). The server decides the rest.
+  const timeChanged = baseline.window === null || when.start !== baseline.window.start || when.end !== baseline.window.end
+  const checksTime = mode !== 'edit' || timeChanged
 
   const clearErrors = (...keys: ErrorKey[]) =>
     setErrors((current) => {
@@ -313,13 +478,15 @@ export default function SchedulePage() {
     if (trimmed === '') found['title'] = strings.newMeeting.errors.titleRequired
     else if (trimmed.length > TITLE_MAX) found['title'] = strings.newMeeting.errors.titleTooLong
 
-    const start = when.start === '' ? Number.NaN : new Date(when.start).getTime()
-    const end = when.end === '' ? Number.NaN : new Date(when.end).getTime()
-    if (Number.isNaN(start)) found['start'] = e.startRequired
-    else if (start <= Date.now()) found['start'] = e.startPast
-    if (Number.isNaN(end)) found['end'] = e.endRequired
-    else if (!Number.isNaN(start) && end <= start) found['end'] = e.endBeforeStart
-    else if (!Number.isNaN(start) && end - start > MAX_DURATION_MS) found['end'] = e.tooLong
+    if (checksTime) {
+      const start = when.start === '' ? Number.NaN : new Date(when.start).getTime()
+      const end = when.end === '' ? Number.NaN : new Date(when.end).getTime()
+      if (Number.isNaN(start)) found['start'] = e.startRequired
+      else if (start <= Date.now()) found['start'] = e.startPast
+      if (Number.isNaN(end)) found['end'] = e.endRequired
+      else if (!Number.isNaN(start) && end <= start) found['end'] = e.endBeforeStart
+      else if (!Number.isNaN(start) && end - start > MAX_DURATION_MS) found['end'] = e.tooLong
+    }
 
     if (participants.length > MAX_PARTICIPANTS) found['participants'] = strings.schedule.participants.limit
     participants.forEach((row, index) => {
@@ -355,15 +522,21 @@ export default function SchedulePage() {
     }
     const held = heldKey.current
     if (held !== null) {
-      // No answer at all, or "this is being scheduled right now": the outcome is not known, so the key must stay.
-      held.keep = !(error instanceof ApiError) || status === 409
+      // No answer at all, a 500, or "this is being scheduled right now": the outcome is not known, so the key must stay.
+      held.keep = !isDefiniteFailure(error)
       // The server remembers this key for another body: the next submit starts a fresh one (nothing is lost, the values stay).
       if (code === 'idempotency_key_reused') heldKey.current = null
     }
+    if (existing && status === 404) {
+      setGone(error)
+      return
+    }
 
-    const google = scheduleFailureOf(error, 'create')
+    const google = scheduleFailureOf(error, mode === 'edit' ? 'update' : 'create')
     if (google !== null) {
-      setFailure(google)
+      // A stale write is its own banner (reload); the other three are the Google failure banner.
+      if (google.key === 'stale') setStale(true)
+      else setFailure(google)
       setFailureTick((tick) => tick + 1)
       return
     }
@@ -386,12 +559,47 @@ export default function SchedulePage() {
       setFocusRequest((current) => ({ tick: current.tick + 1, target: orderedErrors(named)[0]?.key ?? null }))
       return
     }
-    setFormError(scheduleErrorMessage(error, 'create'))
+    setFormError(scheduleErrorMessage(error, mode === 'edit' ? 'update' : 'create'))
+  }
+
+  /** What an edit changed, and nothing else (`If-Match` guards the rest). The time goes as a pair, with the zone it was typed in. */
+  const changesOf = (fields: ScheduleFields): SchedulePatch => {
+    const patch: SchedulePatch = {}
+    if (meeting === null) return patch
+    if (fields.title !== meeting.title) patch.title = fields.title
+    if (fields.format !== meeting.format) patch.format = fields.format
+    if (fields.language !== meeting.language) patch.language = fields.language
+    if (timeChanged) {
+      patch.plannedStart = fields.plannedStart
+      patch.plannedEnd = fields.plannedEnd
+      patch.timeZone = fields.timeZone
+    }
+    if (JSON.stringify(fields.participants) !== baseline.participants) patch.participants = fields.participants
+    return patch
+  }
+
+  /** Sends the request of the mode: the saved meeting, or `null` for an edit that changed nothing (no request, no confirmation). */
+  const send = async (fields: ScheduleFields): Promise<Meeting | null> => {
+    if (mode === 'new') {
+      if (hostRef === null) return null
+      const input: ScheduleInput = {
+        host: hostRef,
+        ...(originTaskId !== null ? { originTaskId } : {}),
+        ...fields,
+      }
+      return scheduleMeeting(input, keyFor(JSON.stringify(input)))
+    }
+    if (meeting === null) return null
+    if (mode === 'add') return addMeetingToCalendar(meeting.id, fields, keyFor(JSON.stringify(fields)))
+    const patch = changesOf(fields)
+    if (Object.keys(patch).length === 0 || schedule === null) return null
+    return updateSchedule(meeting.id, schedule.version, patch)
   }
 
   const submit = async () => {
-    if (submitting.current || hostRef === null) return
+    if (submitting.current || (mode === 'new' && hostRef === null)) return
     setFailure(null)
+    setStale(false)
     setFormError(null)
     const found = validate()
     setErrors(found)
@@ -400,33 +608,38 @@ export default function SchedulePage() {
       return
     }
 
-    const input: ScheduleInput = {
-      host: hostRef,
-      ...(originTaskId !== null ? { originTaskId } : {}),
+    const fields: ScheduleFields = {
       title: title.trim(),
       format,
       language,
       // ISO 8601 with an instant (`Z`), never a local-naive time: the server refuses one without an offset.
-      plannedStart: new Date(when.start).toISOString(),
-      plannedEnd: new Date(when.end).toISOString(),
+      plannedStart: when.start === '' ? '' : new Date(when.start).toISOString(),
+      plannedEnd: when.end === '' ? '' : new Date(when.end).toISOString(),
       timeZone,
       participants: participantInputs(participants),
     }
-    const key = keyFor(JSON.stringify(input))
 
     submitting.current = true
     setBusy(true)
-    let created: Meeting
+    let saved: Meeting | null
     try {
-      created = await scheduleMeeting(input, key)
+      saved = await send(fields)
     } catch (error) {
       submitting.current = false
       setBusy(false)
       onFailed(error)
       return
     }
-    // The form stays busy until the page is gone: a second click can no longer create anything.
-    await navigate({ to: '/m/$id', params: { id: created.id }, state: { meetingScheduled: true } })
+    // The form stays busy until the page is gone: a second click can no longer change anything.
+    if (saved !== null) {
+      await navigate({
+        to: '/m/$id',
+        params: { id: saved.id },
+        state: mode === 'edit' ? { meetingScheduleUpdated: true } : { meetingScheduled: true },
+      })
+    } else if (meeting !== null) {
+      await navigate({ to: '/m/$id', params: { id: meeting.id } })
+    }
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -449,38 +662,43 @@ export default function SchedulePage() {
     else focusParticipant(form, key)
   }
 
-  // Back and Cancel go where the person came from: the host record when it is open, else the meetings list.
+  // Back and Cancel go where the person came from: the meeting (add, edit), the host record when it is open, else the list.
   const hostBack =
     hostText !== null && hostText.kind === 'open' && lookedUp?.title != null
       ? { href: hostText.href, label: t.back.host(names.entity, lookedUp.title) }
       : null
-  const back = hostBack ? (
-    <a {...suiteLinkProps(hostBack.href)} className="link" data-testid="meetings-schedule-back">
-      <Icon name="arrow-left" /> {hostBack.label}
-    </a>
-  ) : (
-    <Link to="/" className="link" data-testid="meetings-schedule-back">
-      <Icon name="arrow-left" /> {t.back.meetings}
-    </Link>
-  )
+  const back =
+    meeting !== null ? (
+      <MeetingBack id={meeting.id} />
+    ) : hostBack ? (
+      <a {...suiteLinkProps(hostBack.href)} className="link" data-testid="meetings-schedule-back">
+        <Icon name="arrow-left" /> {hostBack.label}
+      </a>
+    ) : (
+      <Link to="/" className="link" data-testid="meetings-schedule-back">
+        <Icon name="arrow-left" /> {t.back.meetings}
+      </Link>
+    )
   const cancel = () => {
-    if (hostBack !== null) navigateSuite(hostBack.href)
+    if (meeting !== null) void navigate({ to: '/m/$id', params: { id: meeting.id } })
+    else if (hostBack !== null) navigateSuite(hostBack.href)
     else void navigate({ to: '/' })
   }
 
-  const header = <PageHeader title={t.heading.new} titleId="meetings-schedule-page-heading" back={back} />
   const frame = (content: ReactNode) => (
-    <section aria-labelledby="meetings-schedule-page-heading" data-testid="meetings-schedule-page">
-      {header}
+    <Frame title={mode === 'edit' ? t.heading.edit : t.heading.new} back={back}>
       {content}
-    </section>
+    </Frame>
   )
 
   // A scheduled meeting never exists without a host (Non-goals): no reference, a closed, missing or unreachable one, is a
-  // frame with Back only (no "start a standalone meeting").
-  const problem = hostRef === null ? 'notFound' : lookupProblem
+  // frame with Back only (no "start a standalone meeting"). An existing meeting has its host already.
+  const problem = existing ? null : hostRef === null ? 'notFound' : lookupProblem
 
   if (denied) return frame(<PermissionDenied />)
+  if (gone !== null) {
+    return frame(<LoadFailure error={gone} onRetry={() => onReload?.()} notFound={strings.meeting.notFound} />)
+  }
   if (problem !== null) {
     return frame(<HostProblemFrame problem={problem} entityName={names.entity} onRetry={retryHost} testIdPrefix="meetings-schedule" />)
   }
@@ -492,20 +710,7 @@ export default function SchedulePage() {
       </StatePanel>,
     )
   }
-  if (preflight.status === 'loading') {
-    return frame(
-      <Card title={t.details.title} aria-busy="true" data-testid="meetings-schedule-loading">
-        <VisuallyHidden live role="status">
-          {t.preflight.loading}
-        </VisuallyHidden>
-        <div className="flex flex-col gap-3">
-          <Skeleton width={240} height={14} />
-          <Skeleton width={320} height={14} />
-          <Skeleton width={200} height={14} />
-        </div>
-      </Card>,
-    )
-  }
+  if (preflight.status === 'loading') return frame(<LoadingCard label={t.preflight.loading} />)
   if (preflight.status === 'error' || preflight.data === null) {
     return frame(
       <Banner
@@ -533,8 +738,33 @@ export default function SchedulePage() {
     ...(errors['language'] !== undefined ? { language: errors['language'] } : {}),
   }
 
+  // The "Linked to" fact: the looked-up record (new), or the meeting's own host, read-only (add, edit; AC-4.8).
+  const meetingHostText = meetingHost !== null ? describeHost(meetingHost, hosts) : null
+  const hostFact =
+    meeting !== null
+      ? meetingHostText !== null && meetingHostText.kind !== 'missing'
+        ? [{ id: 'host', term: t.details.linkedTo, value: meetingHostText.text }]
+        : []
+      : [
+          {
+            id: 'host',
+            term: t.details.linkedTo,
+            value:
+              hostText !== null && hostText.kind !== 'missing' ? (
+                hostText.text
+              ) : (
+                <>
+                  <VisuallyHidden live role="status">
+                    {t.details.loadingHost}
+                  </VisuallyHidden>
+                  <Skeleton width={160} height={14} />
+                </>
+              ),
+          },
+        ]
+
   return frame(
-    <form ref={formRef} noValidate onSubmit={onSubmit} data-testid="meetings-schedule-form" className="flex flex-col gap-4">
+    <form ref={formRef} noValidate onSubmit={onSubmit} data-testid="meetings-schedule-form" data-mode={mode} className="flex flex-col gap-4">
       {failure !== null && (
         <Banner
           ref={failureRef}
@@ -548,8 +778,14 @@ export default function SchedulePage() {
         </Banner>
       )}
 
+      {stale && (
+        <div ref={failureRef} tabIndex={-1} data-testid="meetings-schedule-stale">
+          <StaleWriteBanner onReload={() => onReload?.()} />
+        </div>
+      )}
+
       <ErrorSummary
-        title={t.errors.summaryCreate}
+        title={mode === 'edit' ? t.errors.summaryUpdate : t.errors.summaryCreate}
         items={listed.map(({ key, text }) => ({ id: key, text }))}
         onGo={goTo}
         testId="meetings-schedule-error-summary"
@@ -560,21 +796,7 @@ export default function SchedulePage() {
           <FactList
             testId="meetings-schedule-linked"
             items={[
-              {
-                id: 'host',
-                term: t.details.linkedTo,
-                value:
-                  hostText !== null && hostText.kind !== 'missing' ? (
-                    hostText.text
-                  ) : (
-                    <>
-                      <VisuallyHidden live role="status">
-                        {t.details.loadingHost}
-                      </VisuallyHidden>
-                      <Skeleton width={160} height={14} />
-                    </>
-                  ),
-              },
+              ...hostFact,
               ...(originTaskId !== null && suggestedTitle !== null
                 ? [{ id: 'task', term: t.details.fromTask, value: suggestedTitle }]
                 : []),
@@ -612,6 +834,7 @@ export default function SchedulePage() {
         startError={errors['start']}
         endError={errors['end']}
         disabled={busy}
+        endFollowsStart={mode !== 'edit'}
         onChange={(next) => {
           if (next.start !== when.start) clearErrors('start')
           if (next.end !== when.end) clearErrors('end')
@@ -622,7 +845,7 @@ export default function SchedulePage() {
       <ParticipantsEditor
         rows={participants}
         callerId={callerId}
-        loadCandidates={hostRef !== null ? loadCandidates : null}
+        loadCandidates={candidateHost !== null ? loadCandidates : null}
         rowErrors={rowErrors}
         listError={errors['participants']}
         disabled={busy}
@@ -658,7 +881,7 @@ export default function SchedulePage() {
           {strings.common.cancel}
         </Button>
         <Button type="submit" variant="primary" busy={busy} data-testid="meetings-schedule-submit">
-          {busy ? t.submit.busy : t.submit.label}
+          {mode === 'edit' ? (busy ? t.save.busy : t.save.label) : busy ? t.submit.busy : t.submit.label}
         </Button>
       </div>
     </form>,

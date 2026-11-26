@@ -21,7 +21,7 @@ import TemplateViewPage from './pages/TemplateViewPage'
  *   /new                       New meeting              /templates/new        New template
  *   /schedule                  Schedule meeting (new)
  *   /m/$id                     Meeting page             /templates/$id        Template view
- *                                                       /templates/$id/edit   Template editor
+ *   /m/$id/schedule            Add to calendar / Edit   /templates/$id/edit   Template editor
  *                                                       /erase                Erase (meeting:erase)
  *
  * `./MyMeetings`, basepath `/my-meetings` (UNGATED, ADR 20261006-ungated-second-federated-entry-of-a-gated-remote; every signed-in user): `/` and `/m/$id`.
@@ -42,8 +42,15 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
   })
   // Sibling of `/m/$id`, not a child: the static `new` segment outranks any param (`/new` is never read as an id).
   const newRoute = createRoute({ getParentRoute: () => rootRoute, path: '/new', component: NewMeetingPage })
-  // Search: `?hostApp&hostType&hostId&title&originApp&originTask` (the task fields only from a task); T44 adds `/m/$id/schedule`.
+  // Search: `?hostApp&hostType&hostId&title&originApp&originTask` (the task fields only from a task).
   const scheduleRoute = createRoute({ getParentRoute: () => rootRoute, path: '/schedule', component: SchedulePage })
+  // The same page for an existing meeting: add a hosted draft to the calendar, or edit a scheduled draft's schedule (T44).
+  // Gated tool only: the ungated `./MyMeetings` router has no schedule page, the meeting page links here through the shell.
+  const meetingScheduleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/m/$id/schedule',
+    component: SchedulePage,
+  })
   const meetingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/m/$id',
@@ -72,6 +79,7 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
     newRoute,
     scheduleRoute,
     meetingRoute,
+    meetingScheduleRoute,
     templatesRoute,
     templateNewRoute,
     templateRoute,
