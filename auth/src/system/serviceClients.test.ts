@@ -69,7 +69,7 @@ describe("parseServiceClients", () => {
     if (!result.ok) expect(result.errors.join("\n")).not.toContain(SECRET_A);
   });
 
-  test("the scope allowlist is exactly the known service scopes (specs/20261103-projects, specs/20261103-projects-handoff, specs/20261112-time-tracking)", () => {
+  test("the scope allowlist is exactly the known service scopes (specs/20261103-projects, specs/20261103-projects-handoff, specs/20261112-time-tracking, specs/20261126-meeting-scheduling)", () => {
     expect([...KNOWN_SERVICE_SCOPES]).toEqual([
       "notifications.push",
       "emails.send",
@@ -88,6 +88,8 @@ describe("parseServiceClients", () => {
       "accounting.reference.read",
       "meetings.hosts.read",
       "teams:read",
+      "users.status.read",
+      "task-meetings.write",
     ]);
   });
 
@@ -224,13 +226,13 @@ describe("parseServiceClients", () => {
     }
   });
 
-  test("the documented meetings-api entry is notifications.push + host-notices.send and has no emails.send (AC-12.4)", () => {
+  test("the documented meetings-api entry is the two original scopes plus users.status.read and task-meetings.write, and has no emails.send (AC-12.4, specs/20261126-meeting-scheduling T32)", () => {
     const documented = DOCUMENTED_CLIENT_SCOPES["meetings-api"];
     const result = parseServiceClients(raw({ "meetings-api": { secret: SECRET_A, scope: documented } }));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const scopes = result.clients.get("meetings-api")?.scopes ?? [];
-    expect([...scopes].sort()).toEqual(["host-notices.send", "notifications.push"]);
+    expect([...scopes].sort()).toEqual(["host-notices.send", "notifications.push", "task-meetings.write", "users.status.read"]);
     expect(scopes).not.toContain("emails.send");
   });
 

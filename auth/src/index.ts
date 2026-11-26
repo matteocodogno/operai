@@ -40,8 +40,10 @@ import {
   LEGAL_ENTITIES_SERVICE_LIMIT,
   TEAMS_OPTIONS_SERVICE_LIMIT,
   TEAMS_SERVICE_LIMIT,
+  USERS_STATUS_SERVICE_LIMIT,
 } from "./system/systemRateLimits";
 import { createSystemTeamsRouter } from "./teams/system.routes";
+import { createUsersStatusRouter } from "./system/usersStatus.routes";
 import { setNotifyTokenProvider } from "./lib/notify";
 import { startNoticeDispatcher } from "./legalEntities/notices/dispatcher";
 import { setupOpenAPI } from "./openapi/registry";
@@ -120,6 +122,7 @@ console.log(
   `[system] limits per ${env.SYSTEM_RATE_WINDOW_MS} ms: service-token ${env.SERVICE_TOKEN_SERVICE_LIMIT} per service, ` +
     `users/contact ${env.USERS_CONTACT_SERVICE_LIMIT} per service, legal-entities ${LEGAL_ENTITIES_SERVICE_LIMIT} per service, ` +
     `teams ${TEAMS_SERVICE_LIMIT} per service (ids) and ${TEAMS_OPTIONS_SERVICE_LIMIT} (options), ` +
+    `users/status ${USERS_STATUS_SERVICE_LIMIT} per service, ` +
     `invalid credentials ${env.SYSTEM_INVALID_CREDENTIAL_LIMIT} per source`,
 );
 console.log(
@@ -134,6 +137,9 @@ app.route("/", createSystemLegalEntitiesRouter({ getJwks: jwksFromAuth(auth), li
 // The service read of teams (specs/20261126-teams, T9): the same limits object again (one shared invalid-credential
 // count, its own two allowances), its own key-set cache. A team grants nothing; projects-api is the one bound reader.
 app.route("/", createSystemTeamsRouter({ getJwks: jwksFromAuth(auth), limits: systemLimits }));
+// The status-only read of a user (specs/20261126-meeting-scheduling, T32; AC-10.1): meetings-api learns of a deactivation it is
+// not told about. The same limits object; its own key-set cache.
+app.route("/", createUsersStatusRouter({ getJwks: jwksFromAuth(auth), limits: systemLimits }));
 // `auth`'s own notify credential (specs/20261013-notify-service-credentials T7, ADR 20261013-auth-mints-own-service-credential-in-process): invitation emails
 // authenticate with it. Injected here, not imported by lib/notify.ts, so that
 // module never depends on auth.config (see serviceToken.routes.ts).

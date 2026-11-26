@@ -78,6 +78,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
  *   through auth's own `GET /system/teams` (specs/20261126-teams, AC-4.1, AC-4.7; auth verifies it itself, then
  *   checks the `sub` against its code binding `TEAM_READERS`, so holding the scope alone is not enough). Colon form,
  *   like `legal-entities:read`: a suite resource hosted by auth carries no service prefix. Only projects-api holds it.
+ * - `users.status.read`: ask whether given users are `active`, `deleted` or `unknown` through auth's
+ *   `POST /system/users/status` (specs/20261126-meeting-scheduling T32, AC-10.1; auth verifies it itself and checks the `sub`
+ *   against its own allowlist `system:meetings-api`). A status and nothing else: no name, no email. Only meetings-api holds it.
+ * - `task-meetings.write`: write the planned-meeting lines of a task through activities-api's
+ *   `PUT`/`DELETE /system/v1/task-meetings/{meetingId}` (specs/20261126-meeting-scheduling T34, AC-6.6). activities-api
+ *   verifies it and checks the `sub` against its own allowlist `system:meetings-api`. Only meetings-api holds it.
  */
 export const KNOWN_SERVICE_SCOPES = [
   "notifications.push",
@@ -97,6 +103,8 @@ export const KNOWN_SERVICE_SCOPES = [
   "accounting.reference.read",
   "meetings.hosts.read",
   "teams:read",
+  "users.status.read",
+  "task-meetings.write",
 ] as const;
 
 /**
@@ -104,8 +112,9 @@ export const KNOWN_SERVICE_SCOPES = [
  * deploy contract in `tools/env-doctor`'s manifest repeats them). Documentation
  * pinned by a test, never read at runtime: the live set is the `SERVICE_CLIENTS`
  * env value, validated by {@link parseServiceClients}.
- * - `meetings-api` (specs/20261104-meetings): pushes in-app notifications and relays host
- *   notices to crm-api; it never sends email (AC-12.4), so no `emails.send`.
+ * - `meetings-api` (specs/20261104-meetings, specs/20261126-meeting-scheduling): pushes in-app notifications and relays host
+ *   notices to crm-api; it never sends email (AC-12.4), so no `emails.send`. Scheduling adds `users.status.read` (is a
+ *   meeting's creator deactivated? AC-10.1) and `task-meetings.write` (the planned-meeting line on the origin task, AC-6.6).
  * - `projects-api` (specs/20261103-projects, 026): reads CRM companies, won deals and a PO's
  *   referent contacts, an estimate's man-days, and pushes the ops-manager's
  *   notification; it sends no email, so no `emails.send` (ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired one scope per
@@ -126,7 +135,7 @@ export const KNOWN_SERVICE_SCOPES = [
  *   the caller, with the user's JWT, so it holds no other scope and sends no notification.
  */
 export const DOCUMENTED_CLIENT_SCOPES = {
-  "meetings-api": "notifications.push host-notices.send",
+  "meetings-api": "notifications.push host-notices.send users.status.read task-meetings.write",
   "projects-api":
     "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read",
   "crm-api":

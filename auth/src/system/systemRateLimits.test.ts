@@ -28,9 +28,25 @@ describe("createSystemRateLimits — defaults and counting", () => {
     expect(limits.teams.consume("system:a").allowed).toBe(false);
     for (let i = 0; i < 1500; i++) expect(limits.teamsOptions.consume("system:a").allowed).toBe(true);
     expect(limits.teamsOptions.consume("system:a").allowed).toBe(false);
+    for (let i = 0; i < 60; i++) expect(limits.usersStatus.consume("system:a").allowed).toBe(true);
+    expect(limits.usersStatus.consume("system:a").allowed).toBe(false);
     for (let i = 0; i < 20; i++) expect(limits.invalidCredentials.consume("direct").allowed).toBe(true);
     expect(limits.invalidCredentials.consume("direct").allowed).toBe(false);
     expect(limits.windowMs).toBe(600_000);
+  });
+
+  test("the users-status limiter is its own counter, per verified service, driven by the injected clock (specs/20261126-meeting-scheduling T32)", () => {
+    const c = clock();
+    const limits = createSystemRateLimits({ now: c.now, config: { usersStatusLimit: 2, windowMs: 1000 } });
+    expect(limits.usersStatus.consume("system:meetings-api").allowed).toBe(true);
+    expect(limits.usersStatus.consume("system:meetings-api").allowed).toBe(true);
+    expect(limits.usersStatus.consume("system:meetings-api").allowed).toBe(false);
+    // Another service, and every other limiter, are untouched by it.
+    expect(limits.usersStatus.consume("system:other").allowed).toBe(true);
+    expect(limits.usersContact.consume("system:meetings-api").allowed).toBe(true);
+    expect(limits.legalEntities.consume("system:meetings-api").allowed).toBe(true);
+    c.advance(1001);
+    expect(limits.usersStatus.consume("system:meetings-api").allowed).toBe(true);
   });
 
   test("the legal-entities limiter is its own counter, per service, driven by the injected clock (specs/20261117-legal-entities AC-3.2)", () => {

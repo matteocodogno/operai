@@ -11,6 +11,8 @@
  *                    `system:<clientId>`           (300 per window by default)
  *   usersContact     a VALID contact-lookup credential, keyed by the verified
  *                    JWT `sub`                      (600 per window)
+ *   usersStatus      a VALID user-status credential (`users.status.read`, sub `system:meetings-api`), keyed by the
+ *                    verified `sub` (60 per window; a fixed default: specs/20261126-meeting-scheduling, T32, AC-10.1)
  *   legalEntities    a VALID legal-entity read credential (`legal-entities:read`), keyed by the verified `sub`
  *                    (300 per window; a fixed default, no env variable: specs/20261117-legal-entities, T6, AC-3.2)
  *   teams            a VALID teams-read credential (`teams:read`, bound to its reader by `TEAM_READERS`) asking by
@@ -49,6 +51,13 @@ import { createSlidingWindowRateLimiter, type RateLimiter } from "../lib/rateLim
 /** Distinct source addresses held for the invalid-credential count; past this, new ones share one overflow key. */
 export const INVALID_MAX_KEYS = 50_000;
 
+/**
+ * User-status reads per calling service per window (specs/20261126-meeting-scheduling T32, AC-10.1): meetings-api asks once
+ * per 20 minutes, in batches of 100 creators, so ~1 call per window is the steady rate; 60 leaves room for a retry storm
+ * and a restart. A fixed default, no env variable, like the legal-entity limit.
+ */
+export const USERS_STATUS_SERVICE_LIMIT = 60;
+
 /** Legal-entity reads per calling service per window: a consumer caches 30 s, so ~20 per 10 min is the steady rate. */
 export const LEGAL_ENTITIES_SERVICE_LIMIT = 300;
 
@@ -72,13 +81,15 @@ export interface SystemRateLimitConfig {
   teamsLimit: number;
   /** Team options-mode reads per calling service per window (specs/20261126-teams D11). */
   teamsOptionsLimit: number;
+  /** User-status reads per calling service per window (specs/20261126-meeting-scheduling AC-10.1). */
+  usersStatusLimit: number;
   /** Invalid-credential requests per source address per window, all routes together (AC-7.5). */
   invalidLimit: number;
-  /** The one window of all four limiters, and the source of `Retry-After`. */
+  /** The one window of all the limiters, and the source of `Retry-After`. */
   windowMs: number;
 }
 
-export type SystemRoute = "service-token" | "users/contact" | "legal-entities" | "teams";
+export type SystemRoute = "service-token" | "users/contact" | "legal-entities" | "teams" | "users/status";
 
 export interface SystemRateLimits {
   invalidCredentials: RateLimiter;
@@ -87,6 +98,7 @@ export interface SystemRateLimits {
   legalEntities: RateLimiter;
   teams: RateLimiter;
   teamsOptions: RateLimiter;
+  usersStatus: RateLimiter;
   windowMs: number;
   /** The ONLY 429 of the /system routes. */
   tooManyRequests(c: Context): Response;
@@ -107,6 +119,7 @@ export function createSystemRateLimits(
     legalEntitiesLimit: LEGAL_ENTITIES_SERVICE_LIMIT,
     teamsLimit: TEAMS_SERVICE_LIMIT,
     teamsOptionsLimit: TEAMS_OPTIONS_SERVICE_LIMIT,
+    usersStatusLimit: USERS_STATUS_SERVICE_LIMIT,
     invalidLimit: env.SYSTEM_INVALID_CREDENTIAL_LIMIT,
     windowMs: env.SYSTEM_RATE_WINDOW_MS,
     ...options.config,
@@ -134,6 +147,7 @@ export function createSystemRateLimits(
     legalEntities: create(config.legalEntitiesLimit),
     teams: create(config.teamsLimit),
     teamsOptions: create(config.teamsOptionsLimit),
+    usersStatus: create(config.usersStatusLimit),
     windowMs,
 
     tooManyRequests(c) {
