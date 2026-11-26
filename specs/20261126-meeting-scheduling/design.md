@@ -544,7 +544,6 @@ action keys. `it: typeof en` parity. Key strings (not exhaustive; every string f
 | `participants.answer.prefix` | Answer: | Risposta: |
 | `participants.answer.accepted` / `declined` / `tentative` / `none` | Accepted / Declined / Maybe / No answer | Accettato / Rifiutato / Forse / Nessuna risposta |
 | `calendar.event.declined` | Declined | Rifiutato |
-| `tasks.scheduledMeeting` | Scheduled meeting: {dateTime} | Meeting pianificato: {dateTime} |
 | `participants.answersUpdated(r)` | Answers updated {r} | Risposte aggiornate {r} |
 | `participants.googleInviteesNote` | Invitees changed in Google Calendar are not added here. | Gli invitati modificati in Google Calendar non vengono aggiunti qui. |
 | `participants.email` | Email | Email |
@@ -552,7 +551,7 @@ action keys. `it: typeof en` parity. Key strings (not exhaustive; every string f
 | `host.panel.companyHint` | Meetings of this company's deals are listed on each deal. | Le riunioni delle trattative di questa azienda sono elencate su ciascuna trattativa. |
 | `activities.scheduledBy(n,d)` (crm-ui) | Scheduled by {n} for {d} | Pianificata da {n} per il {d} |
 | `activities.cancelled` (crm-ui) | Cancelled | Annullata |
-| `tasks.scheduledMeeting(d)` (crm-ui, projects-ui) | Scheduled meeting: {d} | Riunione pianificata: {d} |
+| `tasks.scheduledMeeting(d)` (crm-ui, projects-ui) | Scheduled meeting: {d} | Meeting pianificato: {d} |
 | `tasks.scheduleMeeting` / `scheduleMeetingFor(s)` | Schedule meeting / Schedule a meeting from {s} | Pianifica riunione / Pianifica una riunione da {s} |
 | `calendar.heading` | Calendar | Calendario |
 | `calendar.description(z)` | Your Google calendar, with Operai meetings marked. Times are in your time zone ({z}). | Il tuo calendario Google, con le riunioni di Operai segnalate. Gli orari sono nel tuo fuso orario ({z}). |
