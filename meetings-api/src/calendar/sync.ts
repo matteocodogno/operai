@@ -42,17 +42,16 @@ import { ProblemError } from "../lib/problem";
 import { lockMeeting } from "../meetings/lock";
 import { getCalendarAccess } from "./access";
 import { CalendarError, type CalendarEvent, type ListEventsResult } from "./calendarClient";
-import { wakeChannels } from "./cancel";
+import { cancelInTransaction, wakeChannels } from "./cancel";
+import { firstSyncToken } from "./channels";
 import { mergeGoogleItem, type MergeChange } from "./merge";
 import { enqueueReminders } from "./reminders";
 import { recordTaskNotice } from "./taskNotices";
+import { LEASE_HOLDER_SELECT, isWriteLeased } from "./writeLease";
 
 /** A skipped (leased) meeting is looked at again this long after. */
 export const LEASE_REQUEUE_MS = 30_000;
 const PAGE_SIZE = 250;
-/** The first-token walk reads no content, so it takes big pages; a calendar longer than this is not walked (the run fails and is retried). */
-const TOKEN_PAGE_SIZE = 2500;
-const TOKEN_MAX_PAGES = 40;
 /** A runaway guard on one incremental list (250 x 400 = 100 000 changed events). */
 const MAX_PAGES = 400;
 const SYNC_MAX_ATTEMPTS = 3;
@@ -148,7 +147,7 @@ async function applyItem(r: Resolved, meetingId: string, item: CalendarEvent): P
         hostApp: true,
         hostEntityType: true,
         hostEntityId: true,
-        calendarEvent: { select: { googleEventId: true, googleUpdatedAt: true, organiserEmail: true, writeLeaseUntil: true } },
+        calendarEvent: { select: { googleUpdatedAt: true, organiserEmail: true, ...LEASE_HOLDER_SELECT } },
         participants: { select: { id: true, email: true, answer: true } },
       },
     });
@@ -171,7 +170,7 @@ async function applyItem(r: Resolved, meetingId: string, item: CalendarEvent): P
       return none("detached");
     }
     // A change or a cancel of ours is in flight: it writes the meeting and the event itself, so a half of it must not be applied now.
-    if (event.writeLeaseUntil !== null && event.writeLeaseUntil.getTime() > at.getTime()) return none("leased");
+    if (isWriteLeased(event, at)) return none("leased");
 
     const change: MergeChange = merged.change;
     const host =
@@ -190,13 +189,16 @@ async function applyItem(r: Resolved, meetingId: string, item: CalendarEvent): P
     });
 
     if (change.cancel) {
-      await tx.meeting.update({
-        where: { id: meetingId },
-        data: { status: "cancelled", cancelledAt: at, cancelledVia: "google", scheduleVersion: { increment: 1 } },
+      const noticeId = await cancelInTransaction(tx, {
+        meetingId,
+        at,
+        status: "cancelled",
+        cancelledVia: "google",
+        clearLease: false,
+        creatorUserId: row.creatorUserId,
+        startsAt: row.startsAt,
+        host: row,
       });
-      // The host keeps its activity and marks it Cancelled (AC-6.5); the task's line shows Cancelled (AC-6.6). Neither carries a title.
-      const noticeId = host === null ? null : await recordNotice(tx, { id: meetingId, creatorUserId: row.creatorUserId }, host, { event: "cancelled" }, at);
-      await recordTaskNotice(tx, meetingId, { event: "cancelled", plannedStart: row.startsAt }, at);
       return { outcome: "cancelled", noticeId };
     }
 
@@ -317,18 +319,6 @@ async function applyPage(r: Resolved, channel: ChannelRow, items: readonly Calen
 
 type Session = ReturnType<ReturnType<typeof getCalendarAccess>["forOrganiser"]>;
 
-/** A new sync token of the calendar: walk `events.list` (no sync token: the adapter reads no event content) to its last page. Items are never looked at. */
-async function mintToken(session: Session): Promise<string> {
-  let pageToken: string | undefined;
-  for (let page = 0; page < TOKEN_MAX_PAGES; page++) {
-    const result = await session.listEvents({ maxResults: TOKEN_PAGE_SIZE, ...(pageToken !== undefined ? { pageToken } : {}) });
-    if (result.nextSyncToken !== undefined) return result.nextSyncToken;
-    if (result.nextPageToken === undefined) throw new CalendarError("unavailable");
-    pageToken = result.nextPageToken;
-  }
-  throw new CalendarError("unavailable");
-}
-
 /** Saves a token, only if the row still holds the one this run started from (a slower run never moves it back). */
 async function saveToken(r: Resolved, channel: ChannelRow, from: string | null, to: string): Promise<boolean> {
   const done = await r.db.calendarChannel.updateMany({ where: { id: channel.id, syncToken: from }, data: { syncToken: to, lastSyncedAt: r.now() } });
@@ -366,7 +356,7 @@ async function resync(r: Resolved, session: Session, channel: ChannelRow, tally:
   await r.db.calendarChannel.updateMany({ where: { id: channel.id }, data: { syncToken: null } });
   let fresh: string;
   try {
-    fresh = await mintToken(session);
+    fresh = await firstSyncToken(session);
   } catch (error) {
     throw jobErrorOf(error);
   }

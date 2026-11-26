@@ -33,15 +33,16 @@
 import { deliverNotices, recordNotice } from "../hosts/notices";
 import { wakeSingleton } from "../jobs/singletons";
 import { db } from "../lib/db";
-import { Prisma } from "../lib/generated/prisma/client";
+import type { Prisma } from "../lib/generated/prisma/client";
+import type { CancelledVia } from "../lib/generated/prisma/enums";
 import { ProblemError, conflict } from "../lib/problem";
 import { lockMeeting } from "../meetings/lock";
 import { meetingNotFound } from "../meetings/visibility";
 import type { CalendarSession } from "./access";
-import { WRITE_LEASE_MS } from "./scheduleChange";
 import { asCalendarError } from "./scheduleService";
 import { calendarEnabled } from "./featureSwitch";
 import { recordTaskNotice } from "./taskNotices";
+import { LEASE_HOLDER_SELECT, LeaseLost, WRITE_LEASE_CLEARED, claimWriteLease, holdsWriteLease, releaseWriteLease } from "./writeLease";
 
 // ─── Answers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -110,49 +111,15 @@ async function loadTarget(meetingId: string): Promise<Target> {
 const endsInTheFuture = (target: Pick<Target, "startsAt" | "plannedEndsAt">, at: Date): boolean =>
   (target.plannedEndsAt ?? target.startsAt).getTime() > at.getTime();
 
-// ─── The lease (the PATCH route's, taken the same way) ───────────────────────────────────────────────────────────────
-
-/** A `timestamp(3)` (UTC) value from an instant, independent of the session's time zone. */
-const ts = (d: Date) => Prisma.sql`(${d.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
-
-/**
- * ONE statement: the meeting is still a `draft` at the version that was read, and no other writer holds the event (no lease, or an
- * expired one). `false`: somebody changed, cancelled or is changing it since.
- */
-async function claimLease(meetingId: string, version: number, at: Date, lease: Date): Promise<boolean> {
-  const rows = await db.$executeRaw`
-    UPDATE "calendar_event" ce SET "writeLeaseUntil" = ${ts(lease)}
-    FROM "meeting" m
-    WHERE ce."meetingId" = ${meetingId} AND m."id" = ce."meetingId"
-      AND m."scheduleVersion" = ${version} AND m."status" = 'draft'
-      AND (ce."writeLeaseUntil" IS NULL OR ce."writeLeaseUntil" < ${ts(at)})`;
-  return rows === 1;
-}
-
-/** Gives the event back. Only this holder's own lease: one taken over meanwhile is left alone. Never throws (the lease expires by itself). */
-async function releaseLease(meetingId: string, lease: Date): Promise<void> {
-  try {
-    await db.calendarEvent.updateMany({ where: { meetingId, writeLeaseUntil: lease }, data: { writeLeaseUntil: null } });
-  } catch {
-    console.warn("[calendar] could not release a write lease, it expires by itself");
-  }
-}
-
-/** The lease is not this cancel's any more (it outlived it): another writer has been at the event. Nothing was written. */
-class LeaseLost extends Error {
-  constructor() {
-    super("cancel lease lost");
-    this.name = "LeaseLost";
-  }
-}
+// ─── The lease (writeLease.ts: the PATCH route's compare-and-set, taken the same way) ───────────────────────────────
 
 /**
  * Takes the write lease or says why not. A refused claim is read again: the meeting may have been cancelled, left `draft` or lost its
  * event since it was read (the plan's 409s), and only a meeting that is still a plain scheduled draft means "somebody holds it" (503).
  */
 async function takeLease(meetingId: string, target: Target, at: Date): Promise<Date> {
-  const lease = new Date(at.getTime() + WRITE_LEASE_MS);
-  if (await claimLease(meetingId, target.scheduleVersion, at, lease)) return lease;
+  const lease = await claimWriteLease(meetingId, target.scheduleVersion, at);
+  if (lease !== null) return lease;
   await loadTarget(meetingId);
   throw calendarBusy();
 }
@@ -190,6 +157,45 @@ interface Committed {
   readonly noticeId: string | null;
 }
 
+// ─── The cancel transaction (one definition: the creator's cancel, the sync's Google cancellation, the deactivation pass) ─────────────
+
+/** What a caller says of the cancellation it makes: the transition, who made it, and what the meeting and its host are. */
+export interface CancelWrite {
+  readonly meetingId: string;
+  readonly at: Date;
+  readonly status: "cancelled";
+  /** Who cancelled: `creator` (this module), `google` (the sync) or `deactivation` (the creator's account was deleted). */
+  readonly cancelledVia: CancelledVia;
+  /** Give the event's write lease back in the same transaction (the writers that hold one; the sync holds none). */
+  readonly clearLease: boolean;
+  readonly creatorUserId: string;
+  readonly startsAt: Date;
+  readonly host: { readonly hostApp: string | null; readonly hostEntityType: string | null; readonly hostEntityId: string | null };
+}
+
+/**
+ * INSIDE the caller's transaction, after it took the meeting's lock (`lockMeeting`) and decided the meeting may be cancelled:
+ * `status=cancelled`, `cancelledAt`, `cancelledVia`, the version + 1 (the schedule state's tag moves), the lease released when the
+ * caller held one, the `cancelled` host notice and the `cancelled` task notice. Returns the host notice's id for `deliverNotices`
+ * after the commit (`null`: the host takes none). Every caller records the notices with the same inputs, so each is queued until
+ * delivered by `recordNotice` / `recordTaskNotice` themselves.
+ */
+export async function cancelInTransaction(tx: Prisma.TransactionClient, write: CancelWrite): Promise<string | null> {
+  const { meetingId, at } = write;
+  await tx.meeting.update({
+    where: { id: meetingId },
+    data: { status: write.status, cancelledAt: at, cancelledVia: write.cancelledVia, scheduleVersion: { increment: 1 } },
+  });
+  if (write.clearLease) await tx.calendarEvent.update({ where: { meetingId }, data: WRITE_LEASE_CLEARED });
+
+  // The host keeps its activity and marks it Cancelled (AC-6.5); the task's line shows Cancelled (AC-6.6). Neither carries a title.
+  const { hostApp, hostEntityType, hostEntityId } = write.host;
+  const host = hostApp !== null && hostEntityType !== null && hostEntityId !== null ? { app: hostApp, entityType: hostEntityType, entityId: hostEntityId } : null;
+  const noticeId = host === null ? null : await recordNotice(tx, { id: meetingId, creatorUserId: write.creatorUserId }, host, { event: "cancelled" }, at);
+  await recordTaskNotice(tx, meetingId, { event: "cancelled", plannedStart: write.startsAt }, at);
+  return noticeId;
+}
+
 async function commitCancel(meetingId: string, target: Target, lease: Date, at: Date): Promise<Committed> {
   return db.$transaction(async (tx) => {
     await lockMeeting(tx, meetingId);
@@ -200,36 +206,24 @@ async function commitCancel(meetingId: string, target: Target, lease: Date, at: 
         scheduleVersion: true,
         creatorUserId: true,
         startsAt: true,
-        calendarEvent: { select: { googleEventId: true, writeLeaseUntil: true } },
+        calendarEvent: { select: LEASE_HOLDER_SELECT },
       },
     });
     // Somebody else got there while Google was asked (the sync, a deactivation): said as it is. The event is gone either way.
     if (current.status === "cancelled") throw alreadyCancelled();
     if (current.status !== "draft") throw notDraft();
-    const holder = current.calendarEvent;
-    if (
-      !holder ||
-      holder.googleEventId !== target.googleEventId ||
-      holder.writeLeaseUntil?.getTime() !== lease.getTime() ||
-      current.scheduleVersion !== target.scheduleVersion
-    ) {
-      throw new LeaseLost();
-    }
+    if (!holdsWriteLease(current, { googleEventId: target.googleEventId, lease, scheduleVersion: target.scheduleVersion })) throw new LeaseLost("cancel lease lost");
 
-    await tx.meeting.update({
-      where: { id: meetingId },
-      data: { status: "cancelled", cancelledAt: at, cancelledVia: "creator", scheduleVersion: { increment: 1 } },
+    const noticeId = await cancelInTransaction(tx, {
+      meetingId,
+      at,
+      status: "cancelled",
+      cancelledVia: "creator",
+      clearLease: true,
+      creatorUserId: current.creatorUserId,
+      startsAt: current.startsAt,
+      host: target,
     });
-    await tx.calendarEvent.update({ where: { meetingId }, data: { writeLeaseUntil: null } });
-
-    // The host keeps its activity and marks it Cancelled (AC-6.5); the task's line shows Cancelled (AC-6.6). Neither carries a title.
-    const host =
-      target.hostApp !== null && target.hostEntityType !== null && target.hostEntityId !== null
-        ? { app: target.hostApp, entityType: target.hostEntityType, entityId: target.hostEntityId }
-        : null;
-    const noticeId =
-      host === null ? null : await recordNotice(tx, { id: meetingId, creatorUserId: current.creatorUserId }, host, { event: "cancelled" }, at);
-    await recordTaskNotice(tx, meetingId, { event: "cancelled", plannedStart: current.startsAt }, at);
     return { noticeId };
   });
 }
@@ -266,7 +260,7 @@ export async function cancelMeeting(input: CancelMeetingInput): Promise<void> {
   try {
     if (askGoogle) await deleteEvent(session, target);
   } catch (error) {
-    await releaseLease(meetingId, lease);
+    await releaseWriteLease(meetingId, lease);
     throw error;
   }
 
@@ -275,10 +269,10 @@ export async function cancelMeeting(input: CancelMeetingInput): Promise<void> {
     committed = await commitCancel(meetingId, target, lease, at);
   } catch (error) {
     if (error instanceof ProblemError) {
-      await releaseLease(meetingId, lease);
+      await releaseWriteLease(meetingId, lease);
       throw error;
     }
-    await releaseLease(meetingId, lease);
+    await releaseWriteLease(meetingId, lease);
     if (error instanceof LeaseLost) throw askGoogle ? notSaved() : calendarBusy();
     console.error("[calendar] cancel transaction failed");
     // Did it commit after all? Then it is cancelled and its notices are queued (until delivered); only this attempt's are not known.
@@ -352,8 +346,8 @@ export async function cancelEventForDeletion(input: CancelForDeletionInput): Pro
   try {
     await deleteEvent(session, target);
   } catch (error) {
-    await releaseLease(meetingId, lease);
+    await releaseWriteLease(meetingId, lease);
     throw error;
   }
-  return { release: () => releaseLease(meetingId, lease) };
+  return { release: () => releaseWriteLease(meetingId, lease) };
 }

@@ -33,17 +33,16 @@
  *   `[calendar] deactivation: event left to Google meeting=<id>`
  */
 
-import { deliverNotices, recordNotice } from "../hosts/notices";
+import { deliverNotices } from "../hosts/notices";
 import { db } from "../lib/db";
 import { Prisma } from "../lib/generated/prisma/client";
 import { fetchUserStatuses, type UserStatusAnswer } from "../lib/userStatus";
 import { lockMeeting } from "../meetings/lock";
 import { getCalendarAccess } from "./access";
-import { wakeChannels } from "./cancel";
+import { cancelInTransaction, wakeChannels } from "./cancel";
 import { calendarEnabled } from "./featureSwitch";
-import { WRITE_LEASE_MS } from "./scheduleChange";
 import { asCalendarError } from "./scheduleService";
-import { recordTaskNotice } from "./taskNotices";
+import { LEASE_HOLDER_SELECT, LeaseLost, claimWriteLease, holdsWriteLease, releaseWriteLease } from "./writeLease";
 
 /** The line an administrator looks for. Exported so a test (and the T31 sweep) names the one string. */
 export const EVENT_LEFT_TO_GOOGLE = "[calendar] deactivation: event left to Google";
@@ -70,38 +69,6 @@ export class DeactivationIncomplete extends Error {
   constructor() {
     super("deactivation pass incomplete");
     this.name = "DeactivationIncomplete";
-  }
-}
-
-// ─── The lease (the PATCH and cancel routes' compare-and-set, taken the same way) ────────────────────────────────────
-
-/** A `timestamp(3)` (UTC) value from an instant, independent of the session's time zone. */
-const ts = (d: Date) => Prisma.sql`(${d.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
-
-/** ONE statement: still a `draft` at the version that was read, and nobody else holds the event (no lease, or an expired one). */
-async function claimLease(meetingId: string, version: number, at: Date, lease: Date): Promise<boolean> {
-  const rows = await db.$executeRaw`
-    UPDATE "calendar_event" ce SET "writeLeaseUntil" = ${ts(lease)}
-    FROM "meeting" m
-    WHERE ce."meetingId" = ${meetingId} AND m."id" = ce."meetingId"
-      AND m."scheduleVersion" = ${version} AND m."status" = 'draft'
-      AND (ce."writeLeaseUntil" IS NULL OR ce."writeLeaseUntil" < ${ts(at)})`;
-  return rows === 1;
-}
-
-/** Only this holder's own lease. Never throws (the lease expires by itself). */
-async function releaseLease(meetingId: string, lease: Date): Promise<void> {
-  try {
-    await db.calendarEvent.updateMany({ where: { meetingId, writeLeaseUntil: lease }, data: { writeLeaseUntil: null } });
-  } catch {
-    console.warn("[calendar] could not release a write lease, it expires by itself");
-  }
-}
-
-class LeaseLost extends Error {
-  constructor() {
-    super("deactivation lease lost");
-    this.name = "LeaseLost";
   }
 }
 
@@ -132,35 +99,23 @@ async function commitCancel(
     await lockMeeting(tx, meetingId);
     const current = await tx.meeting.findUniqueOrThrow({
       where: { id: meetingId },
-      select: { status: true, scheduleVersion: true, creatorUserId: true, startsAt: true, calendarEvent: { select: { googleEventId: true, writeLeaseUntil: true } } },
+      select: { status: true, scheduleVersion: true, creatorUserId: true, startsAt: true, calendarEvent: { select: LEASE_HOLDER_SELECT } },
     });
     // Somebody else got there while Google was asked (the creator, the sync): the lease is not ours any more, nothing is written.
-    const holder = current.calendarEvent;
-    if (
-      current.status !== "draft" ||
-      !holder ||
-      holder.googleEventId !== target.googleEventId ||
-      holder.writeLeaseUntil?.getTime() !== lease.getTime() ||
-      current.scheduleVersion !== target.scheduleVersion
-    ) {
-      throw new LeaseLost();
+    if (current.status !== "draft" || !holdsWriteLease(current, { googleEventId: target.googleEventId, lease, scheduleVersion: target.scheduleVersion })) {
+      throw new LeaseLost("deactivation lease lost");
     }
 
-    await tx.meeting.update({
-      where: { id: meetingId },
-      data: { status: "cancelled", cancelledAt: at, cancelledVia: "deactivation", scheduleVersion: { increment: 1 } },
+    return cancelInTransaction(tx, {
+      meetingId,
+      at,
+      status: "cancelled",
+      cancelledVia: "deactivation",
+      clearLease: true,
+      creatorUserId: current.creatorUserId,
+      startsAt: current.startsAt,
+      host: target,
     });
-    await tx.calendarEvent.update({ where: { meetingId }, data: { writeLeaseUntil: null } });
-
-    // The host keeps its activity and marks it Cancelled (AC-6.5); the task's line shows Cancelled (AC-6.6, AC-10.2). Neither carries a title.
-    const host =
-      target.hostApp !== null && target.hostEntityType !== null && target.hostEntityId !== null
-        ? { app: target.hostApp, entityType: target.hostEntityType, entityId: target.hostEntityId }
-        : null;
-    const noticeId =
-      host === null ? null : await recordNotice(tx, { id: meetingId, creatorUserId: current.creatorUserId }, host, { event: "cancelled" }, at);
-    await recordTaskNotice(tx, meetingId, { event: "cancelled", plannedStart: current.startsAt }, at);
-    return noticeId;
   });
 }
 
@@ -169,8 +124,8 @@ async function deactivateMeeting(meetingId: string, at: Date): Promise<Outcome> 
   const event = row?.calendarEvent;
   if (!row || !event) return "skipped";
 
-  const lease = new Date(at.getTime() + WRITE_LEASE_MS);
-  if (!(await claimLease(meetingId, row.scheduleVersion, at, lease))) {
+  const lease = await claimWriteLease(meetingId, row.scheduleVersion, at);
+  if (lease === null) {
     // Held by a change or another cancel, or changed since the read. Gone from the set (cancelled, moved to the past)? Then nothing to do.
     const again = await db.meeting.findFirst({ where: { id: meetingId, ...futureScheduledDraft(at) }, select: { id: true } });
     return again ? "retry" : "skipped";
@@ -187,7 +142,7 @@ async function deactivateMeeting(meetingId: string, at: Date): Promise<Outcome> 
       // The organiser's Workspace account can no longer be acted on (A7, PA-2): cancel here anyway, leave the event to Google.
       leftToGoogle = true;
     } else {
-      await releaseLease(meetingId, lease);
+      await releaseWriteLease(meetingId, lease);
       return "retry";
     }
   }
@@ -201,7 +156,7 @@ async function deactivateMeeting(meetingId: string, at: Date): Promise<Outcome> 
       at,
     );
   } catch (error) {
-    await releaseLease(meetingId, lease);
+    await releaseWriteLease(meetingId, lease);
     if (!(error instanceof LeaseLost)) console.error(`[calendar] deactivation transaction failed code=${error instanceof Error ? error.name : "unexpected"}`);
     // The event may be gone already; the next run finds 404 / 410 and finishes (or finds the meeting changed and leaves it).
     return "retry";

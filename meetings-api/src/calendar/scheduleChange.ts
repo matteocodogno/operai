@@ -32,7 +32,6 @@
 import { deliverNotices, recordNotice } from "../hosts/notices";
 import { wakeSingleton } from "../jobs/singletons";
 import { db } from "../lib/db";
-import { Prisma } from "../lib/generated/prisma/client";
 import { announce } from "../lib/notify";
 import { ProblemError, conflict } from "../lib/problem";
 import { lockMeeting } from "../meetings/lock";
@@ -54,9 +53,7 @@ import {
 } from "./scheduleService";
 import { recordTaskNotice } from "./taskNotices";
 import { validateSchedule, type ValidSchedule } from "./validate";
-
-/** How long a change holds the event (plan step 2). Google calls are 8 s each. */
-export const WRITE_LEASE_MS = 30_000;
+import { LEASE_HOLDER_SELECT, WRITE_LEASE_CLEARED, claimWriteLease, holdsWriteLease, releaseWriteLease } from "./writeLease";
 
 // ─── Answers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -146,34 +143,6 @@ function sameInvitees(rows: readonly ParticipantRow[], invitees: readonly Invite
   );
 }
 
-// ─── The lease ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** A `timestamp(3)` (UTC) value from an instant, independent of the session's time zone. */
-const ts = (d: Date) => Prisma.sql`(${d.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
-
-/**
- * ONE statement: the meeting is still a `draft` at the version the caller edited, and no other change holds the event (no lease, or
- * an expired one). `false` = 412 `stale`.
- */
-async function claimWriteLease(meetingId: string, version: number, at: Date, lease: Date): Promise<boolean> {
-  const rows = await db.$executeRaw`
-    UPDATE "calendar_event" ce SET "writeLeaseUntil" = ${ts(lease)}
-    FROM "meeting" m
-    WHERE ce."meetingId" = ${meetingId} AND m."id" = ce."meetingId"
-      AND m."scheduleVersion" = ${version} AND m."status" = 'draft'
-      AND (ce."writeLeaseUntil" IS NULL OR ce."writeLeaseUntil" < ${ts(at)})`;
-  return rows === 1;
-}
-
-/** Gives the event back. Only the holder's own lease: one taken over meanwhile is left alone. Never throws (the lease expires by itself). */
-async function releaseWriteLease(meetingId: string, lease: Date): Promise<void> {
-  try {
-    await db.calendarEvent.updateMany({ where: { meetingId, writeLeaseUntil: lease }, data: { writeLeaseUntil: null } });
-  } catch {
-    console.warn("[calendar] could not release a write lease, it expires by itself");
-  }
-}
-
 // ─── The transaction ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The lease or the version is no longer this change's: another writer has been at the meeting. Nothing was written. */
@@ -216,7 +185,7 @@ async function commitChange(change: Change): Promise<Committed> {
         status: true,
         scheduleVersion: true,
         creatorUserId: true,
-        calendarEvent: { select: { googleEventId: true, writeLeaseUntil: true } },
+        calendarEvent: { select: LEASE_HOLDER_SELECT },
         participants: {
           select: { id: true, userId: true, externalName: true, externalOrganisation: true, email: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -226,15 +195,7 @@ async function commitChange(change: Change): Promise<Committed> {
     // The meeting left `draft` (recording started, a cancellation) while Google was asked: the event cannot be taken back, and the
     // caller is told why (AC-4.6). Nothing is written here.
     if (current.status !== "draft") throw notDraft();
-    const holder = current.calendarEvent;
-    if (
-      !holder ||
-      holder.googleEventId !== googleEventId ||
-      holder.writeLeaseUntil?.getTime() !== lease.getTime() ||
-      current.scheduleVersion !== stored.scheduleVersion
-    ) {
-      throw new ChangeLost();
-    }
+    if (!holdsWriteLease(current, { googleEventId, lease, scheduleVersion: stored.scheduleVersion })) throw new ChangeLost();
 
     await tx.meeting.update({
       where: { id: meetingId },
@@ -249,7 +210,7 @@ async function commitChange(change: Change): Promise<Committed> {
     });
     await tx.calendarEvent.update({
       where: { meetingId },
-      data: { etag: written.etag, googleUpdatedAt: new Date(written.updated), timeZone: schedule.timeZone, conference: meet, writeLeaseUntil: null },
+      data: { etag: written.etag, googleUpdatedAt: new Date(written.updated), timeZone: schedule.timeZone, conference: meet, ...WRITE_LEASE_CLEARED },
     });
 
     // Kept guests keep their answers; a guest whose address changed starts again (Google's own rule for a patched list).
@@ -421,8 +382,8 @@ export async function changeSchedule(input: ChangeScheduleInput): Promise<Change
   }
 
   // 5. The write lease: the sync never applies a half-made change, and a second change at the same version loses.
-  const lease = new Date(at.getTime() + WRITE_LEASE_MS);
-  if (!(await claimWriteLease(meetingId, stored.scheduleVersion, at, lease))) throw stale();
+  const lease = await claimWriteLease(meetingId, stored.scheduleVersion, at);
+  if (lease === null) throw stale();
 
   // 6. Google. The etag is read under the lease: the sync does not move it now.
   let written: EventWriteResult;

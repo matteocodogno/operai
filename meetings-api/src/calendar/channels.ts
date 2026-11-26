@@ -27,7 +27,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { db as defaultDb } from "../lib/db";
 import { env } from "../lib/env";
 import { Prisma, type PrismaClient } from "../lib/generated/prisma/client";
-import { getCalendarAccess, type CalendarAccess } from "./access";
+import { getCalendarAccess, type CalendarAccess, type CalendarSession } from "./access";
 import { CalendarError } from "./calendarClient";
 
 export const CHANNEL_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -127,9 +127,12 @@ const hasFollowed = async (db: PrismaClient, organiserUserId: string): Promise<b
 
 // ─── Google, as the organiser ────────────────────────────────────────────────────────────────────────────────────────
 
-/** The first sync token of the organiser's calendar: walk `events.list` (no sync token, so token only) to its last page. */
-async function firstSyncToken(r: Resolved, organiser: OrganiserRow): Promise<string> {
-  const session = r.access().forOrganiser(organiser.organiserEmail);
+/**
+ * The first sync token of an organiser's calendar: walk `events.list` (no sync token, so token only: the adapter reads no event content)
+ * to its last page. The walk is big pages (no content), and a calendar longer than the page cap is not walked: the caller fails and
+ * retries. Shared with the sync's full resync, which mints its new token the same way.
+ */
+export async function firstSyncToken(session: CalendarSession): Promise<string> {
   let pageToken: string | undefined;
   for (let page = 0; page < SYNC_TOKEN_MAX_PAGES; page++) {
     const result = await session.listEvents({ maxResults: SYNC_TOKEN_PAGE_SIZE, ...(pageToken !== undefined ? { pageToken } : {}) });
@@ -174,7 +177,7 @@ async function discardOrphan(r: Resolved, organiser: OrganiserRow, id: string, r
  */
 async function openChannel(r: Resolved, organiser: OrganiserRow, replacing: ChannelRow | null): Promise<ChannelRow | null> {
   if (r.webhookUrl === undefined || r.webhookUrl === "") throw new ConfigError();
-  const syncToken = replacing?.syncToken ?? (await firstSyncToken(r, organiser));
+  const syncToken = replacing?.syncToken ?? (await firstSyncToken(r.access().forOrganiser(organiser.organiserEmail)));
 
   const id = r.newChannelId();
   const token = r.newToken();
@@ -282,7 +285,7 @@ export async function maintainChannels(deps?: ChannelDeps): Promise<ChannelRunSu
         if (opened) summary.renewed++;
       } else if (active.syncToken === null) {
         // Opened earlier but the first token could not be read: only the token is missing.
-        const syncToken = await firstSyncToken(r, organiser);
+        const syncToken = await firstSyncToken(r.access().forOrganiser(organiser.organiserEmail));
         await r.db.calendarChannel.updateMany({ where: { id: active.id, syncToken: null }, data: { syncToken } });
       }
     } catch (error) {

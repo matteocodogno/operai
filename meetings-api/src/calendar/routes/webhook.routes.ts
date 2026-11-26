@@ -23,6 +23,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { Context } from "hono";
 import { db } from "../../lib/db";
 import { problem, validationHook } from "../../lib/problem";
+import { hashChannelToken } from "../channels";
 import { assertJobKindEnabled, calendarWebhook } from "../featureSwitch";
 import { createRateWindow, WINDOW_MS, type RateWindow } from "../rateLimit";
 
@@ -52,11 +53,8 @@ export function resetWebhookLimitsForTests(now?: () => number): void {
 
 // ─── The token's hash ────────────────────────────────────────────────────────
 
-/**
- * The stored form of a channel token (`calendar_channel.tokenHash`): the SHA-256 of the token string as sent to Google (its
- * base64url text), as 64 lower-case hex characters. The channel creator (T24) stores exactly this and the webhook compares to it.
- */
-export const hashChannelToken = (token: string): string => createHash("sha256").update(token, "utf8").digest("hex");
+// Defined once, in `channels.ts` (the channel creator stores exactly this and the webhook compares to it); re-exported for the tests.
+export { hashChannelToken };
 
 const sha256 = (value: string): Buffer => createHash("sha256").update(value, "utf8").digest();
 
