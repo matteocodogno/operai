@@ -280,3 +280,10 @@ export const meetingActivity = (
   meeting: meeting === null ? null : { id: 'm-42', href: '/my-meetings/m/m-42', ...meeting },
   ...overrides,
 })
+
+/** One entry of a task's `scheduledMeetings` (specs/20261126-meeting-scheduling AC-6.6): no title, by design (A1). */
+export const scheduledMeeting = (
+  meetingId: string,
+  plannedStart: string,
+  cancelled = false,
+): { meetingId: string; plannedStart: string; cancelled: boolean } => ({ meetingId, plannedStart, cancelled })

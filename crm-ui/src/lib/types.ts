@@ -331,6 +331,12 @@ export type ActivityTask = {
   blocked?: boolean
 }
 
+/**
+ * One meeting scheduled from a task, as activities-api carries it on a task payload (AC-6.6): the planned start and
+ * whether it is cancelled, never the title (A1). The title comes from meetings-api, only for a reader who can open it.
+ */
+export type ScheduledMeeting = { meetingId: string; plannedStart: string; cancelled: boolean }
+
 export type DetailsVisibility = 'everyone' | 'sales_team' | 'author'
 
 export type Activity = {
@@ -359,6 +365,11 @@ export type Activity = {
    * the activity stays in the timeline. Both are absent from a server that predates scheduling: read as false.
    */
   meeting?: { id: string; href: string; scheduled?: boolean; cancelled?: boolean } | null
+  /**
+   * The meetings scheduled from this task (specs/20261126-meeting-scheduling AC-6.6, AC-6.7), by planned start; `[]` on
+   * anything but a task. Absent from a server that predates scheduling: read as none. Never carries a title (A1).
+   */
+  scheduledMeetings?: ScheduledMeeting[]
   createdAt: string
   updatedAt: string
 }

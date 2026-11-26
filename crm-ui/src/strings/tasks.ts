@@ -31,6 +31,10 @@ const en = {
   company: (name: string) => `At ${name}`,
   completed: 'Task marked done.',
   reopened: 'Task reopened.',
+  // A task's meetings (specs/20261126-meeting-scheduling AC-1.2, AC-6.6). The Cancelled badge reads `activities.meetingCancelled`.
+  scheduleMeeting: 'Schedule meeting',
+  scheduleMeetingFor: (subject: string) => `Schedule a meeting from ${subject}`,
+  scheduledMeeting: (when: string) => `Scheduled meeting: ${when}`,
 }
 
 const it: typeof en = {
@@ -65,6 +69,9 @@ const it: typeof en = {
   company: (name: string) => `Presso ${name}`,
   completed: 'Attività segnata come fatta.',
   reopened: 'Attività riaperta.',
+  scheduleMeeting: 'Pianifica riunione',
+  scheduleMeetingFor: (subject: string) => `Pianifica una riunione da ${subject}`,
+  scheduledMeeting: (when: string) => `Meeting pianificato: ${when}`,
 }
 
 export const tasks = { en, it }

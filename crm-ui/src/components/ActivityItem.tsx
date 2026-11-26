@@ -17,13 +17,16 @@ import { openTaskFile, taskFileUrlResolver } from '../lib/taskFiles'
 import { isOverdue } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
 import { personName } from '../lib/people'
+import { scheduledMeetingsOf, useMeetingTitles } from '../lib/meetingsLookup'
 import { mayRecordOnTask, recordHoursPropsOf } from '../lib/recordHours'
+import { scheduleMeetingHref, useCanScheduleMeetings } from '../lib/scheduleLinks'
 import { TASK_STATE_MEANING } from '../lib/statusMeanings'
 import type { TaskState } from '../lib/statusMeanings'
 import type { Activity } from '../lib/types'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { strings } from '../strings'
 import RecordHoursAction from './RecordHoursAction'
+import ScheduledMeetingLine from './ScheduledMeetingLine'
 
 /**
  * ActivityItem — one row of a timeline or of "Tasks": the type, subject,
@@ -65,6 +68,11 @@ export default function ActivityItem({
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const task = activity.task
+  // AC-6.6, AC-6.7: one line per meeting scheduled from this task, the date-time for every reader and the title only
+  // for the ones meetings-api's lookup answers for. A list asks once for all its rows (one batched lookup).
+  const scheduled = task ? scheduledMeetingsOf(activity) : []
+  const titles = useMeetingTitles(scheduled.map((meeting) => meeting.meetingId))
+  const canSchedule = useCanScheduleMeetings()
   const isAuthor = currentUserId !== null && activity.author.id === currentUserId
   // specs/20261101-crm US-6: an open task waiting on an open task cannot be marked done.
   const taskStatus = task === null ? null : (task.status ?? (task.completedAt !== null ? 'done' : 'open'))
@@ -221,6 +229,10 @@ export default function ActivityItem({
     </>
   )
 
+  // "Schedule meeting" (AC-1.2, AC-1.8): the task's parent (deal, else company) hosts it; nothing without a parent or
+  // without `meetings:access`.
+  const scheduleHref = canSchedule ? scheduleMeetingHref(activity) : null
+
   // Whether the button shows, from what the row already holds; hours-api decides every save (AC-3.1).
   const recordHoursProps = mayRecordOnTask(activity, currentUserId) ? recordHoursPropsOf(activity) : null
 
@@ -277,6 +289,9 @@ export default function ActivityItem({
               task.completedBy &&
               ` · ${t.completedBy(personName(task.completedBy, currentUserId), formatDate(task.completedAt))}`}
           </>,
+          ...scheduled.map((meeting) => (
+            <ScheduledMeetingLine key={meeting.meetingId} meeting={meeting} title={titles.get(meeting.meetingId)} />
+          )),
         ]}
         waiting={
           openBlockers.length > 0
@@ -293,8 +308,18 @@ export default function ActivityItem({
         completing={busy}
         completingLabel={t.completing}
         actions={
-          (authorActions || recordHoursProps) && (
+          (scheduleHref || authorActions || recordHoursProps) && (
             <>
+              {scheduleHref && (
+                <a
+                  className="link self-center text-sm"
+                  href={scheduleHref}
+                  aria-label={strings.tasks.scheduleMeetingFor(activity.subject)}
+                  data-testid={`crm-activity-${activity.id}-schedule`}
+                >
+                  {strings.tasks.scheduleMeeting}
+                </a>
+              )}
               {authorActions}
               {recordHoursProps && <RecordHoursAction {...recordHoursProps} />}
             </>
