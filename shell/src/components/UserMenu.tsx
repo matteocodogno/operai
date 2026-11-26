@@ -32,6 +32,13 @@
  * route. Shown to every signed-in user — no permission check here, by design (a
  * participant without `meetings:access` still reads the meetings they were added to).
  *
+ * "My calendar" (specs/20261126-meeting-scheduling, T51, AC-8.1): a real `<Link role="menuitem">` directly after
+ * "My meetings", to the Calendar page `/meetings/calendar`. Unlike its neighbours it is GATED: the page belongs to the
+ * Meetings tool (spec A4), so the row is rendered only for holders of `meetings:access` (`usePermissions().apps`).
+ * `usePermissions()` resolves synchronously to the empty set while `/authz/me` is in flight (and on any failure), so the
+ * row is absent until permissions resolve and never flashes for a user without the grant. The route guard
+ * (`createToolAccessBeforeLoad('meetings')`) stays the authority; this only avoids offering a dead link.
+ *
  * "My hours" (specs/20261112-time-tracking, AC-5.1, ADR 20261112-hours-ui-ungated-remote): a fourth real `<Link role="menuitem">`
  * after "My meetings", to the ungated `/hours` route. Shown to every signed-in user — no permission
  * check here, by design (recording your own hours is not a tool grant). It is shown only when the shell was
@@ -50,7 +57,7 @@
 import { Link } from '@tanstack/react-router'
 import { Menu, MenuItem } from '@operai/ui'
 import { isHoursConfigured } from '../lib/hoursConfig'
-import { signOut } from '../lib/session'
+import { signOut, usePermissions } from '../lib/session'
 import { strings } from '../strings'
 
 type UserMenuUser = {
@@ -78,6 +85,8 @@ const defaultOnSignOut = (): void => {
 }
 
 const UserMenu = ({ user, onSignOut = defaultOnSignOut, showHours = isHoursConfigured() }: UserMenuProps) => {
+  const { apps } = usePermissions()
+  const showCalendar = apps.includes('meetings')
   const displayName = user.name || user.email || strings.userMenu.accountFallback
   const initial = displayName.charAt(0).toUpperCase()
   // Show the email as a secondary line only when we also have a distinct name.
@@ -126,6 +135,14 @@ const UserMenu = ({ user, onSignOut = defaultOnSignOut, showHours = isHoursConfi
       <Link to={MY_MEETINGS_PATH} role="menuitem" className="menu-item">
         {strings.userMenu.myMeetings}
       </Link>
+      {showCalendar && (
+        // `/meetings/$` is the typed splat route (the remote has an inner router), so — like MY_MEETINGS_PATH — the
+        // Calendar page's path is widened to a plain string; written inline on `to` (a technical attribute) so the
+        // no-hardcoded-strings scan reads it as wiring.
+        <Link to={'/meetings/calendar' as string} role="menuitem" className="menu-item">
+          {strings.userMenu.myCalendar}
+        </Link>
+      )}
       {showHours && (
         <Link to={MY_HOURS_PATH} role="menuitem" className="menu-item">
           {strings.userMenu.myHours}

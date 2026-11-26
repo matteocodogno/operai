@@ -32,13 +32,32 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import type { PermissionsResult } from '../lib/session'
 import UserMenu from './UserMenu'
+
+// `usePermissions` (shell/session) IS mocked: the "My calendar" row is gated on the resolved `apps`
+// (specs/20261126-meeting-scheduling, T51, AC-8.1). Every other export stays real.
+const { usePermissions } = vi.hoisted(() => ({ usePermissions: vi.fn() }))
+vi.mock('../lib/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/session')>()),
+  usePermissions,
+}))
+
+const permissionsWith = (apps: string[]): PermissionsResult => ({
+  epoch: 1,
+  apps,
+  roles: [],
+  departments: [],
+  permissions: [],
+})
 
 // "My hours" is offered only by a shell built with an hours-api origin (isHoursConfigured): these tests are of one.
 beforeEach(() => {
   vi.stubEnv('VITE_HOURS_API_URL', 'http://hours-api.test')
+  usePermissions.mockReturnValue(permissionsWith([]))
 })
 
 afterEach(() => {
@@ -268,6 +287,81 @@ describe('UserMenu', () => {
       expect(await screen.findByTestId('my-meetings-content')).not.toBeNull()
       expect(router.state.location.pathname).toBe('/my-meetings')
       expect(screen.queryByRole('menu')).toBeNull()
+    })
+  })
+
+  describe('(j) "My calendar" links to /meetings/calendar, only with meetings:access (specs/20261126-meeting-scheduling, T51, AC-8.1)', () => {
+    const alice = { name: 'Alice Welld', email: null, image: null }
+
+    it('is absent while permissions are still resolving (the empty first value)', async () => {
+      usePermissions.mockReturnValue(permissionsWith([]))
+      await renderUserMenu({ user: alice, onSignOut: () => {} })
+      openMenu('Alice Welld')
+
+      expect(screen.queryByRole('menuitem', { name: 'My calendar' })).toBeNull()
+      expect(screen.getByRole('menuitem', { name: 'My meetings' }).nextElementSibling?.textContent).toBe('My hours')
+    })
+
+    it('is absent for a user with other tool access but not meetings', async () => {
+      usePermissions.mockReturnValue(permissionsWith(['estimai', 'crm', 'projects']))
+      await renderUserMenu({ user: alice, onSignOut: () => {} })
+      openMenu('Alice Welld')
+
+      expect(screen.queryByRole('menuitem', { name: 'My calendar' })).toBeNull()
+      expect(screen.getByRole('menu').querySelectorAll('[role="menuitem"]')).toHaveLength(5)
+    })
+
+    it('is a real link directly after "My meetings" (before "My hours") with meetings access', async () => {
+      usePermissions.mockReturnValue(permissionsWith(['estimai', 'meetings']))
+      await renderUserMenu({ user: alice, onSignOut: () => {} })
+      openMenu('Alice Welld')
+
+      const items = [...screen.getByRole('menu').querySelectorAll('[role="menuitem"]')]
+      expect(items.map((item) => item.textContent)).toEqual([
+        'My profile',
+        'My devices',
+        'My meetings',
+        'My calendar',
+        'My hours',
+        'Sign out',
+      ])
+      const item = screen.getByRole('menuitem', { name: 'My calendar' })
+      expect(item.tagName).toBe('A')
+      expect(item.getAttribute('href')).toBe('/meetings/calendar')
+    })
+
+    it('appears when permissions resolve after the first render, with the menu open', async () => {
+      // A tiny external store behind the mocked hook, so the SAME mounted menu re-renders when the value changes.
+      let current = permissionsWith([])
+      const listeners = new Set<() => void>()
+      usePermissions.mockImplementation(() =>
+        useSyncExternalStore(
+          (listener) => {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          },
+          () => current,
+        ),
+      )
+      await renderUserMenu({ user: alice, onSignOut: () => {} })
+      openMenu('Alice Welld')
+      expect(screen.queryByRole('menuitem', { name: 'My calendar' })).toBeNull()
+
+      act(() => {
+        current = permissionsWith(['meetings'])
+        listeners.forEach((listener) => listener())
+      })
+
+      expect((await screen.findByRole('menuitem', { name: 'My calendar' })).getAttribute('href')).toBe('/meetings/calendar')
+    })
+
+    it('keeps "My meetings" and the rest of the menu untouched when the calendar row is shown', async () => {
+      usePermissions.mockReturnValue(permissionsWith(['meetings']))
+      await renderUserMenu({ user: alice, onSignOut: () => {} })
+      openMenu('Alice Welld')
+
+      expect(screen.getByRole('menuitem', { name: 'My meetings' }).getAttribute('href')).toBe('/my-meetings')
+      expect(screen.getByRole('menuitem', { name: 'My hours' }).previousElementSibling?.textContent).toBe('My calendar')
     })
   })
 
