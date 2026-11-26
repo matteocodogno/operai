@@ -5,6 +5,7 @@
  *
  *   POST {base}/meeting-host/v1/resolve              (the caller's JWT, forwarded)
  *   POST {base}/system/meeting-host/v1/notices       (a scoped service JWT)
+ *   POST {base}/meeting-host/v1/invitees             (the caller's JWT; T11: who can be invited, with `via`)
  *
  * It records every notice and every call, and can be told to answer `closed`,
  * `missing`, a given status, a malformed body, or slowly. Two hosts are
@@ -18,15 +19,27 @@
 
 import type { HostDefinition } from "../hosts/registry";
 
+/** The host's `invitees` answer for an entity (the contract's body, minus `missing`/`closed`, which the entity state gives). */
+export type FakeInvitees =
+  | { state: "ok"; organisation: string; contacts: { id: string; name: string; email: string | null }[] }
+  | { state: "none" }
+  | { state: "via"; host: { app: string; entityType: string; entityId: string } };
+
 export interface FakeEntity {
   readonly title: string;
   readonly href: string;
   /** What `hostVisible` answers for a caller who may open it. Default true. */
   readonly hostVisible?: boolean;
+  /** Per-caller override by JWT `sub` of `hostVisible` (the CRM's `deal:financials` is per person). */
+  readonly hostVisibleFor?: Readonly<Record<string, boolean>>;
   /** `open` (default), or `closed` / `missing` for every caller. */
   readonly state?: "open" | "closed" | "missing";
   /** Per-caller override by JWT `sub`: that caller gets this state instead. */
   readonly stateFor?: Readonly<Record<string, "open" | "closed" | "missing">>;
+  /** What `invitees` answers for an open entity. Default `none`. */
+  readonly invitees?: FakeInvitees;
+  /** Per-caller override by JWT `sub`: that caller gets this answer instead (a caller who cannot read the CRM, say). */
+  readonly inviteesFor?: Readonly<Record<string, FakeInvitees | { state: "closed" | "missing" }>>;
 }
 
 export interface RecordedNotice {
@@ -41,6 +54,12 @@ export interface RecordedResolve {
   readonly path: string;
   readonly authorization: string | null;
   readonly body: { entityType: string; ids: string[] };
+}
+
+export interface RecordedInvitees {
+  readonly path: string;
+  readonly authorization: string | null;
+  readonly body: { entityType: string; id: string };
 }
 
 /** How the next calls to an endpoint behave. */
@@ -60,10 +79,13 @@ export interface FakeHost {
   setEntity(entityType: string, id: string, entity: FakeEntity): void;
   readonly notices: RecordedNotice[];
   readonly resolves: RecordedResolve[];
+  readonly invitees: RecordedInvitees[];
+  /** Every request the fake received, in order (`METHOD path`), whatever it was: what a host that must stay untouched saw. */
+  readonly requests: string[];
   /** Notices sent to the host that does not take any. A correct client never produces one. */
   readonly quietNoticeAttempts: unknown[];
   /** Behaviour of `resolve` / `notices` from now on (`{}` restores normal). */
-  mode: { resolve: Mode; notices: Mode };
+  mode: { resolve: Mode; notices: Mode; invitees: Mode };
   reset(): void;
   stop(): Promise<void>;
 }
@@ -87,6 +109,7 @@ function definitions(url: string): HostDefinition[] {
       offersHostVisible: true,
       hostVisibleRequirement: "widget:costs",
       notices: true,
+      invitees: true,
       recommendedTemplates: ["builtin:minutes"],
       contract: 1,
     },
@@ -98,6 +121,7 @@ function definitions(url: string): HostDefinition[] {
       offersHostVisible: false,
       hostVisibleRequirement: "",
       notices: false,
+      invitees: false,
       recommendedTemplates: [],
       contract: 1,
     },
@@ -123,9 +147,11 @@ export function startFakeHost(): FakeHost {
   const entities = new Map<string, FakeEntity>();
   const notices: RecordedNotice[] = [];
   const resolves: RecordedResolve[] = [];
+  const inviteeCalls: RecordedInvitees[] = [];
+  const requests: string[] = [];
   const quietNoticeAttempts: unknown[] = [];
   const lastSeq = new Map<string, number>();
-  const mode: FakeHost["mode"] = { resolve: {}, notices: {} };
+  const mode: FakeHost["mode"] = { resolve: {}, notices: {}, invitees: {} };
 
   const problem = (status: number, code?: string) =>
     Response.json({ status, ...(code ? { code } : {}) }, { status });
@@ -143,10 +169,25 @@ export function startFakeHost(): FakeHost {
       const entity = entities.get(`${body.entityType}/${id}`);
       const state = !entity ? "missing" : ((sub && entity.stateFor?.[sub]) || entity.state || "open");
       return state === "open" && entity
-        ? { id, state, title: entity.title, href: entity.href, hostVisible: entity.hostVisible ?? true }
+        ? { id, state, title: entity.title, href: entity.href, hostVisible: (sub && entity.hostVisibleFor?.[sub]) ?? entity.hostVisible ?? true }
         : { id, state };
     });
     return Response.json({ items });
+  }
+
+  async function handleInvitees(req: Request, path: string): Promise<Response> {
+    if (mode.invitees.delayMs) await sleep(mode.invitees.delayMs);
+    const authorization = req.headers.get("Authorization");
+    const body = (await req.json()) as { entityType: string; id: string };
+    inviteeCalls.push({ path, authorization, body });
+    if (mode.invitees.status) return problem(mode.invitees.status);
+    if (mode.invitees.malformed) return Response.json({ state: "maybe" });
+    if (!authorization) return problem(401);
+    const sub = subOf(authorization);
+    const entity = entities.get(`${body.entityType}/${body.id}`);
+    const state = !entity ? "missing" : ((sub && entity.stateFor?.[sub]) || entity.state || "open");
+    if (state !== "open" || !entity) return Response.json({ state });
+    return Response.json((sub && entity.inviteesFor?.[sub]) || entity.invitees || { state: "none" });
   }
 
   async function handleNotice(req: Request, path: string): Promise<Response> {
@@ -189,7 +230,9 @@ export function startFakeHost(): FakeHost {
     hostname: "127.0.0.1",
     async fetch(req) {
       const path = new URL(req.url).pathname;
+      requests.push(`${req.method} ${path}`);
       if (req.method !== "POST") return problem(405);
+      if (path.endsWith("/meeting-host/v1/invitees") && !path.includes("/system/")) return handleInvitees(req, path);
       if (path.endsWith("/meeting-host/v1/resolve") && !path.includes("/system/")) return handleResolve(req, path);
       if (path.endsWith("/system/meeting-host/v1/notices")) {
         if (path.startsWith("/quiethost/")) {
@@ -211,6 +254,8 @@ export function startFakeHost(): FakeHost {
     },
     notices,
     resolves,
+    invitees: inviteeCalls,
+    requests,
     quietNoticeAttempts,
     mode,
     reset() {
@@ -218,9 +263,12 @@ export function startFakeHost(): FakeHost {
       lastSeq.clear();
       notices.length = 0;
       resolves.length = 0;
+      inviteeCalls.length = 0;
+      requests.length = 0;
       quietNoticeAttempts.length = 0;
       mode.resolve = {};
       mode.notices = {};
+      mode.invitees = {};
     },
     async stop() {
       await server.stop(true);

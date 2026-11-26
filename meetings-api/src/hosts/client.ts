@@ -3,13 +3,18 @@
  * contract, ADR 20261104-meeting-host-contract-resolve-and-notices; AC-11.4, AC-11.10). The CRM and the test hosts go through
  * THIS code, with no host-specific branch anywhere in meetings-api.
  *
- * meetings-api calls a host for exactly two things, and this module exports
- * exactly two functions:
+ * meetings-api calls a host for exactly three things, and this module exports
+ * exactly three functions:
  *
  *   resolve(host, authorization, ids)   "may THIS CALLER open these entities?"
  *       POST {baseUrl}/meeting-host/v1/resolve, the caller's own JWT forwarded
  *       verbatim (ADR 20260807-third-party-app-access-decision-endpoint-forwarded-jwt model: no new secret, the host applies its own live
  *       authorization). Batches of at most 25. 2 s timeout.
+ *   invitees(host, authorization, id)   "who can be invited to a scheduled meeting about this entity?"
+ *       POST {baseUrl}/meeting-host/v1/invitees, the caller's own JWT again (specs/20261126-meeting-scheduling
+ *       § Host contract additions). 2 s timeout per call. The host answers `ok` (company name and contacts), `none`,
+ *       `closed`, `missing`, or `via` another registered host; ONE `via` is followed, as the caller, and only to a
+ *       host that is registered with `invitees: true`. No contact id is ever forwarded to the second host.
  *   sendNotice(host, notice, tokens)    the host notice
  *       POST {baseUrl}/system/meeting-host/v1/notices, a scoped service JWT
  *       (`host-notices.send`). One attempt, 5 s timeout; WHEN and how often it is
@@ -28,10 +33,12 @@
 
 import { z } from "zod";
 import type { ServiceTokenProvider } from "../lib/serviceToken";
+import { hostRegistry, type HostRegistry } from "./registry";
 import type {
   HostDefinition,
   HostEntity,
   HostNotice,
+  InviteesResult,
   NoticeFailureCode,
   NoticeResult,
   ResolveResult,
@@ -143,6 +150,93 @@ export async function resolve(
     for (const [id, entity] of batch) entities.set(id, entity);
   }
   return { state: "ok", entities };
+}
+
+// ─── invitees ───────────────────────────────────────────────────────────────
+
+const INVITEES_TIMEOUT_MS = 2_000;
+/** The contract's cap on contacts per answer; a longer list breaks the contract. */
+const MAX_INVITEE_CONTACTS = 200;
+const MAX_ORGANISATION = 200;
+
+const inviteeContact = z.object({ id: z.string().min(1).max(128), name: z.string().max(500), email: z.string().max(500).nullable().optional() });
+const inviteesBody = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("ok"), organisation: z.string().max(MAX_ORGANISATION), contacts: z.array(inviteeContact).max(MAX_INVITEE_CONTACTS) }),
+  z.object({ state: z.enum(["none", "closed", "missing"]) }),
+  z.object({
+    state: z.literal("via"),
+    host: z.object({ app: z.string().min(1).max(64), entityType: z.string().min(1).max(64), entityId: z.string().min(1).max(128) }),
+  }),
+]);
+
+type InviteesAnswer = z.infer<typeof inviteesBody> | { readonly state: "unavailable" };
+
+/** One call to one host. Never throws; any defect is `unavailable`. */
+async function askInvitees(host: HostDefinition, authorization: string, id: string, timeoutMs: number): Promise<InviteesAnswer> {
+  const fail = (reason: string): InviteesAnswer => {
+    console.warn(`[hosts] invitees unavailable host=${hostLabel(host)} reason=${reason}`);
+    return { state: "unavailable" };
+  };
+  let res: Response;
+  try {
+    res = await globalThis.fetch(`${host.baseUrl}/meeting-host/v1/invitees`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: authorization },
+      body: JSON.stringify({ entityType: host.entityType, id }),
+      signal: AbortSignal.timeout(timeoutMs),
+      // The caller's token travels with this request: never let a redirect carry it elsewhere.
+      redirect: "error",
+    });
+  } catch (error) {
+    return fail(error instanceof Error && error.name === "TimeoutError" ? "timeout" : "transport");
+  }
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    return fail(`http_${res.status}`);
+  }
+  try {
+    const parsed = inviteesBody.safeParse(await res.json());
+    return parsed.success ? parsed.data : fail("malformed");
+  } catch (error) {
+    return fail(error instanceof Error && error.name === "TimeoutError" ? "timeout" : "malformed");
+  }
+}
+
+export interface InviteesOptions extends ClientOptions {
+  /** Where a `via` is looked up (default: the process registry). */
+  readonly registry?: Pick<HostRegistry, "get">;
+}
+
+/**
+ * The people that can be invited for `id` on `host`, as the caller.
+ *
+ *   host without `invitees`        `none`, no call
+ *   host says ok / none            as said
+ *   host says closed / missing     as said (the caller makes them indistinguishable)
+ *   host says `via` X              ONE more call, to X, only if X is registered with `invitees: true`, else `none`.
+ *                                  X's `ok` is the answer; X's `none`, `closed`, `missing` (the caller cannot read the
+ *                                  company: spec A6) and a second `via` are `none`; X's outage is `unavailable`.
+ */
+export async function invitees(
+  host: HostDefinition,
+  authorization: string,
+  id: string,
+  options: InviteesOptions = {},
+): Promise<InviteesResult> {
+  if (!host.invitees) return { state: "none" };
+  const timeoutMs = options.timeoutMs ?? INVITEES_TIMEOUT_MS;
+  const first = await askInvitees(host, authorization, id, timeoutMs);
+  if (first.state !== "via") return first;
+
+  const target = (options.registry ?? hostRegistry()).get(first.host.app, first.host.entityType);
+  if (!target?.invitees) {
+    console.warn(`[hosts] invitees via refused host=${hostLabel(host)} reason=${target ? "no_invitees" : "not_registered"}`);
+    return { state: "none" };
+  }
+  const second = await askInvitees(target, authorization, first.host.entityId, timeoutMs);
+  if (second.state === "ok" || second.state === "unavailable") return second;
+  if (second.state === "via") console.warn(`[hosts] invitees second via ignored host=${hostLabel(target)}`);
+  return { state: "none" };
 }
 
 // ─── sendNotice ─────────────────────────────────────────────────────────────

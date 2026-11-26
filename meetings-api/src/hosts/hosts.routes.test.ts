@@ -43,7 +43,7 @@ describe("GET /hosts", () => {
     const res = await kit.call("outsider", "GET", "/hosts");
     expect(res.status).toBe(200);
     const body = await json(res);
-    expect(body["items"].map((h: { app: string; entityType: string }) => `${h.app}/${h.entityType}`).sort()).toEqual(["crm/deal", "quiethost/gadget", "testhost/widget"]);
+    expect(body["items"].map((h: { app: string; entityType: string }) => `${h.app}/${h.entityType}`).sort()).toEqual(["crm/company", "crm/deal", "quiethost/gadget", "testhost/widget"]);
     for (const host of body["items"]) {
       expect(Object.keys(host).sort()).toEqual(["app", "entityType", "labels", "offersHostVisible", "recommendedTemplates"]);
       for (const lang of ["en", "it"]) expect(Object.keys(host.labels[lang]).sort()).toEqual(["app", "entity", "noticeFailed", "visibilityHint"]);
@@ -53,8 +53,78 @@ describe("GET /hosts", () => {
     expect(crm).toMatchObject({ offersHostVisible: true, recommendedTemplates: ["builtin:sales-discovery"], labels: { en: { noticeFailed: "The deal's activity could not be added" } } });
   });
 
+  it("lists the company host with both languages' labels and the host-visible offer (AC-6.2, AC-6.3)", async () => {
+    const body = await json(await kit.call("outsider", "GET", "/hosts"));
+    const company = body["items"].find((h: { entityType: string }) => h.entityType === "company");
+    expect(company).toEqual({
+      app: "crm",
+      entityType: "company",
+      labels: {
+        en: { app: "CRM", entity: "Company", visibilityHint: "and can see deal financials", noticeFailed: "The company's activity could not be added" },
+        it: { app: "CRM", entity: "Azienda", visibilityHint: "e possono vedere i dati economici delle opportunità", noticeFailed: "Non è stato possibile aggiungere l'attività all'azienda" },
+      },
+      offersHostVisible: true,
+      recommendedTemplates: [],
+    });
+  });
+
   it("is 401 without a token", async () => {
     expect((await kit.call(null, "GET", "/hosts")).status).toBe(401);
+  });
+});
+
+describe("a company as host (AC-6.2, AC-6.3: no host-specific branch)", () => {
+  const onC1 = { hostApp: "crm", hostEntityType: "company", hostEntityId: "c1" };
+  const onD1 = { hostApp: "crm", hostEntityType: "deal", hostEntityId: "d1" };
+  beforeEach(() => {
+    // `bob` holds deal:financials, `dave` does not (the host answers per caller).
+    kit.fake.setEntity("company", "c1", { title: "Acme Srl", href: "/crm/companies/c1", hostVisibleFor: { bob: true, alice: true, dave: false } });
+  });
+
+  it("GET /hosts/crm/company/:id resolves the company as the caller", async () => {
+    const res = await kit.call("alice", "GET", "/hosts/crm/company/c1");
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ host: { app: "crm", entityType: "company", entityId: "c1", state: "open", title: "Acme Srl", href: "/crm/companies/c1" } });
+    expect(kit.fake.resolves[0]!.body).toEqual({ entityType: "company", ids: ["c1"] });
+  });
+
+  it("a host-visible company meeting opens for a reader with meetings:access and deal:financials, and is 404 without deal:financials", async () => {
+    const m = await seed({ ...onC1, title: "Company talk", creatorUserId: "carol", hostVisible: true });
+    const allowed = await kit.call("alice", "GET", `/meetings/${m.id}`);
+    expect(allowed.status).toBe(200);
+    expect(await json(allowed)).toMatchObject({ title: "Company talk", role: "host_reader", host: { app: "crm", entityType: "company", entityId: "c1", state: "open", title: "Acme Srl" } });
+    // dave holds meetings:access but the CRM does not grant him deal:financials: indistinguishable from a meeting that does not exist
+    const denied = await kit.call("dave", "GET", `/meetings/${m.id}`);
+    expect(denied.status).toBe(404);
+    expect(await denied.text()).toBe((await (await kit.call("dave", "GET", "/meetings/00000000-0000-4000-8000-000000000000")).text()).replace("00000000-0000-4000-8000-000000000000", m.id));
+    // and one without meetings:access at all
+    expect((await kit.call("outsider", "GET", `/meetings/${m.id}`)).status).toBe(404);
+  });
+
+  it("a private company meeting stays private to its creator and participants", async () => {
+    const m = await seed({ ...onC1, title: "Private", creatorUserId: "carol" });
+    expect((await kit.call("alice", "GET", `/meetings/${m.id}`)).status).toBe(404);
+    expect((await kit.call("carol", "GET", `/meetings/${m.id}`)).status).toBe(200);
+  });
+
+  it("GET /hosts/crm/company/:id/meetings lists the company's meetings and not its deals'", async () => {
+    await seed({ ...onC1, title: "On the company", hostVisible: true });
+    await seed({ ...onD1, title: "On a deal of the company", hostVisible: true });
+    await seed({ ...onC1, title: "Other company", hostEntityId: "c2", hostVisible: true });
+    const body = await json(await kit.call("alice", "GET", "/hosts/crm/company/c1/meetings"));
+    expect(titles(body)).toEqual(["On the company"]);
+    expect(body).toMatchObject({ total: 1, hostReadersUnavailable: false });
+    expect(body["items"][0]).toMatchObject({ role: "creator", host: { app: "crm", entityType: "company", entityId: "c1", title: "Acme Srl" } });
+    // the deal's own list does not carry the company's meeting either
+    kit.fake.setEntity("deal", "d1", { title: "Big deal", href: "/crm/deals/d1" });
+    expect(titles(await json(await kit.call("alice", "GET", "/hosts/crm/deal/d1/meetings")))).toEqual(["On a deal of the company"]);
+  });
+
+  it("a viewer without deal:financials sees only their own and invited rows of the company", async () => {
+    await seed({ ...onC1, title: "Shared by bob", creatorUserId: "bob", hostVisible: true });
+    await seed({ ...onC1, title: "Dave's own", creatorUserId: "dave" });
+    expect(titles(await json(await kit.call("dave", "GET", "/hosts/crm/company/c1/meetings")))).toEqual(["Dave's own"]);
+    expect(titles(await json(await kit.call("alice", "GET", "/hosts/crm/company/c1/meetings")))).toEqual(["Shared by bob"]);
   });
 });
 

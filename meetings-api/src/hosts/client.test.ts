@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bu
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as client from "./client";
-import { resolve, sendNotice } from "./client";
+import { invitees, resolve, sendNotice } from "./client";
 import type { HostDefinition, HostNotice } from "./registry";
 import type { ServiceTokenProvider } from "../lib/serviceToken";
 import { startFakeHost } from "../test-support/fakeHost";
@@ -30,18 +30,26 @@ const AUTH = "Bearer caller-jwt";
 
 // ─── The module's whole surface ──────────────────────────────────────────────
 
-describe("the client module (AC-11.10: a host is called for these two things only)", () => {
+describe("the client module (AC-11.10: a host is called for these three things only)", () => {
   // `RESOLVE_TIMEOUT_MS` and `RESOLVE_BATCH` are numbers, not a way to call a host: projects-api's and hours-api's cross-package tests read them
-  // (specs/20261126-teams plan D16, R13 b). They are the two constants; the callable surface stays resolve and sendNotice.
-  it("exports only resolve and sendNotice as functions, and the two constants (the timeout and the batch size)", () => {
-    expect(Object.keys(client).sort()).toEqual(["RESOLVE_BATCH", "RESOLVE_TIMEOUT_MS", "resolve", "sendNotice"]);
-    expect(Object.entries(client).filter(([, value]) => typeof value === "function").map(([name]) => name).sort()).toEqual(["resolve", "sendNotice"]);
+  // (specs/20261126-teams plan D16, R13 b). They are the two constants; the callable surface is resolve, invitees and sendNotice.
+  it("exports only resolve, invitees and sendNotice as functions, and the two constants (the timeout and the batch size)", () => {
+    expect(Object.keys(client).sort()).toEqual(["RESOLVE_BATCH", "RESOLVE_TIMEOUT_MS", "invitees", "resolve", "sendNotice"]);
+    expect(Object.entries(client).filter(([, value]) => typeof value === "function").map(([name]) => name).sort()).toEqual(["invitees", "resolve", "sendNotice"]);
+
   });
 
   it("declares no other value export in its source (static assertion)", () => {
     const source = readFileSync(join(import.meta.dir, "client.ts"), "utf8");
     const valueExports = [...source.matchAll(/^export\s+(?!type\b|interface\b)(.*)$/gm)].map((m) => m[1]!.trim());
-    expect(valueExports.map((line) => line.replace(/\(.*$/, "").trim())).toEqual(["const RESOLVE_TIMEOUT_MS = 2_000;", "const RESOLVE_BATCH = 25;", "async function resolve", "async function sendNotice"]);
+    expect(valueExports.map((line) => line.replace(/\(.*$/, "").trim())).toEqual([
+      "const RESOLVE_TIMEOUT_MS = 2_000;",
+      "const RESOLVE_BATCH = 25;",
+      "async function resolve",
+      "async function invitees",
+      "async function sendNotice",
+    ]);
+
   });
 });
 
@@ -200,6 +208,131 @@ describe("resolve", () => {
     const text = logged.join("\n");
     expect(text).not.toContain("token-secret-value");
     expect(text).not.toContain("CANARY-ENTITY-ID");
+  });
+});
+
+// ─── invitees (T11: AC-2.2, AC-2.3, AC-6.8) ─────────────────────────────────
+
+describe("invitees", () => {
+  // A project-like host and a company-like one on the same fake (different prefixes), plus the fake's gadget (no invitees).
+  const project: HostDefinition = { ...widget, app: "projects", entityType: "project", baseUrl: `${fake.url}/projects`, notices: false };
+  const company: HostDefinition = { ...widget, app: "crm", entityType: "company", baseUrl: `${fake.url}/crm` };
+  const registry = (...hosts: HostDefinition[]) => ({ get: (app: string, type: string) => hosts.find((h) => h.app === app && h.entityType === type) });
+  const via = (entityId = "c1", app = "crm", entityType = "company") => ({ state: "via" as const, host: { app, entityType, entityId } });
+  const acme = { state: "ok" as const, organisation: "Acme", contacts: [{ id: "k1", name: "Ada", email: "ada@acme.test" }] };
+
+  it("posts { entityType, id } with the caller's Authorization verbatim and returns ok", async () => {
+    fake.setEntity("company", "c1", { title: "Acme", href: "/crm/companies/c1", invitees: acme });
+    expect(await invitees(company, AUTH, "c1", { registry: registry(company) })).toEqual(acme);
+    expect(fake.invitees).toEqual([{ path: "/crm/meeting-host/v1/invitees", authorization: AUTH, body: { entityType: "company", id: "c1" } }]);
+  });
+
+  it("passes none, closed and missing through", async () => {
+    fake.setEntity("company", "none", { title: "A", href: "/x" });
+    fake.setEntity("company", "shut", { title: "B", href: "/x", state: "closed" });
+    expect(await invitees(company, AUTH, "none")).toEqual({ state: "none" });
+    expect(await invitees(company, AUTH, "shut")).toEqual({ state: "closed" });
+    expect(await invitees(company, AUTH, "ghost")).toEqual({ state: "missing" });
+  });
+
+  it("makes no call to a host registered without `invitees`", async () => {
+    expect(await invitees(gadget, AUTH, "g1")).toEqual({ state: "none" });
+    expect(fake.requests).toEqual([]);
+  });
+
+  it("follows ONE via, as the caller, to a registered host with invitees, and returns its answer", async () => {
+    fake.setEntity("project", "p1", { title: "P", href: "/x", invitees: via("c1") });
+    fake.setEntity("company", "c1", { title: "Acme", href: "/x", invitees: acme });
+    expect(await invitees(project, AUTH, "p1", { registry: registry(project, company) })).toEqual(acme);
+    expect(fake.invitees.map((i) => [i.path, i.authorization, i.body])).toEqual([
+      ["/projects/meeting-host/v1/invitees", AUTH, { entityType: "project", id: "p1" }],
+      ["/crm/meeting-host/v1/invitees", AUTH, { entityType: "company", id: "c1" }],
+    ]);
+  });
+
+  it("never forwards a contact id to the second host", async () => {
+    fake.setEntity("project", "p1", { title: "P", href: "/x", invitees: via("c1") });
+    fake.setEntity("company", "c1", { title: "Acme", href: "/x", invitees: acme });
+    await invitees(project, AUTH, "p1", { registry: registry(project, company) });
+    expect(Object.keys(fake.invitees[1]!.body).sort()).toEqual(["entityType", "id"]);
+  });
+
+  it("a second via is none (never a loop), after exactly two calls", async () => {
+    fake.setEntity("project", "p1", { title: "P", href: "/x", invitees: via("c1") });
+    fake.setEntity("company", "c1", { title: "Acme", href: "/x", invitees: via("c2") });
+    expect(await invitees(project, AUTH, "p1", { registry: registry(project, company) })).toEqual({ state: "none" });
+    expect(fake.invitees).toHaveLength(2);
+  });
+
+  it("a via to an unregistered host is none, with no second call", async () => {
+    fake.setEntity("project", "p1", { title: "P", href: "/x", invitees: via("c1") });
+    expect(await invitees(project, AUTH, "p1", { registry: registry(project) })).toEqual({ state: "none" });
+    expect(fake.invitees).toHaveLength(1);
+  });
+
+  it("a via to a host registered without invitees is none, with no second call", async () => {
+    fake.setEntity("project", "p1", { title: "P", href: "/x", invitees: via("g1", "quiethost", "gadget") });
+    expect(await invitees(project, AUTH, "p1", { registry: registry(project, gadget) })).toEqual({ state: "none" });
+    expect(fake.invitees).toHaveLength(1);
+    expect(fake.requests.filter((r) => r.includes("/quiethost/"))).toEqual([]);
+  });
+
+  it("the second host's none, closed and missing are none (the caller cannot read the company: A6)", async () => {
+    fake.setEntity("project", "p1", { title: "P", href: "/x", invitees: via("c1") });
+    fake.setEntity("project", "p2", { title: "P", href: "/x", invitees: via("c2") });
+    fake.setEntity("project", "p3", { title: "P", href: "/x", invitees: via("c3") });
+    fake.setEntity("company", "c1", { title: "A", href: "/x" });
+    fake.setEntity("company", "c2", { title: "A", href: "/x", state: "closed" });
+    for (const id of ["p1", "p2", "p3"]) expect(await invitees(project, AUTH, id, { registry: registry(project, company) })).toEqual({ state: "none" });
+  });
+
+  it("an outage of the second host is unavailable, not none", async () => {
+    fake.setEntity("project", "p1", { title: "P", href: "/x", invitees: via("c1") });
+    const dead: HostDefinition = { ...company, baseUrl: "http://127.0.0.1:1" };
+    expect(await invitees(project, AUTH, "p1", { registry: registry(project, dead) })).toEqual({ state: "unavailable" });
+  });
+
+  it("5xx, malformed, timeout and transport errors are unavailable", async () => {
+    fake.setEntity("company", "c1", { title: "A", href: "/x", invitees: acme });
+    fake.mode.invitees = { status: 503 };
+    expect(await invitees(company, AUTH, "c1")).toEqual({ state: "unavailable" });
+    fake.mode.invitees = { malformed: true };
+    expect(await invitees(company, AUTH, "c1")).toEqual({ state: "unavailable" });
+    fake.mode.invitees = { delayMs: 200 };
+    expect(await invitees(company, AUTH, "c1", { timeoutMs: 30 })).toEqual({ state: "unavailable" });
+    expect(await invitees({ ...company, baseUrl: "http://127.0.0.1:1" }, AUTH, "c1")).toEqual({ state: "unavailable" });
+  });
+
+  it("more than 200 contacts breaks the contract: unavailable", async () => {
+    const contacts = Array.from({ length: 201 }, (_, i) => ({ id: `k${i}`, name: `N${i}`, email: `n${i}@acme.test` }));
+    fake.setEntity("company", "c1", { title: "A", href: "/x", invitees: { state: "ok", organisation: "Acme", contacts } });
+    expect(await invitees(company, AUTH, "c1")).toEqual({ state: "unavailable" });
+    fake.setEntity("company", "c2", { title: "A", href: "/x", invitees: { state: "ok", organisation: "Acme", contacts: contacts.slice(0, 200) } });
+    expect((await invitees(company, AUTH, "c2")).state).toBe("ok");
+  });
+
+  it("does not follow a redirect: the caller's token would travel with it", async () => {
+    let redirect: string | undefined;
+    const spy = spyOn(globalThis, "fetch").mockImplementation((async (_url: unknown, init?: RequestInit) => {
+      redirect = init?.redirect;
+      throw new TypeError("redirect");
+    }) as unknown as typeof fetch);
+    try {
+      expect((await invitees(company, AUTH, "c1")).state).toBe("unavailable");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(redirect).toBe("error");
+  });
+
+  it("never throws and logs no id, token or contact", async () => {
+    fake.setEntity("company", "CANARY-ID", { title: "A", href: "/x", invitees: { state: "ok", organisation: "Acme", contacts: Array.from({ length: 201 }, (_, i) => ({ id: `CANARY-K${i}`, name: "N", email: "canary@acme.test" })) } });
+    await invitees(company, "Bearer token-secret-value", "CANARY-ID");
+    fake.mode.invitees = { status: 500 };
+    await invitees(company, "Bearer token-secret-value", "CANARY-ID");
+    const text = logged.join("\n");
+    expect(logged.length).toBeGreaterThan(0);
+    for (const secret of ["token-secret-value", "CANARY", "canary@"]) expect(text).not.toContain(secret);
   });
 });
 

@@ -4,7 +4,8 @@
  * render any host from `GET /hosts`, which is what makes AC-11.4 ("a new host
  * needs no change to the meeting screens") true by construction.
  *
- * Production contains EXACTLY `crm/deal` (AC-11.1). `MEETINGS_TEST_HOSTS` adds test
+ * Production contains EXACTLY `crm/deal`, `crm/company` and (when its URL is set) `projects/project`
+ * (AC-11.1, specs/20261126-meeting-scheduling T11). `MEETINGS_TEST_HOSTS` adds test
  * hosts in dev and test only: env.ts refuses it in production, and this module
  * ignores it there too (defence in depth).
  *
@@ -40,6 +41,11 @@ export interface HostDefinition {
   /** Documentation only: what the host demands for a host-visible reader (enforced by the host's answer). */
   readonly hostVisibleRequirement: string;
   readonly notices: boolean;
+  /**
+   * Whether the host answers `POST /meeting-host/v1/invitees` (the people of the entity's company that can be invited to
+   * a scheduled meeting). A host without it answers "no candidates" with no call. Never served by `GET /hosts`.
+   */
+  readonly invitees: boolean;
   readonly recommendedTemplates: readonly string[];
   readonly contract: 1;
 }
@@ -78,6 +84,22 @@ export interface HostEntity {
 export type ResolveResult =
   | { readonly state: "ok"; readonly entities: ReadonlyMap<string, HostEntity> }
   | { readonly state: "unavailable" };
+
+/** What a host answers about the people that can be invited for one entity, for one caller (the host contract's `invitees`). */
+export interface InviteeContact {
+  readonly id: string;
+  readonly name: string;
+  /** The host may carry a contact without an address; meetings-api offers only those that have one. */
+  readonly email?: string | null | undefined;
+}
+
+/**
+ * `unavailable` = any 5xx, timeout, malformed body, transport error or a `via` that could not be followed.
+ * `missing` and `closed` are the host's own answers about the asked entity: callers must make them indistinguishable.
+ */
+export type InviteesResult =
+  | { readonly state: "ok"; readonly organisation: string; readonly contacts: readonly InviteeContact[] }
+  | { readonly state: "none" | "closed" | "missing" | "unavailable" };
 
 export type NoticeEventName = "linked" | "changed" | "unlinked" | "deleted" | "cancelled";
 
@@ -139,7 +161,40 @@ const crmDefinition = (baseUrl: string): HostDefinition => ({
   offersHostVisible: true,
   hostVisibleRequirement: "deal:financials",
   notices: true,
+  invitees: true,
   recommendedTemplates: ["builtin:sales-discovery"],
+  contract: 1,
+});
+
+// ─── CRM: a company (specs/20261126-meeting-scheduling plan § Hosts, AC-6.2, AC-6.3) ──────────
+
+/**
+ * A meeting about a company. Same CRM, same contract: crm-api's resolve answers `open` with the company's name, `href`
+ * `/crm/companies/<id>` and `hostVisible` for a reader of deal financials; its notices carry `entity.type: "company"`.
+ */
+const crmCompanyDefinition = (baseUrl: string): HostDefinition => ({
+  app: "crm",
+  entityType: "company",
+  baseUrl,
+  labels: {
+    en: {
+      app: "CRM",
+      entity: "Company",
+      visibilityHint: "and can see deal financials",
+      noticeFailed: "The company's activity could not be added",
+    },
+    it: {
+      app: "CRM",
+      entity: "Azienda",
+      visibilityHint: "e possono vedere i dati economici delle opportunità",
+      noticeFailed: "Non è stato possibile aggiungere l'attività all'azienda",
+    },
+  },
+  offersHostVisible: true,
+  hostVisibleRequirement: "deal:financials",
+  notices: true,
+  invitees: true,
+  recommendedTemplates: [],
   contract: 1,
 });
 
@@ -172,6 +227,8 @@ const projectsDefinition = (baseUrl: string): HostDefinition => ({
   offersHostVisible: true,
   hostVisibleRequirement: "project team (project manager or member)",
   notices: false,
+  // AC-2.3: answers `via` the project's client company; never a notice (AC-6.8).
+  invitees: true,
   recommendedTemplates: [],
   contract: 1,
 });
@@ -189,6 +246,8 @@ const testHostSchema = z
     offersHostVisible: z.boolean(),
     hostVisibleRequirement: z.string(),
     notices: z.boolean(),
+    // Optional so that an existing MEETINGS_TEST_HOSTS value keeps working: a test host takes no invitee question by default.
+    invitees: z.boolean().default(false),
     recommendedTemplates: z.array(z.string()),
     contract: z.literal(1),
   })
@@ -212,7 +271,7 @@ export interface RegistryOptions {
 }
 
 export function buildRegistry(options: RegistryOptions): HostRegistry {
-  const hosts: HostDefinition[] = [crmDefinition(options.crmApiUrl)];
+  const hosts: HostDefinition[] = [crmDefinition(options.crmApiUrl), crmCompanyDefinition(options.crmApiUrl)];
   if (options.projectsApiUrl) hosts.push(projectsDefinition(options.projectsApiUrl));
 
   if (!options.production) {
