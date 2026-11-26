@@ -1,195 +1,146 @@
 # QE report: meeting scheduling (specs/20261126-meeting-scheduling)
 
-Verified at `cefe11aa` (branch `wt/sched-qe`, the integrated feature) on 2026-11-26, against spec.md (62 ACs, A1 to A10),
-plan.md (Test strategy), design.md and tasks.md. Every number below comes from a command run in this worktree on isolated
-Postgres (`operai-sched-pg`, :5446; no DATABASE_URL from env files, `:5446` asserted before each command).
+Round 2 (re-verification after fix rounds 1 and 2, T71 to T82). Verified at `023ed8b6` (branch `wt/sched-qe2`, the integrated feature)
+on 2026-11-26 against spec.md (62 ACs, A1 to A10), plan.md (Test strategy, Amendments 1 to 6), design.md and tasks.md. Every number
+comes from a command run in this worktree on isolated Postgres (`operai-sched-pg`, :5446; no env-file DATABASE_URL, `:5446` asserted
+before every bun command; the name ends in `_test` for activities-api and projects-api).
 
-## QE verdict: FAIL
+## QE verdict: PASS
 
-Two defects open (D1 a test-isolation regression introduced by this feature, D2 a designed state missing on the erase page), plus
-three low items (D3 to D5) for the owner of each. All 62 ACs have an executed, passing check except where marked OWNER-ONLY.
-No AC fails. The FAIL is held by D1 and D2; both are small. T1, T60, T62 (owasp pass, running in parallel), T63 and the live
-e2e run remain open and are owner / reviewer steps (T64 cannot close without them).
+All five round-1 defects (D1 to D5) are closed or ratified; all 62 ACs still have an executed, passing check; every gate is green
+except two failures that are pre-existing, untouched by this feature and listed as environment faults (E4, E5). One intermittent
+timing flake in a test the feature did not touch (E7) is reported, not hidden. No new defect. Owner-only items remain (below):
+T64 cannot close without T63, the live e2e run, the owasp disposition sign-off and ADR acceptance.
 
 | Check | Threshold | Actual | Result |
 |---|---|---|---|
-| AC coverage (executed test per AC) | 62/62 | 62/62 have a covering test that passed; 0 NOT-COVERED; live items below are additionally OWNER-ONLY | ✓ |
+| Round-1 defects D1 to D5 | all closed or ratified | D1 closed (2433c442), D2 closed (bec93755), D3 ratified (amendment 6), D4 closed (af8cc714), D5 ratified (amendment 6) | ✓ |
+| AC coverage (executed test per AC) | 62/62 | 62/62 covering tests passed (table below); live items remain OWNER-ONLY | ✓ |
 | meetings-api typecheck (`tsc` + evals tsconfig) | 0 errors | 0 | ✓ |
-| meetings-api `bun test` (full) | 0 fail | 3503 pass, 30 skip, 0 fail (120 files, 1 of them the QE test) | ✓ |
-| meetings-api, each test file run alone, vs main 225f0275 | no new failures | 2 NEW failures vs main: prepareAudio.refuse (1), upload.integrity (9) | ✗ (D1) |
-| activities-api typecheck / `bun test` | 0 / 0 fail | 0 errors; 840 pass, 0 fail (3 consecutive runs). See environment faults E1, E2 | ✓ |
-| crm-api typecheck / `bun test` | 0 / 0 fail | 0 errors; 2423 pass, 1 fail = `offerDrafts.preview.test.ts` LETTERHEAD env test, fails identically on main | ✓ (pre-existing) |
+| meetings-api `bun test` (full) | 0 fail | run 1: 3551 pass, 30 skip, 1 fail (E7 flake); runs 2 and 3: 3552 pass, 30 skip, 0 fail (125 files) | ✓ (E7) |
+| meetings-api, each of 123 test files run alone | no new failure vs round 1 | 120 clean; `attachments` (13) and `title` (4) fail alone as on main (E6, pre-existing); `summarize` 1 fail once, then 39/39 three times alone (E7) | ✓ |
+| Previously order-fragile files alone | 0 fail | `prepareAudio.refuse` 9/9, `capture/upload.integrity` 19/19, `onError` 3/3, `calendar/sync` 50/50, `standaloneFiles.qe` 2/2 | ✓ |
+| activities-api typecheck / `bun test` | 0 / 0 fail | 0 errors; 840 pass, 0 fail twice (with `activities_test` present, E1; without it 824 pass, 3 fail, all in `scripts/`) | ✓ |
+| crm-api typecheck / `bun test` | 0 / 0 fail | 0 errors; 2423 pass, 4 skip, 1 fail = `offer-drafts/offerDrafts.preview.test.ts` LETTERHEAD env test (E4, unchanged file, fails alone) | ✓ (pre-existing) |
 | projects-api typecheck / `bun test` | 0 / 0 fail | 0 errors; 1250 pass, 0 fail | ✓ |
-| auth typecheck / `bun test` | 0 / 0 fail | 0 errors; 1565 pass, 0 fail (88 files) | ✓ |
-| operai-ui lint / typecheck / test | 0 / 0 / 0 fail | 0 / 0 / 420 pass | ✓ |
-| meetings-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1750 pass (78 files) | ✓ |
+| auth typecheck / `bun test` | 0 / 0 fail | 0 errors; 1565 pass, 36 skip, 0 fail (88 files) | ✓ |
+| accounting-api typecheck / `bun test` (T78 problem.ts) | 0 / 0 fail | 0 errors; 658 pass, 1 skip, 0 fail | ✓ |
+| hours-api typecheck / `bun test` (T78 problem.ts) | 0 / 0 fail | 0 errors; 1875 pass, 0 fail | ✓ |
+| operai-ui lint / typecheck / test | 0 / 0 / 0 fail | 0 / 0 / 420 pass (34 files) | ✓ |
+| meetings-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1758 pass (78 files; was 1750) | ✓ |
 | crm-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1927 pass (103 files) | ✓ |
 | projects-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1033 pass + 2 expected-fail (53 files) | ✓ |
-| shell lint / build / test | 0 / ok / 0 fail | 0 / ok / 762 pass (45 files); needs every remote installed, see E3 | ✓ |
-| `mise run env:doctor` | all checks passed | all checks passed (meetings-api, auth, crm, projects, activities included) | ✓ |
-| `mise run changeset:check` | OK | OK, 14 changesets matched | ✓ |
-| `mise run shared:check` | in sync | 34 groups in sync (problem, logger, serviceToken, systemAuth, ...) | ✓ |
-| `mise run react:skew` | one React | OK, 13 frontends one react/react-dom/router | ✓ |
-| `bun test tools/env-doctor` | 0 fail | 299 pass, 1 fail = `push.test.ts`, fails identically on main | ✓ (pre-existing) |
-| Playwright `--list` (shell/e2e) | specs parse | 285 tests in 60 files; scheduling specs listed (meetings-scheduling 26, calendar-page 8) | ✓ (run = OWNER-ONLY) |
-| Coverage threshold / dependency audit | per repo config | none configured in any workflow or bunfig/vitest config; the feature adds no dependency (no package.json or lockfile change since main) | n/a |
-| Design states (design.md) | all states present | calendar line missing in the erase page delete dialog (F7) | ✗ (D2) |
-| Design component reuse (design.md inventory) | 7 NEW, 23 reuse | the 7 NEW exist (CalendarGrid/CalendarEvent/CalendarPage, SchedulePage, ParticipantsEditor, AvailabilityStrip, CancelMeetingDialog, ScheduledBadge, ScheduledMeetingLine x2, format helpers); no extra duplicate of an existing component found | ✓ |
-| Accessibility (design.md) | keyboard + ARIA per design | component tests cover keyboard paging, live regions, ARIA, axe on CalendarGrid; live keyboard/axe e2e run is OWNER-ONLY; no axe run on SchedulePage (not required by design.md) | ✓ (live part OWNER-ONLY) |
+| shell lint / build / test | 0 / ok / 0 fail | 0 / ok / 762 pass (45 files), all 13 UIs installed (E3) | ✓ |
+| `mise run env:doctor` | all checks passed | all checks passed (needs bun on PATH: run via `mise exec bun@latest --`) | ✓ |
+| `mise run changeset:check` | OK | OK, 14 changesets matched; accounting-api, activities-api, auth, crm-api, crm-ui, hours-api, meetings-api, meetings-ui, operai-ui, projects-api, projects-ui, shell all listed as changed | ✓ (see note) |
+| `bun scripts/check-shared-copies.ts` | in sync | 34 groups in sync, `problem` group (5 copies) included | ✓ |
+| `bun test tools/env-doctor` | 0 fail | 299 pass, 1 fail = notify-api `PUSH_ENABLED` template test (E5, pre-existing) | ✓ (pre-existing) |
+| Coverage threshold / dependency audit | per repo config | none configured; fix rounds changed no package.json or lockfile (stat of `2433c442^..HEAD`: none) | n/a |
+| Design states (design.md) | all states present | erase dialog calendar line present for a future scheduled draft, absent for past / unscheduled / non-draft (ErasePage.test.tsx); rate-limit 429 has its own EN/IT sentence | ✓ |
+| Design component reuse / accessibility | per design.md | unchanged by the fix rounds (only ErasePage props and one string); component and axe tests pass; live keyboard/axe run is OWNER-ONLY | ✓ (live part OWNER-ONLY) |
 
-## Defects (triaged)
+Changeset note: the gate is satisfied by any matching changeset, and none of the 14 names `@operai/accounting-api` or `@operai/hours-api`.
+T78 changed only their `src/lib/problem.ts` (three new problem titles plus `titleFor`; no route behaviour changes). A patch changeset
+for those two (and for crm-api / activities-api, whose existing changesets describe other changes) would only add release notes; the
+owner decides at T64. It is not a gate failure.
 
-1. **D1 (code, owner: dev (meetings-api), medium-low): test files that import the job runner fail when run on their own; a regression
-   introduced by this feature.** `meetings-api/src/jobs/runner.ts:42` imports `../calendar/featureSwitch`, which imports
-   `../auth/jwt.middleware`. A test file that imports the runner (directly or via `jobs/handlers/prepareAudio`) before its kit has
-   installed the JWKS mock caches the real middleware, and every authenticated call answers 401.
-   - Repro: `DATABASE_URL=<isolated> bun test src/jobs/handlers/prepareAudio.refuse.test.ts` (1 fail) and
-     `bun test src/capture/upload.integrity.test.ts` (9 fail); both pass alone on main 225f0275 and both pass in the full suite
-     (an earlier file installed the mock). Found by running all 120 meetings-api files individually on this branch and on main.
-   - Root cause: static import chain runner.ts -> featureSwitch.ts -> jwt.middleware.ts (not a flake, not a timeout). Fix = import
-     featureSwitch lazily in `runner.ts` (or split `assertJobKindEnabled` from the middleware) so the runner does not pull the
-     middleware. Do not "fix" by reordering tests.
-   - Failing test (marked known-failing with `it.failing`, flips red when fixed, then drop `.failing`):
-     `meetings-api/src/test-support/standaloneFiles.qe.test.ts`.
-   - Same handoff note already predicted it (T24 QE note); not yet fixed.
-2. **D2 (design/plan gap, owner: architect for the contract, then dev (meetings-api + meetings-ui), medium-low): the erase page delete
-   dialog never shows the calendar line.** design.md F7: the delete flow shows "Its calendar event is cancelled and Google tells the
-   invitees." for a scheduled draft whose planned end is in the future, and A8 gives the same rule to `meeting:erase` holders.
-   The erase list row has no scheduled fields (`meetings-ui/src/lib/types.ts:296` `EraseRow = {id,title,startsAt,creator}`;
-   `meetings-api/src/erase/erase.routes.ts:103` builds rows without `status/scheduled/plannedEnd`), so
-   `meetings-ui/src/pages/ErasePage.tsx:199` renders `DeleteMeetingDialog` without them. Behaviour is correct (event cancelled first,
-   failure blocks the delete, API covered by schedule.cancel.test.ts A8 cases); only the warning is missing, so an erase holder
-   deletes a meeting and Google emails the invitees with no notice. Needs a plan decision (erase list contract + must the erase
-   screen reveal scheduling state, a privacy call: the erase screen deliberately shows title/date/creator only).
-3. **D3 (design, owner: designer, low): design.md is self-contradictory on the add-to-calendar default time.** F4 (line 107) says
-   planned start/end are "empty (default offered: next full hour, one hour)"; § When card (line 196) gives the next-full-hour default
-   for "new" only; tasks.md T44 and `meetings-ui/src/pages/SchedulePage.tsx:430` implement empty for add mode. AC-7.1 says only
-   "asks for the planned time", so the implementation satisfies the spec; designer to say which is intended.
-4. **D4 (code, owner: dev, low, cosmetic): the problem title of a 412 is "Error".** `meetings-api/src/lib/problem.ts:19-35` `TITLES`
-   has 428 but not 412, and the schedule PATCH answers 412 `stale` (`calendar/scheduleChange.ts:65`). Code and status are correct,
-   the UI keys on them (`scheduleErrors.ts:46`). The `problem` file is a shared copy (`shared:check` group `problem`): change every copy.
-5. **D5 (plan, owner: architect, low): `participant_added` notification is sent after a schedule create/add/change** for added Operai
-   colleagues (`calendar/scheduleService.ts:726`, `calendar/scheduleChange.ts:468`), as `core.routes.ts:160` and
-   `participants.routes.ts:186` already do for ordinary meetings. Not in plan.md; not contrary to any AC (AC-2.5: externals are never
-   notified, proven by `schedule.create.test.ts` "added colleagues told once; an external is never notified"). Ratify in the plan.
+## Round-1 defects, re-verified against the code
 
-Other observations (no verdict impact): all six `docs/adr/20261126-*` ADRs are still `Proposed` (owner acceptance pending; handoff
-notes say C7/C4/C6 text was written before T16 to T20, T26 to T28 landed and needs a refresh before done); OWASP's latent finding
-D1-owasp (PrismaClient `log:["error"]` can print failed-call arguments, `meetings-api/src/lib/db.ts:16-19`, held as `it.failing`
-in logPrivacy.test.ts) belongs to the owasp-reviewer's report.
+| id | Round-1 finding | Closed by | Evidence now |
+|---|---|---|---|
+| D1 | runner.ts pulled the JWT middleware (standalone files 401) | 2433c442 (T71) | `jobs/runner.ts` imports `calendar/jobSwitch.ts` (no auth import; `featureSwitch.ts` re-exports); `prepareAudio.refuse` 9/9 and `upload.integrity` 19/19 alone; the two `it.failing` in `standaloneFiles.qe.test.ts` are plain `it` and pass. All 123 files run alone: no new failure |
+| D2 | erase dialog never showed the calendar line | bec93755 (T72) | `erase/erase.routes.ts` rows carry `status`, `scheduled`, `plannedEnd`; `EraseRow` typed; ErasePage.test.tsx 4 cases; erase.test.ts asserts the exact row shape |
+| D3 | design.md add-mode default time contradiction | ratified as built (plan amendment 6) | add mode stays empty; designer may tidy the design.md F4 line (docs only) |
+| D4 | 412 problem title was "Error" | af8cc714 (T78) | `TITLES` has 412, 501, 504 and `titleFor` in all 5 copies (accounting, activities, crm, hours, meetings); shared-copies in sync; `lib/problemTitles.test.ts` |
+| D5 | `participant_added` notification not in plan | ratified as built (plan amendment 6) | unchanged code, covered by schedule.create.test.ts |
+
+## New observations (no verdict impact)
+
+1. **Spec/plan text lags T72 (owner: architect, docs only).** The base spec `20261104-meetings` AC-4.7 says the erase screen shows "only
+   title, date and creator"; the erase list route now also returns `status` (derived meeting status), `scheduled` and `plannedEnd` to any
+   `meeting:erase` holder (`meetings-api/src/erase/erase.routes.ts:48-52, 98-132`; asserted in `erase.test.ts:40`). The page itself
+   renders none of the three (only the dialog's calendar line uses them). The route's header comment is updated; plan.md and
+   amendment 6 do not mention the wider row. Ratify it in the plan (D2 asked for exactly this decision), or the next reader sees drift.
+2. **Cosmetic duplicate comment line** at `meetings-api/src/lib/db.ts:16-17` (T76 added the same comment twice). Dev, trivial.
+3. **T77 stricter-than-plan deviation, confirmed in code:** PATCH counts against the write budget once If-Match and the participant
+   list validate, before the service's other checks (`calendar/routes/scheduleChange.routes.ts`, `budgetFor`); a bad title, 412 or 409
+   still costs a slot. Create and add to calendar count only a request that parses (valid body and Idempotency-Key). Stricter, not
+   looser; document at close.
+4. **Residual proxy assumption (owner):** F1's per-source key relies on the platform appending the client address as the last
+   `X-Forwarded-For` element (OWASP I5); verify once on Railway (T63 smoke).
 
 ## Environment faults (no owning dev agent; not defects)
 
-- **E1: activities-api `scripts/*` tests hard-code the target database `activities_test`** (`scripts/import-crm-activities.test.ts:20`,
-  `scripts/test-support/crmSource.test.ts:10`; untouched by this feature). With only `activities_qe_test` present: 16 fails
-  (`relation "activity" does not exist`). Created and migrated `activities_test` on :5446: 23/23 pass. Not a regression.
-- **E2: activities-api first-hook 5 s timeouts under load.** Three runs executed while other suites hammered the same Postgres
-  gave 3 unnamed `beforeEach/afterEach hook timed out` fails in the scripts tests; 3 consecutive quiet runs: 840 pass, 0 fail.
-  The class is documented in `scripts/test-support/crmSource.ts` (cold first hook). Main passed 780/780 on its run.
-- **E3: the shell's `remoteVersionExposes.integration.test.ts` builds every remote**; with only the 5 feature UIs installed it fails
-  (`Cannot find type definition file for 'node'` in estimai-ui). After `pnpm install` of the other 8 UIs: shell 762/762.
-- **E4: crm-api `offerDrafts.preview.test.ts` LETTERHEAD env test** fails alone on this branch and on main 225f0275 (same assertion,
-  line 739). Also on main: a 5 s timeout in the letterhead memo test under load (2 fails on main's full run). The first crm-api run
-  here (parallel with 4 other suites) showed 3 fails, the quiet rerun 1. Pre-existing.
-- **E5: `tools/env-doctor/push.test.ts`** expects `PUSH_ENABLED=false`; the production template has been `true` since 2026-11-13.
-  Fails identically on main. Stale test, separate change.
-- **E6: meetings-api `title.test.ts` (4) and `attachments.test.ts` (13) fail when run alone, identically on main.** Pre-existing order
-  fragility (handoff note T10). `summarize.test.ts` outage flake did not reproduce (passes in the full run and alone, branch and main).
+- **E1: activities-api `scripts/*` tests hard-code the database `activities_test`** (`scripts/test-support/crmSource.test.ts:10`,
+  `scripts/import-crm-activities.test.ts:20`). Without it: 3 fails; with it created on :5446: 840/840, twice. Not a regression.
+- **E3: shell `remoteVersionExposes.integration.test.ts` builds every remote**: needs `pnpm install` in all 13 UIs (done: 762/762).
+- **E4: crm-api `offer-drafts/offerDrafts.preview.test.ts` "LETTERHEAD_SERVICE_ENABLED is read as the literal true"** fails (expected 1,
+  received 0), also alone (31 pass, 1 fail). The file and `lib/env.ts` are untouched by this feature (no diff against 225f0275);
+  it also failed in round 1 on main.
+- **E5: `tools/env-doctor` notify-api production template test** expects push off; the template ships it on. Stale test, separate change.
+- **E6: meetings-api `title.test.ts` (4) and `attachments.test.ts` (13) fail when run alone,** identically on main in round 1
+  (import order caches the JWT middleware before the kit). Pre-existing; the feature did not worsen it (D1 was the part it caused).
+- **E7: meetings-api `jobs/handlers/summarize.test.ts` "an outage retried by the runner ends in a failed summary only on the last
+  attempt" is intermittent** (`condition not met in time`, `until(..., 4000)` at line 422; it fired in the first full run and in the
+  run-each-file pass; green in 2 further full runs and 3 runs alone). The handoff notes record it as already seen on base; I did not
+  re-run main. The test file and handler are untouched by the feature; `runner.ts` changed by 3 lines (the import swap), which does not
+  touch claiming or backoff. Owner: dev, a later test-hardening ticket (do not raise the 4 s bound to hide it; wait on the runner's
+  own signal).
+- Operational note: `mise run env:doctor` fails with "bun: command not found" unless bun is on PATH (use `mise exec bun@latest --`).
 
 ## AC evidence
 
-Legend: PASS = covering test(s) executed green in this QE run. OWNER-ONLY = additionally needs the live Workspace / live stack.
-Paths are relative to the service dir named (m-api = meetings-api/src/calendar unless a path is given; m-ui = meetings-ui/src;
-e2e = shell/e2e). e2e specs were verified by `playwright test --list` only; their live run is OWNER-ONLY.
+Round 1's table stands for every AC the fixes did not touch (all re-executed in the full-suite runs above, 0 new failures). The fixes
+touched the ACs below; each row names the test that now carries it.
 
-| AC | Result | Evidence (file: what) |
+| AC | Result | Evidence (re-run at 023ed8b6) |
 |---|---|---|
-| 1.1 | PASS | m-ui pages/SchedulePage.test.tsx (prefill title, "Deal · title"), host/HostMeetings.test.tsx (Schedule meeting action); e2e meetings-scheduling.spec.ts:116 |
-| 1.2 | PASS | m-api schedule.create.test.ts "the origin task (AC-1.2)", originTask.test.ts; crm-ui ActivityItem.schedule.test.tsx; projects-ui ProjectTaskItem.schedule.test.tsx, MyTasksPageRow.schedule.test.tsx; e2e :220, :268 |
-| 1.3 | PASS | validate.test.ts; schedule.create.test.ts "the form's fields"; m-ui components/schedule/WhenCard.test.tsx, lib/scheduleErrors.test.ts |
-| 1.4 | PASS | schedule.create.test.ts "a valid form makes one meeting and one event" (organiser, time, title, attendees, notice+link) |
-| 1.5 | PASS | schedule.create.test.ts "Google failures create nothing"; scheduleRecovery.test.ts; schedule.idempotency.test.ts; m-ui SchedulePage.test.tsx (form keeps values) |
-| 1.6 | PASS | schedule.idempotency.test.ts (same key twice, concurrent pair, retry after timeout) |
-| 1.7 | PASS | schedule.create.test.ts "`online` asks for a Meet ... `in_person` carries none"; schedule.change.test.ts (format change); googleCalendar.contract.test.ts |
-| 1.8 | PASS | schedule.create.test.ts "who may schedule, and on what"; featureSwitch.test.ts; src/matrix.test.ts; m-ui HostMeetings.test.tsx; crm-ui/projects-ui task action tests |
-| 1.9 | PASS | schedule.create.test.ts (`calendar_not_available` it.each); preflight.test.ts; access.test.ts |
-| 2.1 | PASS | schedule.create.test.ts "30 participants are accepted ... 31 are refused"; m-ui ParticipantsEditor.test.tsx |
-| 2.2 | PASS | schedule.create.test.ts "a picked CRM contact is stored as an external ... no contact id"; crm-api meeting-host/invitees.test.ts; m-api hosts/inviteeCandidates.test.ts |
-| 2.3 | PASS | hosts/inviteeCandidates.test.ts; projects-api meeting-host/invitees.test.ts; crm-api invitees.test.ts (non-CRM reader gets none) |
-| 2.4 | PASS | schedule.create.test.ts "the form's fields"; m-ui ParticipantsEditor.test.tsx, SchedulePage.participants.test.tsx |
-| 2.5 | PASS | schedule.create.test.ts "an external is never notified"; isolation.test.ts; scheduledRules.test.ts |
-| 2.6 | PASS | schedule.create.test.ts (never follows the contact); schema.calendar.test.ts (no contact reference); crm-api invitees.test.ts |
-| 3.1 | PASS | schedule.create.test.ts, schedule.change.test.ts (rewritten on every change incl. language), recordingNotice.test.ts |
-| 3.2 | PASS | recordingNotice.test.ts (exact O1 strings IT/EN, byte check); preflight.test.ts serves the same constant |
-| 3.3 | PASS | schedule.create.test.ts (description equals notice + blank line + link, nothing else) |
-| 3.4 | PASS | schedule.create.test.ts "recording cannot start ... without the consent attestation" |
-| 4.1 | PASS | schedule.change.test.ts (patch with sendUpdates=all, shared validation); m-ui SchedulePage.modes.test.tsx |
-| 4.2 | PASS | schedule.change.test.ts (Google failure leaves meeting unchanged, lease released, 412 -> 409 calendar_changed); SchedulePage.modes.test.tsx |
-| 4.3 | PASS | schedule.cancel.test.ts; m-ui CancelMeetingDialog.test.tsx; e2e :346 |
-| 4.4 | PASS | schedule.cancel.test.ts (delete branch, A3 failure, past end / not draft no Google call, erase holder A8); meetings/delete.test.ts; m-ui DeleteMeetingDialog.test.tsx. UI line on the erase page missing: D2 |
-| 4.5 | PASS | scheduledRules.test.ts; schedule.change.test.ts; meetings/view.test.ts; m-ui MeetingPage.schedule.test.tsx |
-| 4.6 | PASS | scheduledRules.test.ts; schedule.change.test.ts (409 not_draft, no Google call); meetings/delete.test.ts |
-| 4.7 | PASS | meetings/cancelled.test.ts (every write 409 meeting_cancelled); meetings/view.test.ts; meetings/list.test.ts; m-ui MeetingPage.schedule.test.tsx, lib/statusMeanings.test.ts |
-| 4.8 | PASS | scheduledRules.test.ts "the host of a scheduled meeting is locked"; hosts/hosts.routes.test.ts (linkable excludes scheduled); m-ui HostMeetings.test.tsx |
-| 5.1 | PASS | sync.test.ts, merge.test.ts, webhook.test.ts (push queues sync due in 3 s), channels.test.ts; m-ui hooks/useScheduleState.test.tsx; fake clock < 5 min |
-| 5.2 | PASS | sync.test.ts, merge.test.ts (cancelledVia google, host and task notices) |
-| 5.3 | PASS | sync.test.ts, merge.test.ts |
-| 5.4 | PASS | sync.test.ts, scheduleState.test.ts, channels.test.ts; m-ui MeetingPage.polling.test.tsx, MeetingPage.schedule.test.tsx |
-| 5.5 | PASS | sync.test.ts, schedule.change.test.ts (next PATCH resets attendees); m-ui MeetingPage.schedule.test.tsx |
-| 5.6 | PASS | sync.test.ts, merge.test.ts (non-draft untouched) |
-| 5.7 | PASS | reconcile.test.ts (dropped push, 410 path), channels.test.ts, jobs/singletons.test.ts (cadence 20 min) |
-| 5.8 | PASS | webhook.test.ts "unverifiable pushes: 204, no job, nothing changed" (unknown channel, wrong token, wrong resource, missing headers); logPrivacy.test.ts |
-| 5.9 | PASS | merge.test.ts (older/equal ignored, replay and out of order), sync.test.ts (one host notice) |
-| 6.1 | PASS | scheduledRules.test.ts, meetings/view.test.ts, meetings/list.test.ts; m-ui MeetingsListPage.test.tsx, HostMeetings.test.tsx; e2e :116 |
-| 6.2 | PASS | hosts/hosts.routes.test.ts "a company as host" (company-hosted only, not the deals'); crm-ui MeetingsSection.test.tsx, CompanyDetailPage.meetings.test.tsx |
-| 6.3 | PASS | crm-api meeting-host/resolve.test.ts ("hostVisible follows deal:financials alone", company open/closed/missing); m-api hosts/hosts.routes.test.ts, hosts/registry.test.ts |
-| 6.4 | PASS | schedule.create.test.ts "what the same transaction writes"; crm-api meeting-host/notices.test.ts; sync.test.ts (follows changes); crm-ui ActivityItem.meeting.test.tsx; e2e :116 |
-| 6.5 | PASS | schedule.cancel.test.ts, deactivation.test.ts; crm-api notices.test.ts; crm-ui ActivityItem.meeting.test.tsx (Cancelled badge) |
-| 6.6 | PASS | taskNotices.test.ts; m-api lookup (meetings/lookup.test.ts: title only to openers); activities-api system/taskMeetings.test.ts, activities/scheduledMeetings.test.ts; crm-ui ScheduledMeetingLine.test.tsx, lib/meetingsLookup.test.ts; projects-ui ScheduledMeetingLine.test.tsx; e2e :220, :268 |
-| 6.7 | PASS | activities-api scheduledMeetings.test.ts; crm-ui ActivityItem.schedule.test.tsx; projects-ui ProjectTaskItem.schedule.test.tsx |
-| 6.8 | PASS | schedule.create.test.ts "a project host is told nothing and asked only to resolve"; projects-api invitees.test.ts; projects-ui ProjectTaskItem.schedule.test.tsx |
-| 7.1 | PASS | schedule.addToCalendar.test.ts; m-ui SchedulePage.modes.test.tsx |
-| 7.2 | PASS | schedule.addToCalendar.test.ts (standalone, not draft, not creator); m-ui MeetingPage.schedule.test.tsx |
-| 7.3 | PASS | schedule.addToCalendar.test.ts, scheduledRules.test.ts (422 participants[i].email); m-ui SchedulePage.modes.test.tsx, ParticipantsEditor.test.tsx |
-| 8.1 | PASS | featureSwitch.test.ts; m-ui pages/CalendarPage.test.tsx (tab/route gating A4, week/day in URL, keyboard paging); shell UserMenu.test.tsx; e2e calendar-page.spec.ts |
-| 8.2 | PASS | events.test.ts (primary events, declined mark, working-location excluded A10); m-ui components/calendar/CalendarGrid.test.tsx |
-| 8.3 | PASS | events.test.ts (operai with host / null when not openable); CalendarGrid.test.tsx |
-| 8.4 | PASS | access.static.test.ts (primary only), events.test.ts, availability.test.ts (start/end only), logPrivacy.test.ts; m-ui AvailabilityCard.test.tsx |
-| 8.5 | PASS | availability.test.ts (errors[], non-domain user, call failure -> unknown); m-ui AvailabilityCard.test.tsx, SchedulePage.participants.test.tsx |
-| 8.6 | PASS | events.test.ts (`google: "unavailable"` + operaiMeetings); m-ui CalendarPage.test.tsx; e2e calendar-page.spec.ts |
-| 8.7 | PASS | m-ui CalendarGrid.test.tsx, CalendarPage.test.tsx (no create control, link to host) |
-| 9.1 | PASS | reminders.test.ts (start job -> notify meeting_starting, creator, link, idempotency key); lib/notificationCopy.test.ts |
-| 9.2 | PASS | reminders.test.ts (end + 15 min, none when recorded meanwhile) |
-| 9.3 | PASS | reminders.test.ts, schedule.cancel.test.ts, schedule.change.test.ts, sync.test.ts |
-| 9.4 | PASS | lib/notificationCopy.test.ts (it/en parity, title clipped), reminders.test.ts (one key per planned time), lib/notify.test.ts |
-| 9.5 | PASS | schedule.create.test.ts "no duration", meetings/view.test.ts (cancelled durationMs null); system hours route untouched (git diff: only list.routes.ts status enum) |
-| 10.1 | PASS | deactivation.test.ts (future scheduled drafts cancelled, events deleted sendUpdates=all, unreachable Google account A7), lib/userStatus.test.ts; auth usersStatus.routes.test.ts, serviceClients.calendar.test.ts |
-| 10.2 | PASS | deactivation.test.ts (host activity and task line cancelled, others frozen), meetings/list.test.ts |
-| 10.3 | PASS | deactivation.test.ts, auth usersStatus.routes.test.ts (reactivated stays cancelled) |
+| 1.4 | PASS | `schedule.create.test.ts` valid create; `schedule.rateLimit.test.ts` (10/min and 60/h across create, add, change, cancel; 200 new external addresses per UTC day; DELETE never counted); `logPrivacy.test.ts` (no Prisma log outside development) |
+| 1.5 | PASS | `schedule.create.test.ts` Google failures create nothing; `scheduleRecovery.test.ts` (payload-cleared pending row still recovered with sendUpdates=all, give-up line `request=<id>`); `schedule.idempotency.test.ts` (done rows pruned at 24 h, pending kept, pending payload nulled after 24 h and not at 23 h) |
+| 1.6 | PASS | `schedule.idempotency.test.ts` same key twice, concurrent pair, retry after timeout, prune rules |
+| 2.5 | PASS | `schedule.create.test.ts` external never notified; `meetings/view.test.ts` external email only for creator and Operai participant, `null` for host_reader with name and organisation kept; `calendar/scheduledRules.test.ts` host-reader case |
+| 4.1 | PASS | `schedule.change.test.ts`; `schedule.rateLimit.test.ts` PATCH counted after If-Match and participants validate; `onError.test.ts` and `lib/problemTitles.test.ts` (412 title, `err.message` never echoed); m-ui `lib/scheduleErrors.test.ts` and `strings.test.ts` (429 sentence EN/IT, minutes rounded up) |
+| 4.2 | PASS | `schedule.change.test.ts` Google failure leaves meeting unchanged |
+| 4.3 | PASS | `schedule.cancel.test.ts`; cancel counted by the write budget (`schedule.rateLimit.test.ts`); `CancelMeetingDialog.test.tsx` |
+| 4.4 | PASS | `schedule.cancel.test.ts` delete branch and erase holder (A8); `erase/erase.test.ts` row shape; m-ui `ErasePage.test.tsx`: calendar line shown for a future scheduled draft, hidden for past end, unscheduled, non-draft (closes round-1 D2) |
+| 5.8 | PASS | `webhook.test.ts`: unverified pushes 204 and never spend the global window, per-source 120/min first, `ignored` line throttled to one per 10 s; `logPrivacy.test.ts` forged-push case with the clock advanced past the throttle |
+| 6.3 | PASS | `meetings/view.test.ts` (host reader sees the meeting, address withheld); crm-api `meeting-host/resolve.test.ts`; `hosts/hosts.routes.test.ts` |
+| 8.4 | PASS | `availability.test.ts`: `from` earlier than now - 24 h and `to` later than now + 366 d are 422 naming the field, 1 000 person-lookups per UTC day then 429 `availability_daily_limit` with `retryAfterSeconds`, one log line per day with user id and count only; `dailyCap.test.ts`; `access.static.test.ts` |
+| 8.5 | PASS | `availability.test.ts` errors[], non-domain user, call failure unknown, cap refusal leaves scheduling possible (UI shows its "can't read availability" state); m-ui `AvailabilityCard.test.tsx` |
 
-Amendments A1 to A10 are covered by the rows above (A1: 6.6; A2: 2.1; A3: 4.3, 4.4; A4: 8.1; A5: 4.8, 1.2, 8.4, 8.2; A6: 2.3; A7: 10.1; A8: 4.4; A9: 5.1; A10: 8.2).
+Unchanged ACs (1.1 to 1.3, 1.7 to 1.9, 2.1 to 2.4, 2.6, 3.x, 4.5 to 4.8, 5.1 to 5.7, 5.9, 6.1, 6.2, 6.4 to 6.8, 7.x, 8.1 to 8.3, 8.6,
+8.7, 9.x, 10.x): no source file they depend on changed other than `problem.ts` (new titles), `runner.ts` (import path), `lib/db.ts`
+(log option) and `index.ts` (title in onError); the full suites above (meetings-api 3552 pass, meetings-ui 1758, crm-ui 1927,
+projects-ui 1033, shell 762, auth 1565, activities-api 840, crm-api 2423, projects-api 1250) re-executed their covering tests green.
 
 ## OWNER-ONLY items (not executed, not claimed)
 
-- **T1** R1/R2 spike against the real Workspace (scopes under delegation, watch channel on `meetings-api.operai.welld.io`).
-- **T60** adopt the spike recordings into the contract fixtures; set the default scopes.
-- **T63** manual smoke M against the real Workspace before `MEETINGS_CALENDAR=on` (online/in-person with an external address, move/cancel
-  from a phone, answers, push latency, Meet link `createRequest.status`, whether Google resets RSVPs on a time change, scopes granted).
-- **Live Playwright run** (shell/e2e, `meetings-scheduling.spec.ts`, `calendar-page.spec.ts`): needs the full local stack with fixed
-  ports and 1Password secrets plus `MEETINGS_CALENDAR=on`, `MEETINGS_CALENDAR_PROVIDER=fake`, `MEETINGS_CALENDAR_DOMAINS` incl. `operai.test`.
-  Specs parse (`--list`). The live exploratory pass of design.md (keyboard-only walk, loading/empty/error states in a browser) is part of it.
-- **T62** owasp-reviewer pass at the frontier tier (running in parallel; recommended and mandatory per O3: yes).
-- ADR acceptance (six ADRs `Proposed`).
+- **T1 / T60** R1/R2 spike against the real Workspace; adopt recordings into the contract fixtures; default scopes.
+- **T63** manual smoke M against the real Workspace before `MEETINGS_CALENDAR=on` (online / in-person with an external address, move and
+  cancel from a phone, answers, push latency, Meet link status, whether Google resets RSVPs on a time change, scopes granted; also the
+  `X-Forwarded-For` check of observation 4).
+- **Live Playwright run** (`shell/e2e` `meetings-scheduling.spec.ts`, `calendar-page.spec.ts`) and the live keyboard/axe walk of design.md:
+  needs the full local stack with 1Password secrets plus `MEETINGS_CALENDAR=on`, `MEETINGS_CALENDAR_PROVIDER=fake`,
+  `MEETINGS_CALENDAR_DOMAINS` incl. `operai.test`. The fix rounds changed nothing under `shell/` (diff since cefe11aa: none).
+- **ADR acceptance** (C1 to C7 refreshed against the code, then `Accepted`; amendment 6 approves them, T64 sets the status).
+- **owasp-report disposition** sign-off (table appended to owasp-report.md).
 
-## Tests added by QE
+## Tests added by QE in this round
 
-- `meetings-api/src/test-support/standaloneFiles.qe.test.ts`: two `it.failing` tests documenting D1 (they pass while D1 stands and turn
-  red when it is fixed; then remove `.failing`). meetings-api suite after adding it: 3503 pass, 30 skip, 0 fail; typecheck clean.
+None. Every fix carries its own tests, and no AC was found uncovered. (`standaloneFiles.qe.test.ts` from round 1 now asserts D1 stays fixed.)
 
 ## Cleanup
 
-Base worktree `../operai-sched-qe-base` removed. The sandbox hook refused to delete the QE databases, so they are still on the
-throwaway container `operai-sched-pg` (:5446) and need a manual removal (or removing the container): `meetings_qe_test`,
-`activities_qe_test`, `crm_qe_test`, `projects_qe_test`, `auth_qe_test`, `activities_test`, `meetings_base_test`,
-`activities_base_test`, `crm_base_test`. Nothing was created on :5435. The OWASP report (dfa4d800) landed after this run and
-changes only docs; the code verified here is cefe11aa.
+Databases created on the throwaway container `operai-sched-pg` (:5446) by this run (a hook blocks the SQL drop; remove the container
+or drop by hand): `meetings_api_qe2_test`, `activities_api_qe2_test`, `activities_test`, `crm_api_qe2_test`, `projects_api_qe2_test`,
+`auth_qe2_test`, `accounting_api_qe2_test`, `hours_api_qe2_test`, `meetings_each_qe2_test`, `meetings_full2_qe2_test`. Nothing was
+created on :5435. node_modules were installed in the QE worktree only.
+
+## Round 1 history (verdict FAIL at cefe11aa, 2026-11-26)
+
+Round 1 ran against `cefe11aa` on `wt/sched-qe` and returned FAIL for two open defects: D1 (jobs/runner.ts pulled the JWT middleware, so
+`prepareAudio.refuse.test.ts` and `capture/upload.integrity.test.ts` failed when run alone; a regression of this feature) and D2 (the
+erase page's delete dialog never showed the calendar line because erase rows lacked scheduled fields), plus three low items: D3
+(design.md contradicts itself on the add-mode default time), D4 (412 problem title "Error") and D5 (`participant_added` notification not
+in the plan). All 62 ACs passed on executed checks; environment faults E1 to E6 were recorded. Fix round 1 (T71, T72) and round 2
+(T73 to T82, after the owner decisions of plan amendment 6) followed; the table "Round-1 defects, re-verified" above is their closure.

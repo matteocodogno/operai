@@ -272,3 +272,37 @@ refused in production, error handler (F4); A06 no dependency added by the featur
 re-audited here, the gate's audit is the enforcement point); A07 JWT and service-token checks, no email change in auth; A08 no
 deserialization of untrusted objects, no dynamic code; A09 closed log vocabulary (F3, I6); A10 no user-supplied URL is ever
 fetched (all targets come from the environment or the host registry).
+
+## Disposition after fix rounds (QE re-verification, 2026-11-26, at 023ed8b6)
+
+Checked by reading each fix against the finding's exploit and by executing its tests on isolated Postgres (meetings-api full suite:
+3552 pass, 0 fail in two of three runs; the third had one unrelated timing flake in `summarize.test.ts`, see qe-report E7). The
+owner decisions are plan.md "Amendments during implementation" 6. No new finding was raised by the fixes.
+
+| id | sev | closing commit(s) | state | what the code does now and what proves it |
+|----|-----|-------------------|-------|-------------------------------------------|
+| F1 | low | d9e31ee5 (T74), test 115855d6 | CLOSED | `webhook.routes.ts`: per-source window (120/min) is spent first by every request (429 and no database read above it); verification next; only a verified push spends the global window (600/min); the `ignored` line is throttled to one per 10 s. `webhook.test.ts`: 1 000 unverified pushes from many sources leave the global window untouched and a verified push right after queues one sync; 600 verified then 429 + Retry-After |
+| F2 | low | 2433c442 (T71), 5895c104 (T79) | CLOSED | `scheduleRequests.ts` prunes only `done` rows older than 24 h; a `pending` row older than 24 h loses only its `payload` (title, names, addresses) and keeps ids, `googleEventId`, `organiserEmail`; the give-up line is `[calendar] orphan event NOT removed request=<id>`. `schedule.idempotency.test.ts` (25 h pending: payload null, 23 h keeps it, done gone; same-key resume on a cleared row) and `scheduleRecovery.test.ts` (orphan of a cleared row still deleted with sendUpdates=all) |
+| F3 | low | f42d4785 (T76) | CLOSED | `lib/db.ts`: `log` is `["info","warn","error"]` only with `NODE_ENV=development`, `[]` otherwise; the only `new PrismaClient` outside generated code. `logPrivacy.test.ts`: the former `it.failing` is a plain test (a failing call prints none of its arguments, the error is still thrown) plus a static check that `db.ts` names no level outside the development branch. Cosmetic: the explanatory comment is duplicated (lines 16-17) |
+| F4 | low | af8cc714 (T78) | CLOSED | `index.ts` `onError` titles with `titleFor(status)` (`"Error"` if unlisted), `err.message` only in `detail` and only in development; exported for a test-local Hono app (T82, 043a9be6). `onError.test.ts` (3 pass alone), `lib/problemTitles.test.ts`; the five shared `problem.ts` copies are identical (`check-shared-copies` green) |
+| F5 | low | c2bef17c (T73), test fix febe32cf | CLOSED | `meetings/view.ts:323`: `email` only for `creator` and `participant`, `null` for `host_reader`, name and organisation kept; no other route returns a participant address (participants PUT answers the creator). `meetings/view.test.ts` creator / participant / host_reader cases, `scheduledRules.test.ts` |
+| F6 | low | 32a1d8e8 (T75) | CLOSED | `availability.ts` bounds `from >= now - 24 h`, `to <= now + 366 d` (422 naming the field, edges inclusive); `dailyCap.ts` 1 000 person-lookups per caller per UTC day, 429 `availability_daily_limit` + Retry-After to UTC midnight, one counts-only log line per day with the opaque user id. `availability.test.ts` (32 calls of 31 pass, the 33rd is 429 with no Google call; per caller; resets at UTC midnight), `dailyCap.test.ts` |
+| F7 | low | c042c7b1 (T77) | CLOSED | `writeBudget.ts`: 10/min and 60/h per user across create, add to calendar, change and cancel, plus 200 distinct new external addresses per UTC day; checked after validation and before any write or Google call; 429 `schedule_rate_limited` with `retryAfterSeconds` and `Retry-After`; DELETE exempt. `schedule.rateLimit.test.ts` (11th write refused and nothing changed, per-user, replay counts, invalid request free, 61st per hour, 200-address day, an address already on the meeting is not new), `writeBudget.test.ts`. Documented deviation: a PATCH counts once If-Match and the participant list validate, before the service's other checks (stricter) |
+
+Info items:
+
+| id | state | note |
+|----|-------|------|
+| I1 | NOT RE-READ | the two production environment templates are still unread by a reviewer (a repository hook blocks reading env-file paths); `mise run env:doctor` passes for meetings-api and auth and `tools/env-doctor/check.test.ts` covers the same points. Owner or an unblocked reviewer to confirm `MEETINGS_CALENDAR=off`, no SA key value, the four scopes only with the auth release |
+| I2 | OPEN (info) | no code guard that the calendar service account differs from the AI one (`lib/env.ts` validates the key shape only); cheap guard: refuse an equal `client_email` |
+| I3 | OPEN (owner) | all six ADRs still `Status: Proposed`; amendment 6 approves them, T64 sets `Accepted` after the refresh against the code |
+| I4 | N/A | design note (erase-holder delete acts as the stored organiser; `meetingDeletion.via = erase` audit row exists) |
+| I5 | OPEN (owner) | verify once on Railway that the platform appends the client address as the last `X-Forwarded-For` element (T63); F1's global window holds either way |
+| I6 | CLOSED | T74 throttles the `ignored` line to one per 10 s |
+| I7 | N/A | by design, no finding |
+| I8 | ACCEPTED | one service token carries all four meetings-api scopes to every receiver; note for the next credential review |
+| I9 | OPEN (doc) | mention the incremental sync's pass over non-Operai events in the privacy notice; plan section 8 wording "kind, closed codes and counts only" (plan.md:823) still lacks "identifiers" for the `EVENT_LEFT_TO_GOOGLE` meeting id; the F2 line now also carries a request id |
+
+Result: F1 to F7 all closed, none open. Remaining items are owner or documentation steps (I1, I3, I5, I9) and one optional hardening (I2).
+A narrow owasp re-look at F1 and F7 is optional (both are in-process counters, per replica, as the plan accepts); nothing in the fixes
+touches auth, input parsing or a new dependency beyond what is listed.
