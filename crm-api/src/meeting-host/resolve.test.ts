@@ -16,6 +16,8 @@ beforeEach(resetWorld);
 const URL = "/meeting-host/v1/resolve";
 const resolve = (as: PersonaName | null, ids: string[], extra: Record<string, unknown> = {}) =>
   call("POST", URL, { as, body: { entityType: "deal", ids, ...extra } });
+const resolveCompany = (as: PersonaName | null, ids: string[], extra: Record<string, unknown> = {}) =>
+  call("POST", URL, { as, body: { entityType: "company", ids, ...extra } });
 
 const subOf = (header: string): string =>
   (JSON.parse(Buffer.from(header.split(".")[1] ?? "", "base64url").toString("utf-8")) as { sub: string }).sub;
@@ -102,6 +104,58 @@ describe("a caller without crm:access", () => {
   });
 });
 
+describe("a company host (specs/20261126-meeting-scheduling T35; AC-6.2, AC-6.3)", () => {
+  it("a crm:access holder opens a company with its name, href and hostVisible: deal:financials", async () => {
+    const company = await makeCompany({ name: "Globex SA" });
+    const res = await resolveCompany("consultant", [company.id]);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({
+      items: [{ id: company.id, state: "open", title: "Globex SA", href: `/crm/companies/${company.id}`, hostVisible: false }],
+    });
+    const visible = async (as: PersonaName) => (await resolveCompany(as, [company.id])).json.items[0].hostVisible;
+    expect(await visible("tech")).toBe(false);
+    expect(await visible("managerNoMoney")).toBe(false);
+    expect(await visible("salesCh")).toBe(true);
+    expect(await visible("admin")).toBe(true);
+  });
+
+  it("a caller without crm:access gets `closed` for an existing company, never its name, and `missing` for an unknown one", async () => {
+    const company = await makeCompany({ name: "Secret Holdings" });
+    const res = await resolveCompany("outsider", [company.id, "nope"]);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ items: [{ id: company.id, state: "closed" }, { id: "nope", state: "missing" }] });
+    expect(JSON.stringify(res.json)).not.toContain("Secret Holdings");
+  });
+
+  it("an unknown id is `missing`, with no title, href or hostVisible", async () => {
+    expect((await resolveCompany("consultant", ["nope"])).json).toEqual({ items: [{ id: "nope", state: "missing" }] });
+  });
+
+  it("answers a mixed batch in the order asked, once per distinct id", async () => {
+    const a = await makeCompany({ name: "A" });
+    const b = await makeCompany({ name: "B" });
+    const res = await resolveCompany("consultant", [b.id, "nope", a.id, b.id]);
+    expect(res.json.items.map((i: { id: string; state: string }) => [i.id, i.state])).toEqual([
+      [b.id, "open"],
+      ["nope", "missing"],
+      [a.id, "open"],
+    ]);
+  });
+
+  it("the entity type decides the table: a deal id asked as a company is `missing`, and the other way round", async () => {
+    const company = await makeCompany();
+    const deal = await makeDeal(company.id);
+    expect((await resolveCompany("consultant", [deal.id])).json.items[0].state).toBe("missing");
+    expect((await resolve("consultant", [company.id])).json.items[0].state).toBe("missing");
+  });
+
+  it("reads are open to every holder: a company outside the caller's entity scope still opens", async () => {
+    const company = await makeCompany({ entity: "welld_it" });
+    expect(PERSONAS.salesCh.entity).toBe("welld_ch");
+    expect((await resolveCompany("salesCh", [company.id])).json.items[0].state).toBe("open");
+  });
+});
+
 describe("failure modes", () => {
   it("401 without a token", async () => {
     expect((await resolve(null, ["x"])).status).toBe(401);
@@ -143,7 +197,7 @@ describe("failure modes", () => {
     expect((await resolve("consultant", [])).status).toBe(422);
     expect((await resolve("consultant", [""])).status).toBe(422);
     expect((await resolve("consultant", ["x".repeat(65)])).status).toBe(422);
-    expect((await call("POST", URL, { as: "consultant", body: { entityType: "company", ids: ["x"] } })).status).toBe(422);
+    expect((await call("POST", URL, { as: "consultant", body: { entityType: "project", ids: ["x"] } })).status).toBe(422);
     expect((await call("POST", URL, { as: "consultant", body: { ids: ["x"] } })).status).toBe(422);
     expect((await call("POST", URL, { as: "consultant", body: { entityType: "deal" } })).status).toBe(422);
     expect((await resolve("consultant", ["x"], { includeMoney: true })).status).toBe(422);

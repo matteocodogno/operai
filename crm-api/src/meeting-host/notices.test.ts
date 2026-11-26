@@ -49,8 +49,8 @@ const serviceToken = (o: { sub?: string; aud?: string; scope?: string } = {}) =>
 interface Notice {
   noticeId: string;
   seq: number;
-  event: "linked" | "changed" | "unlinked" | "deleted";
-  meeting: { id: string; title: string | null; startsAt: string | null; creatorId: string };
+  event: "linked" | "changed" | "cancelled" | "unlinked" | "deleted";
+  meeting: { id: string; title: string | null; startsAt: string | null; creatorId: string; scheduled?: boolean };
   entity: { type: string; id: string };
 }
 
@@ -162,6 +162,116 @@ describe("forwarded to activities-api (AC-1.4, AC-14.1 .. AC-14.7)", () => {
   });
 });
 
+describe("scheduled and cancelled (specs/20261126-meeting-scheduling T35; AC-6.4, AC-6.5)", () => {
+  it("cancelled, with a null title and start, is accepted and forwarded with event: cancelled and no company lookup", async () => {
+    const { meetingId } = await seed();
+    const body = notice(meetingId, "gone-deal", 3, "cancelled");
+    expect(body.meeting).toEqual({ id: meetingId, title: null, startsAt: null, creatorId: CREATOR });
+    const res = await post(body);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ applied: true });
+    expect(activitiesApi.calls).toHaveLength(1);
+    expect(activitiesApi.calls[0]!.body).toEqual({
+      noticeId: body.noticeId,
+      seq: 3,
+      event: "cancelled",
+      meeting: body.meeting,
+      deal: { id: "gone-deal" },
+    });
+  });
+
+  it("a cancelled notice that still carries a title or a start is refused, like unlinked and deleted", async () => {
+    const { deal, meetingId } = await seed();
+    const base = notice(meetingId, deal.id, 1, "cancelled");
+    for (const meeting of [{ ...base.meeting, title: "Still here" }, { ...base.meeting, startsAt: STARTS }]) {
+      expect((await post({ ...base, meeting })).status).toBe(422);
+    }
+    expect(activitiesApi.calls).toHaveLength(0);
+  });
+
+  it("`scheduled` passes through on linked and changed, true and false", async () => {
+    const { deal, meetingId } = await seed();
+    for (const [seq, event, scheduled] of [[1, "linked", true], [2, "changed", true], [3, "changed", false]] as const) {
+      const body = notice(meetingId, deal.id, seq, event);
+      body.meeting.scheduled = scheduled;
+      expect((await post(body)).json).toEqual({ applied: true });
+      expect(activitiesApi.calls.at(-1)!.body.meeting.scheduled).toBe(scheduled);
+    }
+  });
+
+  it("a notice without `scheduled` forwards no such key (an older meetings-api)", async () => {
+    const { deal, meetingId } = await seed();
+    await post(notice(meetingId, deal.id, 1, "linked"));
+    expect("scheduled" in activitiesApi.calls[0]!.body.meeting).toBe(false);
+  });
+});
+
+describe("a company host (specs/20261126-meeting-scheduling T35; AC-6.4)", () => {
+  const companyNotice = (meetingId: string, companyId: string, seq: number, event: Notice["event"]): Notice => ({
+    ...notice(meetingId, companyId, seq, event),
+    entity: { type: "company", id: companyId },
+  });
+
+  it("linked is forwarded with `company` and no `deal`, after the company is found", async () => {
+    const { company, meetingId } = await seed();
+    const body = companyNotice(meetingId, company.id, 1, "linked");
+    body.meeting.scheduled = true;
+    const res = await post(body);
+    expect(res.json).toEqual({ applied: true });
+    expect(activitiesApi.calls).toHaveLength(1);
+    expect(activitiesApi.calls[0]!.body).toEqual({
+      noticeId: body.noticeId,
+      seq: 1,
+      event: "linked",
+      meeting: { id: meetingId, title: "Discovery call", startsAt: STARTS, creatorId: CREATOR, scheduled: true },
+      company: { id: company.id },
+    });
+    expect("deal" in activitiesApi.calls[0]!.body).toBe(false);
+  });
+
+  it("changed, cancelled, unlinked and deleted are forwarded as they are, with no company lookup", async () => {
+    const { meetingId } = await seed();
+    let seq = 1;
+    for (const event of ["changed", "cancelled", "unlinked", "deleted"] as const) {
+      expect((await post(companyNotice(meetingId, "gone-company", seq++, event))).json).toEqual({ applied: true });
+    }
+    expect(activitiesApi.calls.map((c) => [c.body.event, c.body.company, "deal" in c.body])).toEqual([
+      ["changed", { id: "gone-company" }, false],
+      ["cancelled", { id: "gone-company" }, false],
+      ["unlinked", { id: "gone-company" }, false],
+      ["deleted", { id: "gone-company" }, false],
+    ]);
+  });
+
+  it("a company that does not exist is 422 entity_not_found, nothing is forwarded, and a deal id is no company", async () => {
+    const { company, deal, meetingId } = await seed();
+    for (const id of ["no-such-company", deal.id]) {
+      const res = await post(companyNotice(meetingId, id, 5, "linked"));
+      expect(res.status).toBe(422);
+      expect(res.json.code).toBe("entity_not_found");
+    }
+    expect(activitiesApi.calls).toHaveLength(0);
+    expect((await post(companyNotice(meetingId, company.id, 5, "linked"))).json).toEqual({ applied: true });
+  });
+
+  it("activities-api unavailable is a 503, so meetings-api retries", async () => {
+    const { company, meetingId } = await seed();
+    activitiesApi.fail = { mirror: 503 };
+    const res = await post(companyNotice(meetingId, company.id, 1, "linked"));
+    expect(res.status).toBe(503);
+    expect(res.json.code).toBe("activities_unavailable");
+  });
+
+  it("an unknown key is still refused on a company notice", async () => {
+    const { company, meetingId } = await seed();
+    const ok = companyNotice(meetingId, company.id, 1, "linked");
+    for (const body of [{ ...ok, extra: 1 }, { ...ok, entity: { ...ok.entity, name: "x" } }, { ...ok, meeting: { ...ok.meeting, agenda: "x" } }]) {
+      expect((await post(body)).status).toBe(422);
+    }
+    expect(activitiesApi.calls).toHaveLength(0);
+  });
+});
+
 describe("activities-api cannot answer (AC-1.4)", () => {
   it.each([
     ["is unreachable", () => (activitiesApi.down = true)],
@@ -223,7 +333,7 @@ describe("a strict body (AC-14.9)", () => {
       { ...ok, seq: -1 },
       { ...ok, seq: 1.5 },
       { ...ok, event: "renamed" },
-      { ...ok, entity: { type: "company", id: deal.id } },
+      { ...ok, entity: { type: "project", id: deal.id } },
       { ...ok, meeting: { ...ok.meeting, title: null } }, // linked needs a title
       { ...ok, meeting: { ...ok.meeting, startsAt: null } }, // and a start
       { ...ok, meeting: { ...ok.meeting, title: "x".repeat(201) } },

@@ -93,9 +93,22 @@ describe("activities client requests", () => {
         deal: { id: "d" },
       }),
     ).toEqual({ applied: true });
+    expect(
+      await client.mirrorMeeting({
+        noticeId: crypto.randomUUID(),
+        seq: 2,
+        event: "cancelled",
+        meeting: { id: "m", title: null, startsAt: null, creatorId: "u", scheduled: true },
+        company: { id: "c" },
+      }),
+    ).toEqual({ applied: true });
+    // A company-hosted notice travels with its company and no deal key at all.
+    expect(seen[2]!.body).toMatchObject({ event: "cancelled", meeting: { scheduled: true }, company: { id: "c" } });
+    expect("deal" in (seen[2]!.body as object)).toBe(false);
     expect(await client.eraseContact("k 1")).toEqual({ unlinked: 3 });
     expect(seen.map((s) => `${s.method} ${s.url.replace("http://activities.example", "")}`)).toEqual([
       "POST /system/v1/activities/t/completion",
+      "POST /system/v1/meeting-mirror",
       "POST /system/v1/meeting-mirror",
       "POST /system/v1/contacts/k%201/erase",
     ]);

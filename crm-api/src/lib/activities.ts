@@ -81,15 +81,22 @@ export interface Completion {
 export interface MeetingMirrorNotice {
   readonly noticeId: string;
   readonly seq: number;
-  readonly event: "linked" | "changed" | "unlinked" | "deleted";
+  readonly event: "linked" | "changed" | "cancelled" | "unlinked" | "deleted";
   readonly meeting: {
     readonly id: string;
     readonly title: string | null;
     readonly startsAt: string | null;
     readonly creatorId: string;
+    /** Planned in Google Calendar (specs/20261126-meeting-scheduling AC-6.4): carried on `linked` / `changed`. */
+    readonly scheduled?: boolean | undefined;
   };
-  /** `companyId` is needed for `linked` only: the other events find the activity by its meeting. */
-  readonly deal: { readonly id: string; readonly companyId?: string };
+  /**
+   * The host: exactly one of `deal` and `company`. A company-hosted meeting has no deal
+   * (specs/20261126-meeting-scheduling AC-6.4). `deal.companyId` is needed for `linked` only: the other
+   * events find the activity by its meeting.
+   */
+  readonly deal?: { readonly id: string; readonly companyId?: string };
+  readonly company?: { readonly id: string };
 }
 
 export interface ActivitiesClient {

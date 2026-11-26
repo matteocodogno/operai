@@ -16,6 +16,9 @@
  *                         carries a title (the accepted existence oracle: ids
  *                         are unguessable cuids and nothing about the deal leaks).
  *
+ * A `company` is answered by the same rules (specs/20261126-meeting-scheduling T35, AC-6.2, AC-6.3): `open` + the
+ * company's name + `/crm/companies/<id>` for a `crm:access` holder, `closed` without it, `missing` when unknown.
+ *
  * `hostVisible` is what this host requires for a host-visible meeting:
  * `deal:financials` (AC-5.6, ADR 20261101-crm-financial-visibility-permission). It is only ever present on `open`.
  */
@@ -35,7 +38,7 @@ export const MAX_RESOLVE_IDS = 25;
 
 const ResolveBody = z
   .object({
-    entityType: z.literal("deal"),
+    entityType: z.enum(["deal", "company"]),
     ids: z.array(idText()).min(1).max(MAX_RESOLVE_IDS),
   })
   .strict();
@@ -57,7 +60,7 @@ const resolveRoute = createRoute({
   method: "post",
   path: "/meeting-host/v1/resolve",
   tags: ["Meeting host"],
-  summary: "May this caller open these deals? (host contract v1)",
+  summary: "May this caller open these deals or companies? (host contract v1)",
   // jwt + live authz, but NOT crm:access: a caller without it is answered `closed`.
   middleware: hostCaller,
   request: { body: { content: { "application/json": { schema: ResolveBody } }, required: true } },
@@ -75,20 +78,24 @@ export const meetingHostResolveRouter = new OpenAPIHono<{ Variables: AuthzVariab
 });
 
 meetingHostResolveRouter.openapi(resolveRoute, async (c) => {
-  const { ids: asked } = c.req.valid("json");
+  const { entityType, ids: asked } = c.req.valid("json");
   const ids = [...new Set(asked)];
   const { permissions } = c.get("authz");
   const mayOpen = hasCapability(permissions, CRM_ACCESS[0], CRM_ACCESS[1]);
   const hostVisible = canSeeFinancials(c);
 
-  const deals = await db.deal.findMany({ where: { id: { in: ids } }, select: { id: true, title: true } });
-  const byId = new Map(deals.map((deal) => [deal.id, deal.title]));
+  // The label of a deal is its title, of a company its name; the rest of the answer is the same.
+  const byId =
+    entityType === "company"
+      ? new Map((await db.company.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
+      : new Map((await db.deal.findMany({ where: { id: { in: ids } }, select: { id: true, title: true } })).map((row) => [row.id, row.title]));
+  const path = entityType === "company" ? "companies" : "deals";
 
   const items = ids.map((id) => {
     const title = byId.get(id);
     if (title === undefined) return { id, state: "missing" as const };
     if (!mayOpen) return { id, state: "closed" as const };
-    return { id, state: "open" as const, title, href: `/crm/deals/${id}`, hostVisible };
+    return { id, state: "open" as const, title, href: `/crm/${path}/${id}`, hostVisible };
   });
   return c.json({ items }, 200);
 });
