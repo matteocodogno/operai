@@ -17,6 +17,10 @@
  *   name only: never a token, the secret or a title.
  * - One request per distinct recipient; the actor is never notified. One 401 drops
  *   the cached token and retries ONCE with a fresh one.
+ * - RELIABLE DELIVERY, for the callers that cannot afford to lose a push (the reminder job, specs/20261126-meeting-scheduling
+ *   AC-9.1 to AC-9.4): `deliver` reports `sent | retry | refused` instead of swallowing the failure, and an event may
+ *   carry an `idempotencyKey` (one recipient only: notify-api scopes the key to this service, not to the recipient), so
+ *   a repeat after a lost answer, or on a second worker, stores and pushes one notification.
  * - A no-op when the env group is absent (logged once at startup), and under
  *   `NODE_ENV=test` unless a test injects a notifier (`setNotifierForTests`).
  */
@@ -36,11 +40,18 @@ export interface NotifyEvent {
   /** The person who caused the event; never notified of their own action. */
   readonly actorId: string;
   readonly recipientIds: readonly (string | null | undefined)[];
+  /** notify-api repeat protection (`[A-Za-z0-9._:-]`, ≤ 200). Only for an event with ONE recipient. */
+  readonly idempotencyKey?: string;
 }
+
+/** `sent`: stored (201) or already stored (200). `retry`: try again later (outage, 429, 5xx, token). `refused`: a 4xx that repeating cannot fix. */
+export type DeliveryOutcome = "sent" | "retry" | "refused";
 
 export interface Notifier {
   /** Never throws, never rejects. */
   notify(event: NotifyEvent): Promise<void>;
+  /** Never throws, never rejects; says whether the push landed. Absent on a fake that only records: see `deliverNotification`. */
+  deliver?(event: NotifyEvent): Promise<DeliveryOutcome>;
 }
 
 /** Every notification links to the route that works for every visibility class (plan.md § Shape). */
@@ -76,6 +87,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
       body: text.body,
       link: { href: notificationLink(event.meetingId) },
       it: { title: text.it.title, body: text.it.body },
+      ...(event.idempotencyKey !== undefined ? { idempotencyKey: event.idempotencyKey } : {}),
     };
     return doFetch(`${options.baseUrl}/system/notifications`, {
       method: "POST",
@@ -86,7 +98,8 @@ export function createNotifier(options: NotifierOptions): Notifier {
     });
   }
 
-  async function pushOne(recipientId: string, event: NotifyEvent): Promise<void> {
+  /** One recipient. The outcome is what `deliver` reports; `notify` ignores it (best effort). */
+  async function pushOne(recipientId: string, event: NotifyEvent): Promise<DeliveryOutcome> {
     const ref = `${event.kind} meeting=${event.meetingId}`;
     try {
       for (let attempt = 0; ; attempt++) {
@@ -97,8 +110,11 @@ export function createNotifier(options: NotifierOptions): Notifier {
           options.tokens.invalidate(token);
           continue;
         }
-        if (!res.ok) console.error(`[notify] notify-api answered HTTP ${res.status} for ${ref}: action NOT rolled back`);
-        return;
+        if (res.ok) return "sent";
+        console.error(`[notify] notify-api answered HTTP ${res.status} for ${ref}: action NOT rolled back`);
+        // A server error, throttling, a timeout or a credential that was still refused after a fresh token (401) may
+        // pass; any other 4xx (a malformed body, an origin not allowed) will not.
+        return res.status >= 500 || res.status === 429 || res.status === 408 || res.status === 401 ? "retry" : "refused";
       }
     } catch (error) {
       // Messages come from our own ServiceTokenError (status only) or the runtime's
@@ -107,6 +123,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
         `[notify] could not push ${ref}: action NOT rolled back:`,
         error instanceof Error ? error.message : "unknown error",
       );
+      return "retry";
     }
   }
 
@@ -116,6 +133,15 @@ export function createNotifier(options: NotifierOptions): Notifier {
         await Promise.all(recipientsOf(event).map((id) => pushOne(id, event)));
       } catch {
         // pushOne already catches; this is the belt to its braces.
+      }
+    },
+    async deliver(event) {
+      try {
+        const outcomes = await Promise.all(recipientsOf(event).map((id) => pushOne(id, event)));
+        if (outcomes.includes("retry")) return "retry";
+        return outcomes.includes("refused") ? "refused" : "sent";
+      } catch {
+        return "retry";
       }
     },
   };
@@ -143,6 +169,20 @@ if (env.NODE_ENV !== "test" && current === noop) {
 /** Tests only: swap in a recording notifier (or `null` for the no-op). */
 export function setNotifierForTests(notifier: Notifier | null): void {
   current = notifier ?? noop;
+}
+
+/**
+ * Sends and reports (the reminder job, which must retry a push that did not land). Never throws. A notifier without
+ * `deliver` (a recording fake, the disabled no-op) is taken at its word: it was handed the event, so `sent`.
+ */
+export async function deliverNotification(event: NotifyEvent): Promise<DeliveryOutcome> {
+  try {
+    if (current.deliver) return await current.deliver(event);
+    await current.notify(event);
+    return "sent";
+  } catch {
+    return "retry";
+  }
 }
 
 /**

@@ -147,3 +147,75 @@ describe("meetings-api notifier", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+// specs/20261126-meeting-scheduling T14: the reminder push reports its outcome and carries a repeat-protection key.
+describe("meetings-api notifier: reliable delivery (reminders, AC-9.4)", () => {
+  const reminder: NotifyEvent = {
+    kind: "meeting_starting",
+    meetingId: "m1",
+    meetingTitle: "Budget review",
+    actorId: "system:meetings-api",
+    recipientIds: ["creator"],
+    idempotencyKey: "meeting-reminder:m1:meeting_starting:1795000000000",
+  };
+
+  it("sends the idempotencyKey, and only when the event has one", async () => {
+    const { calls, notifier } = harness([201, 201]);
+    await notifier.deliver!(reminder);
+    const { idempotencyKey: _unused, ...withoutKey } = reminder;
+    await notifier.deliver!(withoutKey);
+    expect(calls[0]!.body["idempotencyKey"]).toBe("meeting-reminder:m1:meeting_starting:1795000000000");
+    expect("idempotencyKey" in calls[1]!.body).toBe(false);
+    expect(calls[0]!.body).toMatchObject({ recipientId: "creator", originApp: "meetings", severity: "info", link: { href: "/my-meetings/m/m1" } });
+  });
+
+  it("201 and 200 (a repeat) are both sent", async () => {
+    expect(await harness([201]).notifier.deliver!(reminder)).toBe("sent");
+    expect(await harness([200]).notifier.deliver!(reminder)).toBe("sent");
+  });
+
+  it("an outage, throttling, a server error, a throw and a token failure are retry", async () => {
+    for (const status of [500, 502, 503, 429, 408, "throw"] as const) {
+      expect(await harness([status]).notifier.deliver!(reminder)).toBe("retry");
+    }
+    const tokens: ServiceTokenProvider = {
+      async getToken() {
+        throw new Error("auth /system/service-token responded with HTTP 503");
+      },
+      invalidate() {},
+    };
+    const notifier = createNotifier({ baseUrl: "http://notify.test", tokens, fetchImpl: (async () => new Response(null)) as unknown as typeof fetch });
+    expect(await notifier.deliver!(reminder)).toBe("retry");
+  });
+
+  it("a second 401 after a fresh token is retry; a 400 or 403 is refused", async () => {
+    expect(await harness([401]).notifier.deliver!(reminder)).toBe("retry");
+    expect(await harness([400]).notifier.deliver!(reminder)).toBe("refused");
+    expect(await harness([403]).notifier.deliver!(reminder)).toBe("refused");
+  });
+
+  it("one 401 then 201 is sent, after exactly one fresh token", async () => {
+    const { calls, notifier } = harness([401, 201]);
+    expect(await notifier.deliver!(reminder)).toBe("sent");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("never rejects, and logs no title", async () => {
+    const { notifier } = harness([500]);
+    await expect(notifier.deliver!({ ...reminder, meetingTitle: "CANARY-TITLE" })).resolves.toBe("retry");
+    expect(logged.join("\n")).not.toContain("CANARY-TITLE");
+  });
+
+  it("deliverNotification takes a notifier without `deliver` at its word, and uses one that has it", async () => {
+    const { deliverNotification, setNotifierForTests } = await import("./notify");
+    const seen: NotifyEvent[] = [];
+    setNotifierForTests({ async notify(e) { seen.push(e); } });
+    expect(await deliverNotification(reminder)).toBe("sent");
+    expect(seen).toHaveLength(1);
+    setNotifierForTests({ async notify() {}, async deliver() { return "retry"; } });
+    expect(await deliverNotification(reminder)).toBe("retry");
+    setNotifierForTests({ async notify() { throw new Error("x"); } });
+    expect(await deliverNotification(reminder)).toBe("retry");
+    setNotifierForTests(null);
+  });
+});
