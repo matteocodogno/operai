@@ -15,19 +15,31 @@
  * field is always `errors: [{ field, code }]` and never a second error shape. The organiser is the verified JWT email
  * (`getCalendarAccess().forRequest(c)`); nothing in the body names whom to act as.
  *
- * `POST /meetings/{id}/schedule` stays a stub until T18 and keeps its guard stack.
+ * `POST /meetings/{id}/schedule` (T18, "Add to calendar", US-7; `calendarMeetingControl`, `Idempotency-Key` required) gives the draft the
+ * creator already has its calendar event, by the same path (`addMeetingToCalendar`). The body is the form's current values (the same
+ * members as above, without `host` and `originTaskId`: the host is the meeting's own, and nothing else of the meeting is taken from it):
+ *
+ *   201 Meeting + ETag "s<scheduleVersion>"     200 with the same Meeting on an idempotent repeat
+ *   404 the meeting does not exist or is not the caller's to open (one and the same answer)
+ *   403 creator_only | frozen | meetings_access_required (the plan's order, as every creator-control route)
+ *   409 not_draft | already_scheduled | no_host | meeting_changed | schedule_in_progress (+ Retry-After)
+ *   422 validation { errors: [{ field, code }] } (an external without an address: `participants[i].email` `required`, AC-7.3)
+ *       | host_not_registered | host_entity_not_found | origin_task_* | calendar_not_available | idempotency_key_reused
+ *   502 calendar_refused     503 calendar_unavailable | host_unavailable | identity_unavailable | activities_unavailable
  */
 
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import type { AuthzVariables } from "../../auth/authz.middleware";
-import { commonErrors } from "../../lib/http";
+import { IdParams, commonErrors } from "../../lib/http";
 import { problem, validationHook } from "../../lib/problem";
 import { callerOf } from "../../meetings/caller";
 import { MeetingSchema } from "../../meetings/schemas";
 import { loadMeetingView, scheduleEtag } from "../../meetings/view";
+import { assertCreatorControl, openMeeting } from "../../meetings/visibility";
 import { getCalendarAccess } from "../access";
-import { calendarMeetingControl, calendarUser, notImplementedYet } from "../featureSwitch";
-import { createScheduledMeeting } from "../scheduleService";
+import { calendarMeetingControl, calendarUser } from "../featureSwitch";
+import { addMeetingToCalendar, createScheduledMeeting, type ScheduleOutcome } from "../scheduleService";
 import { IN_PROGRESS_RETRY_AFTER_SECONDS } from "../scheduleRequests";
 
 const ScheduleBody = z.unknown().openapi({
@@ -63,24 +75,30 @@ const schedule = createRoute({
   responses: createResponses,
 });
 
-const stubResponses = {
-  401: commonErrors[401],
-  403: commonErrors[403],
-  404: { description: "Calendar switched off" },
-  501: { description: "Not implemented yet" },
-  503: commonErrors[503],
-} as const;
-
 const addToCalendar = createRoute({
   method: "post",
   path: "/meetings/{id}/schedule",
   tags: ["Calendar"],
   summary: "Add an existing draft to the calendar (creator control, Idempotency-Key)",
   middleware: calendarMeetingControl,
-  responses: stubResponses,
+  request: { params: IdParams, body: { content: { "application/json": { schema: ScheduleBody } } } },
+  responses: {
+    ...createResponses,
+    404: { description: "The meeting does not exist or is not the caller's to open, or the calendar is switched off" },
+    409: {
+      description: "not_draft, already_scheduled, no_host, meeting_changed, or schedule_in_progress (with Retry-After)",
+    },
+  },
 });
 
 export const scheduleRouter = new OpenAPIHono<{ Variables: AuthzVariables }>({ defaultHook: validationHook });
+
+/** 409 `schedule_in_progress`: another request holds the same Idempotency-Key. */
+function inProgress(path: string): Response {
+  const res = problem({ status: 409, code: "schedule_in_progress", detail: "This meeting is being scheduled; wait a moment and try again" }, path);
+  res.headers.set("Retry-After", String(IN_PROGRESS_RETRY_AFTER_SECONDS));
+  return res;
+}
 
 scheduleRouter.openapi(schedule, async (c) => {
   const caller = callerOf(c);
@@ -90,17 +108,27 @@ scheduleRouter.openapi(schedule, async (c) => {
     caller,
     session: getCalendarAccess().forRequest(c),
   });
-
-  if (outcome.kind === "in_progress") {
-    const res = problem(
-      { status: 409, code: "schedule_in_progress", detail: "This meeting is being scheduled; wait a moment and try again" },
-      c.req.path,
-    );
-    res.headers.set("Retry-After", String(IN_PROGRESS_RETRY_AFTER_SECONDS));
-    return res as never;
-  }
-  const view = await loadMeetingView(outcome.meetingId, caller, new Date());
-  return c.json(view, outcome.kind === "created" ? 201 : 200, scheduleEtag(view)) as never;
+  return answer(c, outcome, caller) as never;
 });
 
-scheduleRouter.openapi(addToCalendar, (c) => notImplementedYet(c) as never);
+scheduleRouter.openapi(addToCalendar, async (c) => {
+  const { id } = c.req.valid("param");
+  const caller = callerOf(c);
+  // The plan's order, as every creator-control route: the identical 404, `creator_only`, `frozen`, `meetings_access_required`.
+  const { meeting, role } = await openMeeting(id, caller);
+  await assertCreatorControl(role, caller, meeting.creatorUserId);
+  const outcome = await addMeetingToCalendar({
+    meetingId: id,
+    body: c.req.valid("json"),
+    idempotencyKey: c.req.header("Idempotency-Key"),
+    caller,
+    session: getCalendarAccess().forRequest(c),
+  });
+  return answer(c, outcome, caller) as never;
+});
+
+async function answer(c: Context, outcome: ScheduleOutcome, caller: ReturnType<typeof callerOf>): Promise<Response> {
+  if (outcome.kind === "in_progress") return inProgress(c.req.path);
+  const view = await loadMeetingView(outcome.meetingId, caller, new Date());
+  return c.json(view, outcome.kind === "created" ? 201 : 200, scheduleEtag(view));
+}

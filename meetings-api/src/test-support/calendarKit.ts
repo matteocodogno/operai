@@ -1,5 +1,6 @@
 /**
- * Route-test kit for the calendar routes (specs/20261126-meeting-scheduling T16; extended only by the tasks after it).
+ * Route-test kit for the calendar routes (specs/20261126-meeting-scheduling T16; extended only by the tasks after it: T18 added `formBody`,
+ * `seedDraft` and `addToCalendar`).
  *
  * `createCalendarKit()` is `routeKit` plus everything the scheduling routes reach, each faked at its edge:
  *
@@ -106,6 +107,66 @@ export async function createCalendarKit() {
     return kit.call(sub, "POST", "/meetings/schedule", body, { ...(key === null ? {} : { "Idempotency-Key": key }), ...options.headers });
   }
 
+  /**
+   * The form of `POST /meetings/{id}/schedule`: `validBody` without the host (the meeting's own stays) and without an origin task.
+   * `over` is added last.
+   */
+  function formBody(over: Record<string, unknown> = {}): Record<string, unknown> {
+    const { host: _host, ...rest } = validBody();
+    return { ...rest, ...over };
+  }
+
+  /**
+   * A hosted draft of `ann`, as `POST /meetings` makes it: `crm/deal/d1`, English, in person, titled so that no form value equals it,
+   * planned for next week, no calendar event. `over` overrides the meeting's columns (a `null` host is a standalone meeting);
+   * `participants` are the rows it already has (`{ userId }` or `{ name, organisation?, email? }`), each added by `ann`.
+   */
+  async function seedDraft(
+    over: Record<string, unknown> = {},
+    participants: { userId?: string; name?: string; organisation?: string; email?: string }[] = [],
+  ) {
+    return kit.db.meeting.create({
+      data: {
+        title: "Prep notes",
+        format: "in_person",
+        startsAt: new Date(Date.now() + 7 * 24 * 3_600_000),
+        language: "en",
+        source: "recorded",
+        creatorUserId: "ann",
+        hostApp: "crm",
+        hostEntityType: "deal",
+        hostEntityId: "d1",
+        participants: {
+          create: participants.map((p) => ({
+            userId: p.userId ?? null,
+            externalName: p.name ?? null,
+            externalOrganisation: p.organisation ?? null,
+            email: p.email ?? null,
+            addedBy: "ann",
+          })),
+        },
+        ...over,
+      } as never,
+    });
+  }
+
+  /**
+   * `POST /meetings/{id}/schedule` as `sub` (null: no token). The `Idempotency-Key` header is `options.key` (default: a fresh UUID; `null`
+   * sends none). `headers` are added last, so a test can override anything.
+   */
+  async function addToCalendar(
+    sub: string | null,
+    meetingId: string,
+    body: unknown,
+    options: { key?: string | null; headers?: Record<string, string> } = {},
+  ): Promise<Response> {
+    const idempotencyKey = options.key === undefined ? crypto.randomUUID() : options.key;
+    return kit.call(sub, "POST", `/meetings/${meetingId}/schedule`, body, {
+      ...(idempotencyKey === null ? {} : { "Idempotency-Key": idempotencyKey }),
+      ...options.headers,
+    });
+  }
+
   async function reset(): Promise<void> {
     await kit.reset();
     await kit.db.$executeRawUnsafe('TRUNCATE "schedule_request", "task_meeting_notice", "calendar_channel" CASCADE');
@@ -140,7 +201,10 @@ export async function createCalendarKit() {
     roster,
     directory,
     validBody,
+    formBody,
+    seedDraft,
     schedule,
+    addToCalendar,
     reset,
   };
 }
