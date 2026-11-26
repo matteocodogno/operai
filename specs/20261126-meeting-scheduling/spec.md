@@ -39,6 +39,25 @@ depends-on: 20261104-meetings, 20261110-activities, 20261111-push-notifications
 > - **D13** An existing `draft` meeting with a host can be put in the calendar later.
 > - **D14** Deleting a scheduled meeting in Operai cancels its event, and Google tells the invitees.
 
+## Amendments
+
+2026-11-26, source: design stage (design.md § Gaps G1 to G10), decided by the user the same day
+after approval. The body below is already updated.
+
+- **A1 (AC-6.6, G4).** A reader of the task who cannot open the meeting sees "Scheduled meeting:
+  <date-time>" without the meeting's title or link; the title and link show only to those who can
+  open the meeting.
+- **A2 (AC-2.1, G2).** The participant limit is the existing one of specs/20261104-meetings
+  AC-5.1: up to 30 people added, the creator not counted.
+- **A3 (AC-4.3, AC-4.4, G6).** Cancelling or deleting a scheduled meeting whose event cannot be
+  cancelled (Google unavailable or refusing) changes nothing; the creator is told to try again.
+- **A4 (AC-8.1, G1).** The Calendar page is part of the gated Meetings tool (`meetings:access`),
+  not of the ungated My meetings entry.
+- **A5 (consequential, G3, G5, G7, G9, G10).** Amends list completed (AC-11.7, AC-5.1, US-14 of
+  specs/20261104-meetings); a scheduled meeting cannot be unlinked or relinked (new AC-4.8); a
+  task without a parent offers no scheduling (AC-1.2); availability covers every day the planned
+  time touches (AC-8.4); declined events are shown, marked (AC-8.2).
+
 ## Problem
 
 Salespeople and project leads plan client meetings in Google Calendar and work the deal or the
@@ -114,7 +133,8 @@ exist at once, filed in the right place.
 - AC-1.2: Given a task, when its viewer (holding `meetings:access` and able to open the task's
   parent) chooses "Schedule meeting" on it, then the form opens with the title prefilled with the
   task's title, the host set to the task's parent (the deal, else the company, of a pre-sales
-  task; the project of a project task), and the task recorded as the origin task.
+  task; the project of a project task), and the task recorded as the origin task. A task with no
+  parent offers no "Schedule meeting" (A5).
 - AC-1.3: Given the form, then it asks for title (1-200 characters), format (`in_person` |
   `online`), language (Italian or English), planned start and planned end, and participants.
   The planned start must be in the future, the planned end after it and at most 3 hours later;
@@ -143,9 +163,9 @@ As the organiser, I want to invite colleagues and client contacts without retypi
 that the right people get the invitation.
 
 **Acceptance criteria:**
-- AC-2.1: Given the form, then the caller is always a participant and invitee, and can add up to
-  29 more participants (30 in all, specs/20261104-meetings AC-5.1): active Operai users, picked
-  by live name, and external participants.
+- AC-2.1: Given the form, then the caller, as creator, is always an invitee, and can add up to 30
+  participants, the creator not counted (specs/20261104-meetings AC-5.1, A2): active Operai users,
+  picked by live name, and external participants.
 - AC-2.2: Given a meeting whose host is a deal or a company, then the form offers the CRM
   contacts of that company that have an email address, by name and email. Picking one adds an
   external participant with that contact's name, organisation and email copied; no reference to
@@ -186,10 +206,12 @@ follow, so that I do not edit two places.
   is not changed either and the creator is told to try again.
 - AC-4.3: Given a scheduled meeting in `draft`, when its creator cancels it, then it becomes
   `cancelled` and its calendar event is cancelled, and Google sends the cancellation to the
-  invitees (D14).
+  invitees (D14). Given the event cannot be cancelled (Google is unavailable or refuses), then the
+  meeting is not changed and the creator is told to try again (A3).
 - AC-4.4: Given a scheduled meeting in `draft` whose planned end is in the future, when its
   creator deletes it, then its calendar event is cancelled as in AC-4.3 before the meeting is
-  deleted (specs/20261104-meetings AC-4.6). Given one whose planned end has passed, or a meeting
+  deleted (specs/20261104-meetings AC-4.6); if the event cannot be cancelled, nothing is deleted
+  and the creator is told to try again (A3). Given one whose planned end has passed, or a meeting
   no longer in `draft`, when it is deleted, then its calendar event is left as it is.
 - AC-4.5: Given a scheduled meeting, then only its creator can change its title, planned time,
   format and participants, or cancel it; Operai participants can edit its agenda as today
@@ -200,6 +222,9 @@ follow, so that I do not edit two places.
 - AC-4.7: Given a `cancelled` meeting, then it can be read and deleted by its creator and opened
   by those who could open it before, and nothing else: it cannot be recorded, uploaded to, edited
   or rescheduled.
+- AC-4.8: Given a scheduled meeting, then its host reference cannot be removed or changed, and it
+  is not offered when linking an existing meeting to a host; a meeting must be cancelled or
+  deleted to leave its host (A5).
 
 ### US-5: Changes made in Google come back to Operai
 As the organiser, I want a meeting I move or cancel from my phone's calendar to be moved or
@@ -245,10 +270,10 @@ there, so that the next step with the client is visible.
   deal) with the planned start as occurred-at, and follows changes of title and planned time.
 - AC-6.5: Given that meeting becomes `cancelled`, then its CRM activity stays and shows
   "Cancelled" (D12); it is removed only when the meeting is deleted or unlinked, as today.
-- AC-6.6: Given a meeting with an origin task, then the task shows "Scheduled meeting: <date-time>"
-  with the meeting's title and a link to it, and "Cancelled" when it is cancelled; a reader of the
-  task who cannot open the meeting gets "not found" from the link (specs/20261104-meetings
-  AC-5.3). The line disappears when the meeting is deleted.
+- AC-6.6: Given a meeting with an origin task, then the task shows "Scheduled meeting: <date-time>",
+  and "Cancelled" when it is cancelled. To a reader who can open the meeting, the line also shows
+  the meeting's title as a link to it; to a reader who cannot, it shows neither title nor link
+  (A1). The line disappears when the meeting is deleted.
 - AC-6.7: Given one task, then several meetings may be scheduled from it; each is shown.
 - AC-6.8: Given a meeting with a project as host, then nothing is written to Projects
   (specs/20261104-meetings A18 stands); the project's Meetings section and the origin task show it.
@@ -274,16 +299,17 @@ switching to another tab.
 
 **Acceptance criteria:**
 - AC-8.1: Given a user with `meetings:access`, then the Meetings tool has a Calendar page, reached
-  next to My meetings, showing a week (default: the current one) and a day view, navigable by week
+  next to My meetings; a user without it has no Calendar page (A4). It shows a week (default: the current one) and a day view, navigable by week
   and by day, from the keyboard.
 - AC-8.2: Given the Calendar page, then it shows every event of the viewer's own primary Google
-  calendar in the shown period, with its title and time as in Google.
+  calendar in the shown period, with its title and time as in Google; an event the viewer declined
+  is shown marked "Declined" (A5).
 - AC-8.3: Given an event that is the calendar event of a scheduled meeting the viewer can open,
   then it is marked as an Operai meeting, shows its host ("Deal · <title>") and links to the
   meeting; an Operai meeting the viewer cannot open is shown as an ordinary Google event.
 - AC-8.4: Given the Calendar page, then it never shows any other person's events. Given the
-  scheduling form, then for each Operai participant it shows their availability over the chosen
-  day, as busy intervals without title, place, invitees or any other detail.
+  scheduling form, then for each Operai participant it shows their availability over every day the
+  planned time touches (A5), as busy intervals without title, place, invitees or any other detail.
 - AC-8.5: Given a colleague whose availability cannot be read, then they are shown as
   "Availability unknown" and scheduling is still possible.
 - AC-8.6: Given Google is unavailable, then the Calendar page says the calendar cannot be loaded,
@@ -334,6 +360,14 @@ implementation, with a reference to this spec):
 - **specs/20261104-meetings, AC-11.8**: host notices also report a meeting becoming `cancelled`,
   carrying meeting id, event and creator id.
 - **specs/20261104-meetings, Domain language**: meeting status gains `cancelled`.
+- **specs/20261104-meetings, AC-11.7**: a company page lists the meetings whose host is that
+  company (still not its deals' meetings).
+- **specs/20261104-meetings, AC-5.1**: an external participant may carry an email address; on a
+  scheduled meeting it must, and Google (not Operai) sends them the invitation.
+- **specs/20261104-meetings, US-14**: the meeting activity is also created for a meeting whose host
+  is a company (on that company, no deal), and shows "Cancelled" for a cancelled meeting.
+- **specs/20261104-meetings, AC-1.7**: the host reference of a scheduled meeting cannot be removed
+  or changed (AC-4.8).
 - **specs/20261104-meetings, AC-1.3**: the date-time may be in the past except for a scheduled
   meeting (AC-1.3 of this spec).
 - **specs/20261101-crm, Non-goals**: "Email/calendar sync" becomes "Email sync"; the company page
