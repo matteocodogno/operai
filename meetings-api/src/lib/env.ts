@@ -35,6 +35,45 @@ const REAL_PROVIDER_KEYS = [
 ] as const;
 const PRODUCTION_REQUIRED_KEYS = [...NOTIFY_KEYS, "CRM_API_URL"] as const;
 
+// ─── Calendar group (specs/20261126-meeting-scheduling, plan § Google client and § Public webhook) ───────────────────
+// The only scopes the service may ever ask Google for: plan § Google client, "Scopes, minimal, per call". The first two are
+// the preferred pair (default); the other two are the fallbacks the early spike (R1) may select without a code change.
+export const CALENDAR_EVENT_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.events.owned",
+  "https://www.googleapis.com/auth/calendar.events",
+] as const;
+export const CALENDAR_FREEBUSY_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.events.freebusy",
+  "https://www.googleapis.com/auth/calendar.freebusy",
+] as const;
+export const CALENDAR_SCOPE_TABLE: readonly string[] = [...CALENDAR_EVENT_SCOPES, ...CALENDAR_FREEBUSY_SCOPES];
+export const DEFAULT_CALENDAR_SCOPES: readonly string[] = [CALENDAR_EVENT_SCOPES[0], CALENDAR_FREEBUSY_SCOPES[0]];
+
+/** The variables that must all be set with `MEETINGS_CALENDAR=on` (SA key: see the superRefine, it follows the provider). */
+const CALENDAR_REQUIRED_KEYS = [
+  "MEETINGS_CALENDAR_DOMAINS",
+  "MEETINGS_CALENDAR_WEBHOOK_URL",
+  "MEETINGS_CALENDAR_WEBHOOK_HOSTS",
+  "SUITE_PUBLIC_URL",
+  "ACTIVITIES_API_URL",
+] as const;
+
+const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/** Comma (or blank) separated list, trimmed and lower-cased when asked, empties and duplicates dropped; unset = empty. */
+const listOf = (lower: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => [
+      ...new Set(
+        (v ?? "")
+          .split(/[\s,]+/)
+          .map((x) => (lower ? x.trim().toLowerCase() : x.trim()))
+          .filter((x) => x.length > 0),
+      ),
+    ]);
+
 const oneOf = <const T extends readonly [string, ...string[]]>(values: T, name: string) =>
   z.enum(values, { error: () => `${name} must be one of: ${values.join(", ")}` });
 
@@ -123,6 +162,24 @@ const envSchema = z
     // Refused when set (S5): the adapter derives its own base URL and must not be redirected by the environment.
     ANTHROPIC_VERTEX_BASE_URL: z.string().optional(),
 
+    // ─── Calendar (specs/20261126-meeting-scheduling, plan § Google client): ships dark, `off` until the owner's go (T63) ──────────────
+    MEETINGS_CALENDAR: oneOf(["on", "off"], "MEETINGS_CALENDAR").default("off"),
+    // Fake refused in production, like MEETINGS_AI_PROVIDER.
+    MEETINGS_CALENDAR_PROVIDER: oneOf(["real", "fake"], "MEETINGS_CALENDAR_PROVIDER").default("real"),
+    // Base64 of the calendar service account's JSON key, a different account from the AI one. SECRET: never logged, never echoed.
+    MEETINGS_CALENDAR_SA_KEY: optionalString(),
+    // Comma separated, each one of CALENDAR_SCOPE_TABLE; unset = the preferred pair.
+    MEETINGS_CALENDAR_SCOPES: listOf(false).transform((v) => (v.length === 0 ? [...DEFAULT_CALENDAR_SCOPES] : v)),
+    // Domains whose users may use the calendar (AC-1.9), e.g. `welld.ch,welld.it`.
+    MEETINGS_CALENDAR_DOMAINS: listOf(true),
+    // Public https address Google pushes to, and the hosts it may be on (exact names, no wildcard).
+    MEETINGS_CALENDAR_WEBHOOK_URL: optionalString(),
+    MEETINGS_CALENDAR_WEBHOOK_HOSTS: listOf(true),
+    // The suite's public origin, used in the meeting link written in the event description.
+    SUITE_PUBLIC_URL: optionalString(),
+    // The activities-api base URL (Railway private DNS), to verify an origin task.
+    ACTIVITIES_API_URL: z.string().url("ACTIVITIES_API_URL must be a valid URL").optional(),
+
     // ─── Worker (ADR 20261104-durable-job-runner-work-queued-state-derived) ──────────────────────────────────────────────────
     MEETINGS_WORKER: oneOf(["on", "off", "only"], "MEETINGS_WORKER").default("on"),
   })
@@ -171,6 +228,77 @@ const envSchema = z
       if (!Array.isArray(parsed)) issue("MEETINGS_TEST_HOSTS", "MEETINGS_TEST_HOSTS must be a JSON array");
     }
 
+    // ─── Calendar ───────────────────────────────────────────────────────────────────────────────────────────────────
+    // Messages name the variable only: the key is a secret and nothing else here is worth echoing.
+    if (production && val.MEETINGS_CALENDAR_PROVIDER === "fake") {
+      issue("MEETINGS_CALENDAR_PROVIDER", "MEETINGS_CALENDAR_PROVIDER=fake is refused in production");
+    }
+    // Checked whenever set, switch off included: a wrong value should not wait for the owner's go to be noticed.
+    if (!val.MEETINGS_CALENDAR_SCOPES.every((scope) => CALENDAR_SCOPE_TABLE.includes(scope))) {
+      issue("MEETINGS_CALENDAR_SCOPES", "MEETINGS_CALENDAR_SCOPES holds a scope outside the allowed table");
+    } else if (
+      val.MEETINGS_CALENDAR === "on" &&
+      !(
+        val.MEETINGS_CALENDAR_SCOPES.some((s) => (CALENDAR_EVENT_SCOPES as readonly string[]).includes(s)) &&
+        val.MEETINGS_CALENDAR_SCOPES.some((s) => (CALENDAR_FREEBUSY_SCOPES as readonly string[]).includes(s))
+      )
+    ) {
+      issue("MEETINGS_CALENDAR_SCOPES", "MEETINGS_CALENDAR_SCOPES needs one events scope and one free/busy scope");
+    }
+    if (!val.MEETINGS_CALENDAR_DOMAINS.every((d) => HOSTNAME_PATTERN.test(d))) {
+      issue("MEETINGS_CALENDAR_DOMAINS", "MEETINGS_CALENDAR_DOMAINS must be a comma separated list of domain names");
+    }
+    if (!val.MEETINGS_CALENDAR_WEBHOOK_HOSTS.every((h) => HOSTNAME_PATTERN.test(h))) {
+      issue("MEETINGS_CALENDAR_WEBHOOK_HOSTS", "MEETINGS_CALENDAR_WEBHOOK_HOSTS must be a comma separated list of exact host names");
+    }
+    if (val.MEETINGS_CALENDAR_SA_KEY !== undefined) {
+      // parseServiceAccountKey is the AI key's parser and names that variable: say this one instead (its messages hold no value).
+      const key = parseServiceAccountKey(val.MEETINGS_CALENDAR_SA_KEY, undefined);
+      if (key.error) issue("MEETINGS_CALENDAR_SA_KEY", key.error.replaceAll("MEETINGS_GCP_SERVICE_ACCOUNT_KEY", "MEETINGS_CALENDAR_SA_KEY"));
+    }
+    if (val.MEETINGS_CALENDAR_WEBHOOK_URL !== undefined) {
+      let url: URL | undefined;
+      try {
+        url = new URL(val.MEETINGS_CALENDAR_WEBHOOK_URL);
+      } catch {
+        url = undefined;
+      }
+      if (url === undefined || url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") {
+        issue("MEETINGS_CALENDAR_WEBHOOK_URL", "MEETINGS_CALENDAR_WEBHOOK_URL must be an https URL without credentials or port");
+      } else if (!val.MEETINGS_CALENDAR_WEBHOOK_HOSTS.includes(url.hostname)) {
+        issue("MEETINGS_CALENDAR_WEBHOOK_URL", "MEETINGS_CALENDAR_WEBHOOK_URL host is not listed in MEETINGS_CALENDAR_WEBHOOK_HOSTS");
+      }
+    }
+    if (val.SUITE_PUBLIC_URL !== undefined) {
+      let url: URL | undefined;
+      try {
+        url = new URL(val.SUITE_PUBLIC_URL);
+      } catch {
+        url = undefined;
+      }
+      const origin =
+        url !== undefined &&
+        (url.protocol === "https:" || (!production && url.protocol === "http:")) &&
+        url.username === "" &&
+        url.password === "" &&
+        url.pathname === "/" &&
+        url.search === "" &&
+        url.hash === "";
+      if (!origin) {
+        issue("SUITE_PUBLIC_URL", `SUITE_PUBLIC_URL must be the suite's origin (${production ? "https" : "http or https"}, no path)`);
+      }
+    }
+    if (val.MEETINGS_CALENDAR === "on") {
+      for (const key of CALENDAR_REQUIRED_KEYS) {
+        const v = val[key];
+        if (v === undefined || (Array.isArray(v) && v.length === 0)) issue(key, `${key} is required with MEETINGS_CALENDAR=on`);
+      }
+      // The key is the real adapter's credential: the fake provider has none to sign with.
+      if (val.MEETINGS_CALENDAR_PROVIDER === "real" && val.MEETINGS_CALENDAR_SA_KEY === undefined) {
+        issue("MEETINGS_CALENDAR_SA_KEY", "MEETINGS_CALENDAR_SA_KEY is required with MEETINGS_CALENDAR=on and MEETINGS_CALENDAR_PROVIDER=real");
+      }
+    }
+
     // Real providers: everything present (AC-4.9 is only as good as the config being complete)...
     if (val.MEETINGS_AI_PROVIDER === "real") {
       for (const key of REAL_PROVIDER_KEYS) {
@@ -213,6 +341,8 @@ const envSchema = z
     ...val,
     // Already validated as a JSON array above; the registry validates each element.
     MEETINGS_TEST_HOSTS: (val.MEETINGS_TEST_HOSTS === undefined ? [] : (JSON.parse(val.MEETINGS_TEST_HOSTS) as unknown[])),
+    // Validated above as an origin: normalised to it, so a link is `${SUITE_PUBLIC_URL}/path` without a doubled slash.
+    SUITE_PUBLIC_URL: val.SUITE_PUBLIC_URL === undefined ? undefined : new URL(val.SUITE_PUBLIC_URL).origin,
   }));
 
 export type Env = z.output<typeof envSchema>;

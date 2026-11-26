@@ -23,3 +23,13 @@ process.env["MEETINGS_S3_ACCESS_KEY_ID"] ??= "test-access-key";
 process.env["MEETINGS_S3_SECRET_ACCESS_KEY"] ??= "test-secret-key";
 process.env["MEETINGS_S3_EU_ENDPOINT_HOSTS"] ??= "localhost";
 process.env["MEETINGS_AI_PROVIDER"] = "fake";
+// Calendar (specs/20261126-meeting-scheduling T5): tests never reach Google, so the fake provider is the only one (set
+// unconditionally, like MEETINGS_AI_PROVIDER) and the switch is off unless a test file turns it on. The rest of the group
+// is complete, so turning the switch on needs only that one variable. No SA key: the fake provider signs nothing.
+process.env["MEETINGS_CALENDAR"] = "off";
+process.env["MEETINGS_CALENDAR_PROVIDER"] = "fake";
+process.env["MEETINGS_CALENDAR_DOMAINS"] ??= "welld.ch,welld.it";
+process.env["MEETINGS_CALENDAR_WEBHOOK_URL"] ??= "https://meetings-api.test.example/google/calendar/v1/notifications";
+process.env["MEETINGS_CALENDAR_WEBHOOK_HOSTS"] ??= "meetings-api.test.example";
+process.env["SUITE_PUBLIC_URL"] ??= "https://operai.test.example";
+process.env["ACTIVITIES_API_URL"] ??= "http://localhost:8087";
