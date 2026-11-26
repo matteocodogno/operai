@@ -153,14 +153,20 @@ describe("a move in Google reaches the meeting (AC-5.1, AC-9.3)", () => {
     expect([meeting.startsAt.toISOString(), meeting.plannedEndsAt!.toISOString()]).toEqual([start, end]);
   });
 
-  it("an offset in Google's answer is the same instant (the instant is what is stored)", async () => {
-    const { id, cid, gid, view } = await world();
-    const start = new Date(Math.floor((Date.parse(view.schedule.plannedStart) + 2 * HOUR) / 1000) * 1000);
-    const end = new Date(start.getTime() + HOUR);
-    const offset = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "+02:00").replace(/T(\d\d)/, (_, h) => `T${String((Number(h) + 2) % 24).padStart(2, "0")}`);
-    kit.google.simulateEdit(ANN, gid, { start: { dateTime: offset(start) }, end: { dateTime: offset(end) } });
-    await kit.sync(cid);
-    expect((await row(id)).startsAt.getTime()).toBe(start.getTime());
+  // The planned start is what the kit derives from "now + 24 h"; "now" is pinned here at hh:mm UTC (a day well ahead of the real one, so the
+  // kit's real-time JWTs stay valid) and the planned start passed explicitly, so that start + 2 h lands on both sides of UTC midnight.
+  describe.each(["21:30", "22:30", "23:30", "00:30"])("an offset in Google's answer is the same instant (the instant is what is stored), clock pinned at %s UTC", (hhmm) => {
+    it("is stored as that instant", async () => {
+      const pinnedNow = Date.parse(`${new Date(Date.now() + 2 * 24 * HOUR).toISOString().slice(0, 10)}T${hhmm}:00.000Z`);
+      const { id, cid, gid, view } = await world({ plannedStart: new Date(pinnedNow + 24 * HOUR).toISOString(), plannedEnd: new Date(pinnedNow + 25 * HOUR).toISOString() });
+      const start = new Date(Math.floor((Date.parse(view.schedule.plannedStart) + 2 * HOUR) / 1000) * 1000);
+      const end = new Date(start.getTime() + HOUR);
+      // The same instant written at +02:00: the wall clock is the instant shifted by 2 h (with its own date), then the offset.
+      const offset = (d: Date) => new Date(d.getTime() + 2 * HOUR).toISOString().replace(/\.\d{3}Z$/, "+02:00");
+      kit.google.simulateEdit(ANN, gid, { start: { dateTime: offset(start) }, end: { dateTime: offset(end) } });
+      await kit.sync(cid);
+      expect((await row(id)).startsAt.getTime()).toBe(start.getTime());
+    });
   });
 
   it("only the end moves: the version moves and the reminders follow, but the host is told nothing (it shows the title and the start) and neither is the task", async () => {
