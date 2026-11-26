@@ -824,7 +824,7 @@ describe("calendar: every route, every kind of caller (AC-1.9, AC-2.5, AC-5.8, A
 
 describe("calendar: the webhook, valid and forged (AC-5.8; plan § Security 2)", () => {
   const PATH = "/google/calendar/v1/notifications";
-  const post = async (headers: Record<string, string>, body?: string) => {
+  const postRaw = async (headers: Record<string, string>, body?: string) => {
     for (const value of Object.values(headers)) if (value.length >= 8) secrets.push(value);
     reached.add(normalise("POST", PATH));
     const res = await cal.app.request(PATH, { method: "POST", headers, ...(body !== undefined ? { body } : {}) });
@@ -836,7 +836,13 @@ describe("calendar: the webhook, valid and forged (AC-5.8; plan § Security 2)",
     const w = await buildWorld();
     const channel = await cal.openChannel("ann");
     const real = cal.google.channels("ann@x.test")[0]!;
-    resetWebhookLimitsForTests(() => Date.now());
+    // A fake clock the test advances past the webhook's 10 s `ignored` throttle between pushes, so each forgery still leaves its own line.
+    let clockNow = Date.now();
+    resetWebhookLimitsForTests(() => clockNow);
+    const post = async (headers: Record<string, string>, body?: string) => {
+      clockNow += 11_000;
+      return postRaw(headers, body);
+    };
     secrets.push(real.token, real.id, real.resourceId);
     const valid = { "X-Goog-Channel-ID": channel.id, "X-Goog-Channel-Token": real.token, "X-Goog-Resource-ID": channel.resourceId, "X-Goog-Resource-State": "exists", "X-Goog-Message-Number": "7", "X-Forwarded-For": "198.51.100.77" };
     secrets.push("198.51.100.77");
@@ -870,6 +876,8 @@ describe("calendar: the webhook, valid and forged (AC-5.8; plan § Security 2)",
     expect(w.a).toBeTruthy();
     await expectClean();
   });
+
+  const post = postRaw;
 
   it("past the rate limit the answer is 429 and the line is still closed", async () => {
     await buildWorld();
