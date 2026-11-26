@@ -16,6 +16,7 @@ import { loadMeetingView } from "../meetings/view";
 import { splitPassages } from "../transcript/passages";
 import type { AuthzVariables } from "../auth/authz.middleware";
 import { openForControl } from "./caller";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 import { callerOf, creatorControl } from "../meetings/caller";
 
 export const MAX_TEXT_CHARS = 200_000;
@@ -64,6 +65,7 @@ textRouter.openapi(putTextRoute, async (c) => {
   const { text } = c.req.valid("json");
   const caller = callerOf(c);
   await openForControl(id, caller);
+  await assertNotCancelled(db, id);
 
   const passages = splitPassages(text);
   const now = new Date();

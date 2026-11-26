@@ -31,6 +31,7 @@ import { ProblemError, forbidden, unprocessable, validationHook } from "../lib/p
 import { AGENDA_LIMITS, MAX_AGENDA_POINTS } from "../templates/builtin";
 import { callerOf, creatorControl } from "../meetings/caller";
 import { lockMeeting } from "../meetings/lock";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 import { creatorFrozen, meetingNotFound, openMeeting, type Caller, type MeetingRole } from "../meetings/visibility";
 
 // ─── Shapes ──────────────────────────────────────────────────────────────────
@@ -117,9 +118,11 @@ async function agendaView(meetingId: string, canEdit: boolean): Promise<AgendaVi
   };
 }
 
-/** The `can.edit` hint: conservative, so an unknown creator state withholds it. */
-export async function canEditHint(role: MeetingRole, caller: Caller, creatorUserId: string): Promise<boolean> {
+/** The `can.edit` hint: conservative, so an unknown creator state withholds it, and a cancelled meeting has nothing left to edit (AC-4.7). */
+export async function canEditHint(role: MeetingRole, caller: Caller, creatorUserId: string, meetingId: string): Promise<boolean> {
   if (!isEditorRole(role) || !caller.holdsAccess) return false;
+  const row = await db.meeting.findUnique({ where: { id: meetingId }, select: { status: true } });
+  if (row?.status === "cancelled") return false;
   return (await creatorFrozen(caller.authorization, creatorUserId)) === false;
 }
 
@@ -185,7 +188,7 @@ agendaRouter.openapi(getRoute, async (c) => {
   const { id } = c.req.valid("param");
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
-  const view = await agendaView(id, await canEditHint(role, caller, meeting.creatorUserId));
+  const view = await agendaView(id, await canEditHint(role, caller, meeting.creatorUserId, id));
   c.header("ETag", etag(view.version));
   return c.json(view, 200);
 });
@@ -196,11 +199,13 @@ agendaRouter.openapi(putRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertAgendaEditor(role, caller, meeting.creatorUserId);
+  await assertNotCancelled(db, id);
   const expected = requireIfMatch(c);
   if (points.length > MAX_AGENDA_POINTS) throw tooManyPoints();
 
   await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const row = await tx.meeting.findUnique({ where: { id }, select: { agendaVersion: true } });
     if (!row) throw meetingNotFound();
     if (row.agendaVersion !== expected) throw versionConflict(row.agendaVersion);
@@ -239,6 +244,7 @@ agendaRouter.openapi(coveredRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertAgendaEditor(role, caller, meeting.creatorUserId);
+  await assertNotCancelled(db, id);
 
   const changed = await db.agendaPoint.updateMany({ where: { id: pointId, meetingId: id }, data: { covered } });
   if (changed.count === 0) {

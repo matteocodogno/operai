@@ -26,6 +26,7 @@ import { AUDIO_RETENTION_DAYS, derivedStatus } from "../meetings/derived";
 import { loadMeetingView } from "../meetings/view";
 import { enqueueJob } from "../jobs/runner";
 import { openForCapture, openForControl, storageCall } from "./caller";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 import { callerOf, creatorControl } from "../meetings/caller";
 
 /** AC-2.11: a recording stops itself at 3 h; the server tolerates 60 s more. */
@@ -208,6 +209,7 @@ async function startFacts(meetingId: string, now: Date): Promise<StartFacts> {
 recordingRouter.openapi(startRoute, async (c) => {
   const { id } = c.req.valid("param");
   await openForControl(id, callerOf(c));
+  await assertNotCancelled(db, id);
 
   const refusal = startRefusal(await startFacts(id, new Date()));
   if (refusal) throw refusal;
@@ -244,6 +246,7 @@ recordingRouter.openapi(confirmRoute, async (c) => {
   const { id, seq } = c.req.valid("param");
   const { sessionId, durationMs, capturedMs } = c.req.valid("json");
   await openForCapture(id, callerOf(c));
+  await assertNotCancelled(db, id);
 
   // Cheap refusal first: no bucket round trip for an ended session.
   const live = await db.recordingSession.findFirst({ where: { id: sessionId, meetingId: id, endedAt: null }, select: { id: true } });
@@ -296,6 +299,7 @@ recordingRouter.openapi(uploadUrlRoute, async (c) => {
   const { id, seq } = c.req.valid("param");
   const { sessionId } = c.req.valid("json");
   await openForCapture(id, callerOf(c));
+  await assertNotCancelled(db, id);
   const live = await db.recordingSession.findFirst({ where: { id: sessionId, meetingId: id, endedAt: null }, select: { id: true } });
   if (!live) throw sessionInactive();
   return c.json(await storageCall(() => requireStorage().mintChunkPost(id, seq)), 200);
@@ -307,6 +311,7 @@ recordingRouter.openapi(heartbeatRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { sessionId, paused, capturedMs } = c.req.valid("json");
   await openForCapture(id, callerOf(c));
+  await assertNotCancelled(db, id);
   await db.$transaction(async (tx) => {
     const session = await lockLiveSession(tx, id, sessionId);
     if (!session) throw sessionInactive();
@@ -399,6 +404,7 @@ recordingRouter.openapi(stopRoute, async (c) => {
   const { sessionId, lastSeq } = c.req.valid("json");
   const caller = callerOf(c);
   await openForControl(id, caller);
+  await assertNotCancelled(db, id);
 
   await db.$transaction(async (tx) => {
     const session = await lockLiveSession(tx, id, sessionId);
@@ -423,6 +429,7 @@ recordingRouter.openapi(processRoute, async (c) => {
   const { id } = c.req.valid("param");
   const caller = callerOf(c);
   await openForControl(id, caller);
+  await assertNotCancelled(db, id);
 
   await db.$transaction(async (tx) => {
     const now = new Date();
@@ -449,6 +456,7 @@ recordingRouter.openapi(discardRoute, async (c) => {
   const { id } = c.req.valid("param");
   const caller = callerOf(c);
   await openForControl(id, caller);
+  await assertNotCancelled(db, id);
 
   const meeting = await db.meeting.findUniqueOrThrow({ where: { id }, select: { status: true } });
   if (meeting.status !== "recording") throw notRecording();

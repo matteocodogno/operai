@@ -19,6 +19,7 @@ import { announce } from "../lib/notify";
 import { unprocessable, validationHook } from "../lib/problem";
 import { callerOf, creatorControl } from "./caller";
 import { lockMeeting } from "./lock";
+import { assertNotCancelled } from "./cancelledGuard";
 import { MeetingSchema } from "./schemas";
 import { loadMeetingView } from "./view";
 import { assertCreatorControl, openMeeting } from "./visibility";
@@ -71,6 +72,7 @@ participantsRouter.openapi(putParticipants, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, meeting.creatorUserId);
+  await assertNotCancelled(db, id);
 
   if (participants.length > MAX_PARTICIPANTS) {
     throw unprocessable(`A meeting has at most ${MAX_PARTICIPANTS} participants`, { field: "participants" }, "too_many_participants");
@@ -89,6 +91,7 @@ participantsRouter.openapi(putParticipants, async (c) => {
 
   const { title, added } = await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const current = await tx.meetingParticipant.findMany({ where: { meetingId: id }, orderBy: { createdAt: "asc" } });
     const wanted = new Set(userIds);
     const have = new Set(current.flatMap((p) => (p.userId !== null ? [p.userId] : [])));

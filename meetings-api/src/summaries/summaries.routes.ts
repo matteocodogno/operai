@@ -45,6 +45,7 @@ import { AI_TX, readyForAi, summaryNotFound, takeAiRequest } from "../meetings/a
 import { callerOf, type CallerSource } from "../meetings/caller";
 import { speakerNamesFor, type SpeakerNames } from "../meetings/promptSegments";
 import { openMeeting, type MeetingRole } from "../meetings/visibility";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 import { agendaItemsOf } from "../agenda/agenda.routes";
 import {
   AGENDA_TEMPLATE_ID,
@@ -356,6 +357,7 @@ summariesRouter.openapi(generateRoute, async (c) => {
   const body = c.req.valid("json");
   const caller = callerOf(c);
   await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   await readyForAi(id);
 
   const language: TemplateLanguage = body.language ?? parseAcceptLanguage(c.req.header("Accept-Language"));
@@ -433,6 +435,7 @@ summariesRouter.openapi(regenerateRoute, async (c) => {
   const { id, sid } = c.req.valid("param");
   const caller = callerOf(c);
   const { role } = await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   const source = await summaryOf(id, sid);
   await readyForAi(id);
 
@@ -446,6 +449,7 @@ summariesRouter.openapi(retryRoute, async (c) => {
   const { id, sid } = c.req.valid("param");
   const caller = callerOf(c);
   const { role } = await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   const source = await summaryOf(id, sid);
 
   // "Failed" is what a reader sees: stored, or a generating attempt past its time.
@@ -484,6 +488,7 @@ summariesRouter.openapi(editRoute, async (c) => {
   const body = c.req.valid("json");
   const caller = callerOf(c);
   const { role } = await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   const row = await summaryOf(id, sid);
   if (row.authorUserId !== caller.userId && role !== "creator") {
     throw forbidden("Only the author of the summary or the creator of the meeting can edit it", "author_only");
@@ -518,6 +523,7 @@ summariesRouter.openapi(deleteRoute, async (c) => {
   const { id, sid } = c.req.valid("param");
   const caller = callerOf(c);
   const { role } = await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   const row = await summaryOf(id, sid);
   if (row.authorUserId !== caller.userId && role !== "creator") {
     throw forbidden("Only the author of the summary or the creator of the meeting can delete it", "author_only");

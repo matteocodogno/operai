@@ -51,10 +51,13 @@ const IdsQuery = z
   .refine((ids) => ids.length <= MAX_IDS, `At most ${MAX_IDS} ids`)
   .refine((ids) => ids.every((id) => id.length >= 1 && id.length <= MAX_ID_LENGTH), `Every id is 1-${MAX_ID_LENGTH} characters`);
 
+/** The filter's values: the derived statuses plus `cancelled` (specs/20261126-meeting-scheduling AC-4.7: a cancelled meeting stays in its creator's and participants' lists). */
+const LIST_STATUSES = [...DERIVED_STATUSES, "cancelled"] as const;
+
 const ListQuery = z.object({
   q: z.string().max(200).optional(),
   role: z.enum(["creator", "participant"]).optional(),
-  status: z.enum(DERIVED_STATUSES).optional(),
+  status: z.enum(LIST_STATUSES).optional(),
   hostApp: z.string().min(1).max(64).optional(),
   /** One of the caller's folder ids, or `none`. */
   folder: z.string().min(1).max(64).optional(),

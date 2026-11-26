@@ -24,6 +24,7 @@ import { readyForAi } from "./aiGate";
 import { callerOf, creatorControl } from "./caller";
 import { promptSegmentsOf, speakerNamesFor } from "./promptSegments";
 import { assertCreatorControl, openMeeting } from "./visibility";
+import { assertNotCancelled } from "./cancelledGuard";
 
 /** The route waits at most this long for the model. */
 export const titleConfig = { timeoutMs: 45_000 };
@@ -62,6 +63,7 @@ titleRouter.openapi(suggestRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, meeting.creatorUserId);
+  await assertNotCancelled(db, id);
   const ready = await readyForAi(id);
   await requireAiRequest(db, caller.userId, "title");
 

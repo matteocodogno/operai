@@ -30,6 +30,7 @@ import { commonErrors, etag, requireIfMatch, versionConflict } from "../lib/http
 import { validationHook } from "../lib/problem";
 import { callerOf } from "../meetings/caller";
 import { openMeeting } from "../meetings/visibility";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 
 /** The most a person's notes on one meeting may weigh, as JSON (CHECK in SQL too). */
 export const MAX_NOTE_BYTES = 512 * 1024;
@@ -106,6 +107,7 @@ notesRouter.openapi(putRoute, async (c) => {
   const content = c.req.valid("json").content as Prisma.InputJsonValue;
   const caller = callerOf(c);
   await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   const expected = requireIfMatch(c);
   const key = { meetingId: id, userId: caller.userId };
 

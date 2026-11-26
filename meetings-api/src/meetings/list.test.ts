@@ -160,6 +160,24 @@ describe("derived status", () => {
     expect(all["total"]).toBe(6);
   });
 
+  // specs/20261126-meeting-scheduling AC-4.7: a cancelled meeting stays in the lists of whoever could see it.
+  it("status=cancelled lists the cancelled meetings of the caller, shown as cancelled, and no other filter shows them wrongly", async () => {
+    const cancelled = { status: "cancelled", cancelledAt: new Date("2026-11-20T10:00:00Z"), cancelledVia: "creator" };
+    await seed({ title: "Called off", ...cancelled });
+    await seed({ title: "Called off, invited", creatorUserId: "bob", ...cancelled, participants: { create: [{ userId: "alice", addedBy: "bob" }] } });
+    await seed({ title: "Bob's called off", creatorUserId: "bob", ...cancelled });
+    await seed({ title: "Still on", status: "draft" });
+
+    expect(titles(await json(await list("alice", "?status=cancelled"))).sort()).toEqual(["Called off", "Called off, invited"]);
+    expect(titles(await json(await list("alice", "?status=cancelled&role=participant")))).toEqual(["Called off, invited"]);
+    expect((await json(await list("alice", "?status=cancelled")))["total"]).toBe(2);
+    expect((await json(await list("alice", "?status=draft")))["items"].map((i: { title: string }) => i.title)).toEqual(["Still on"]);
+    const all = await json(await list("alice"));
+    expect(all["items"].find((i: { title: string }) => i.title === "Called off").status).toBe("cancelled");
+    // the host-less, unfiltered list still has all three of Alice's
+    expect(all["total"]).toBe(3);
+  });
+
   it("counts summaries per row", async () => {
     const m = await seed({ title: "With summaries" });
     for (let i = 0; i < 2; i++) await kit.db.summary.create({ data: { meetingId: m.id, authorUserId: "alice", template: {}, language: "en", status: "ready", attemptId: `a${i}`, transcriptVersion: 0 } });

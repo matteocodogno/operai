@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { AUDIO_RETENTION_DAYS, INTERRUPTED_AFTER_MS, audioState, derivedStatus, lostMs, type LiveSession } from "./derived";
+import { AUDIO_RETENTION_DAYS, INTERRUPTED_AFTER_MS, audioState, derivedStatus, lostMs, type DerivedStatus, type LiveSession } from "./derived";
 
 // AC-2.8 (+A1), AC-2.9 (+A2, G3), AC-4.4: time-based states are DERIVED on read,
 // with an injected clock, and never written.
@@ -56,10 +56,32 @@ describe("derivedStatus (AC-2.8, A1)", () => {
   });
 
   it("every other stored status reads as itself, session or not", () => {
-    for (const status of ["draft", "processing", "ready", "failed"] as const) {
+    for (const status of ["draft", "processing", "ready", "failed", "cancelled"] as const) {
       expect(derivedStatus(status, session(), at(60 * 60_000))).toBe(status);
       expect(derivedStatus(status, null, at(60 * 60_000))).toBe(status);
     }
+  });
+});
+
+describe("derivedStatus: cancelled (AC-4.7)", () => {
+  it("is stored and terminal: no session, however silent, and no clock turns it into anything else", () => {
+    const silent = session({ lastBeatAt: at(-86_400_000), endedAt: null });
+    for (const now of [T0, at(INTERRUPTED_AFTER_MS), at(365 * 24 * 3_600_000)]) {
+      expect(derivedStatus("cancelled", silent, now)).toBe("cancelled");
+      expect(derivedStatus("cancelled", session({ endedAt: at(1000) }), now)).toBe("cancelled");
+      expect(derivedStatus("cancelled", null, now)).toBe("cancelled");
+    }
+  });
+
+  it("is a value of the derived status, so nothing narrows it away (the compiler checks the exhaustive arms)", () => {
+    const shown: DerivedStatus = derivedStatus("cancelled", null, T0);
+    const label = (status: DerivedStatus): string => {
+      switch (status) {
+        case "draft": case "recording": case "interrupted": case "processing": case "ready": case "failed": return "other";
+        case "cancelled": return "cancelled";
+      }
+    };
+    expect(label(shown)).toBe("cancelled");
   });
 });
 

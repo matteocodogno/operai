@@ -27,12 +27,15 @@ export interface LiveSession {
 /**
  * The status the API shows. Only `recording` is ever reinterpreted: it reads
  * `interrupted` when the latest session is over, missing, or silent for 2 minutes.
+ * `cancelled` (a scheduled meeting cancelled by its creator, in Google, or by a deactivation, AC-4.7) is stored and
+ * terminal: it shows as it is, whatever sessions the row once had and whatever the clock says.
  *
  * `paused` is deliberately not consulted: a paused tab keeps sending heartbeats,
  * so a long pause with beats is not an interruption (A1) and a paused tab whose
  * beats stopped is one, both through the same rule.
  */
 export function derivedStatus(status: MeetingStatus, latestSession: LiveSession | null, now: Date): DerivedStatus {
+  // Every stored status but `recording` is shown as stored (`cancelled` included: no arm can reinterpret it).
   if (status !== "recording") return status;
   if (!latestSession || latestSession.endedAt !== null) return "interrupted";
   const lastSign = Math.max(latestSession.lastBeatAt.getTime(), latestSession.lastChunkAt?.getTime() ?? 0);

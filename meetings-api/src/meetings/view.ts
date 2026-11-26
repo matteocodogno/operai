@@ -23,7 +23,7 @@ import { hostRegistry } from "../hosts/registry";
 import { audioState, derivedStatus, lostMs, retryResume, type DerivedStatus, type LiveSession } from "./derived";
 import { oldestSourceAt } from "./sources";
 import { openMeeting, type Caller, type MeetingRole, type VisibilityDeps } from "./visibility";
-import type { MeetingFormat, MeetingLanguage, MeetingSource, MeetingStatus, NoticeEvent, ProcessingStage } from "../lib/generated/prisma/enums";
+import type { CancelledVia, MeetingFormat, MeetingLanguage, MeetingSource, MeetingStatus, NoticeEvent, ProcessingStage } from "../lib/generated/prisma/enums";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -59,6 +59,9 @@ export interface MeetingRecord {
   readonly audioDeletedAt: Date | null;
   readonly processingStartedAt: Date | null;
   readonly transcriptVersion: number;
+  /** When and why a `cancelled` meeting was cancelled; both set together, and only then (a CHECK constraint). */
+  readonly cancelledAt: Date | null;
+  readonly cancelledVia: CancelledVia | null;
 }
 
 export interface ParticipantRecord {
@@ -134,7 +137,10 @@ export interface MeetingView {
   stage: ProcessingStage | null;
   failure: { code: string } | null;
   noSpeech: boolean;
+  /** Never set for a `cancelled` meeting: its planned time is not a duration (AC-9.5). */
   durationMs: number | null;
+  /** Set exactly when `status` is `cancelled` (AC-4.7). */
+  cancelled: { at: string; via: CancelledVia } | null;
   role: MeetingRole;
   frozen: boolean | null;
   consent: { by: PersonRef; at: string; noticeVersion: string } | null;
@@ -154,6 +160,12 @@ export interface MeetingView {
 
 // ─── The pure builder ────────────────────────────────────────────────────────
 
+/** `can` of a cancelled meeting: everything off except deleting it, which keeps the rule it has for every status. */
+function withdrawn(can: CanFlags): CanFlags {
+  const off = Object.fromEntries(Object.keys(can).map((key) => [key, false])) as unknown as CanFlags;
+  return { ...off, deleteMeeting: can.deleteMeeting };
+}
+
 const unknownPerson = (id: string): PersonRef => ({ id, name: null, status: "unknown" });
 
 export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
@@ -164,6 +176,7 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
   };
 
   const status = derivedStatus(meeting.status, latestSession, now);
+  const cancelled = status === "cancelled";
   const audio = audioState(meeting, now);
   const isCreator = role === "creator";
 
@@ -184,7 +197,7 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
   const entitled = caller.holdsAccess && status === "ready" && !meeting.noSpeech;
   const hasHost = meeting.hostApp !== null;
 
-  const can: CanFlags = {
+  const live: CanFlags = {
     edit: creatorControl,
     changeSource: creatorControl && status === "draft" && !input.hasContent,
     changeLanguage: creatorControl && meeting.processingStartedAt === null,
@@ -202,6 +215,10 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
     ask: entitled,
     retryHostNotice: creatorControl && input.failedHostNotice !== null,
   };
+  // A cancelled meeting can be read and deleted, nothing else (AC-4.7): every flag but `deleteMeeting` is false, whatever
+  // the other rules say (`changeLanguage` and `setVisibility` would otherwise stay true on a draft that never started).
+  // Built from the keys of `live`, so a flag added later is false here until someone decides it is not.
+  const can: CanFlags = cancelled ? withdrawn(live) : live;
 
   return {
     id: meeting.id,
@@ -218,7 +235,11 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
     // On `failed`, and on a `draft` whose uploaded file was refused after processing began (AC-3.2): the reason stays until a new upload is minted.
     failure: (status === "failed" || status === "draft") && meeting.failureCode !== null ? { code: meeting.failureCode } : null,
     noSpeech: meeting.noSpeech,
-    durationMs: meeting.durationMs ?? (recording ? recording.durationMs : null),
+    durationMs: cancelled ? null : (meeting.durationMs ?? (recording ? recording.durationMs : null)),
+    cancelled:
+      cancelled && meeting.cancelledAt !== null && meeting.cancelledVia !== null
+        ? { at: meeting.cancelledAt.toISOString(), via: meeting.cancelledVia }
+        : null,
     role,
     frozen,
     consent:

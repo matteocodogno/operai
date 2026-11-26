@@ -20,6 +20,7 @@ import { IdParams, commonErrors } from "../lib/http";
 import { conflict, unprocessable, validationHook } from "../lib/problem";
 import { callerOf, creatorControl } from "./caller";
 import { lockMeeting } from "./lock";
+import { assertNotCancelled } from "./cancelledGuard";
 import { MeetingSchema } from "./schemas";
 import { loadMeetingView } from "./view";
 import { assertCreatorControl, openMeeting } from "./visibility";
@@ -55,9 +56,11 @@ consentRouter.openapi(postConsent, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, meeting.creatorUserId);
+  await assertNotCancelled(db, id);
 
   await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const row = await tx.meeting.findUniqueOrThrow({ where: { id }, select: { source: true, consentNoticeVersion: true } });
     if (row.source === "text") throw unprocessable("A pasted text needs no consent attestation", { field: "source" }, "consent_not_applicable");
     if (noticeVersion !== CONSENT_NOTICE_VERSION) throw conflict("notice_outdated", "The consent notice has changed; read the new version and confirm again");

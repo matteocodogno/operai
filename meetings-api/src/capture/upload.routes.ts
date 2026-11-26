@@ -31,6 +31,8 @@ import { ToolMissingError, demuxerForContentType, probeUpload, type RejectReason
 import { loadMeetingView } from "../meetings/view";
 import type { AuthzVariables } from "../auth/authz.middleware";
 import { openForControl, storageCall } from "./caller";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
+import { lockMeeting } from "../meetings/lock";
 import { callerOf, creatorControl } from "../meetings/caller";
 
 const PresignedPostSchema = z.object({ url: z.string(), fields: z.record(z.string(), z.string()), expiresAt: z.string() });
@@ -86,6 +88,7 @@ uploadRouter.openapi(mintRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { contentType, sizeBytes } = c.req.valid("json");
   await openForControl(id, callerOf(c));
+  await assertNotCancelled(db, id);
 
   const meeting = await assertUploadable(id);
   if (meeting.status !== "draft") throw conflict("not_draft", "A file can only be uploaded to a draft meeting");
@@ -101,14 +104,17 @@ uploadRouter.openapi(mintRoute, async (c) => {
   // The key is minted for this policy alone and kept here: confirm and prepare_audio read only it.
   // A new attempt retires the reason the last file was refused for (a refusal after processing began leaves it on the draft).
   // Same transaction, and only while the meeting is still a draft: a meeting that moved on meanwhile keeps its failure.
-  await db.$transaction([
-    db.meetingUpload.upsert({
+  await db.$transaction(async (tx) => {
+    // Under the meeting's row lock (the one a cancel transition must take), so a cancellation cannot land between the check and the upsert.
+    await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
+    await tx.meetingUpload.upsert({
       where: { meetingId: id },
       create: { meetingId: id, objectKey, contentType, sizeBytes },
       update: { objectKey, contentType, sizeBytes, mintedAt: new Date() },
-    }),
-    db.meeting.updateMany({ where: { id, status: "draft" }, data: { failureCode: null } }),
-  ]);
+    });
+    await tx.meeting.updateMany({ where: { id, status: "draft" }, data: { failureCode: null } });
+  });
   // A retired mint's key (its policy may still be open) is dead weight, not a source: remove it.
   try {
     await storage.deleteUploadsExcept(id, objectKey);
@@ -127,6 +133,7 @@ uploadRouter.openapi(confirmRoute, async (c) => {
   const { id } = c.req.valid("param");
   const caller = callerOf(c);
   await openForControl(id, caller);
+  await assertNotCancelled(db, id);
 
   const meeting = await assertUploadable(id);
   // The answer to a confirm that already succeeded was lost: say the same thing, queue nothing.

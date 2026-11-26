@@ -21,6 +21,7 @@ import type { Prisma } from "../lib/generated/prisma/client";
 import { IdParams, commonErrors, etag, requireIfMatch, versionConflict } from "../lib/http";
 import { ProblemError, conflict, notFound, validationHook } from "../lib/problem";
 import { openMeeting } from "../meetings/visibility";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 import { selfScoped } from "../auth/guards";
 import type { AuthzVariables } from "../auth/authz.middleware";
 import { openForControl } from "../capture/caller";
@@ -276,6 +277,7 @@ transcriptRouter.openapi(patchRoute, async (c) => {
   const { id, segmentId } = c.req.valid("param");
   const { text } = c.req.valid("json");
   await openForControl(id, callerOf(c));
+  await assertNotCancelled(db, id);
   const expected = requireIfMatch(c);
 
   const segment = await db.$transaction(async (tx) => {
@@ -308,9 +310,11 @@ transcriptRouter.openapi(speakerRoute, async (c) => {
   const { id, key } = c.req.valid("param");
   const body = c.req.valid("json");
   await openForControl(id, callerOf(c));
+  await assertNotCancelled(db, id);
 
   const label = await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const segments = await tx.transcriptSegment.findMany({ where: { meetingId: id }, orderBy: { ordinal: "asc" }, select: { speakerKey: true } });
     const order = speakerKeysOf(segments);
     if (!order.includes(key)) throw notFound("Speaker not found");
@@ -345,10 +349,12 @@ transcriptRouter.openapi(speakerRoute, async (c) => {
 transcriptRouter.openapi(separateRoute, async (c) => {
   const { id, key } = c.req.valid("param");
   await openForControl(id, callerOf(c));
+  await assertNotCancelled(db, id);
 
   const speakers = await db.$transaction(async (tx) => {
     // Serialised with renames and with another separation: the second one then finds the key already separated.
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const meeting = await tx.meeting.findUniqueOrThrow({ where: { id }, select: { status: true, noSpeech: true } });
     if (meeting.status !== "ready" || meeting.noSpeech) throw conflict("not_ready", "Speakers can only be separated once the transcript is ready");
 
@@ -398,9 +404,11 @@ transcriptRouter.openapi(dismissGapRoute, async (c) => {
   const range = c.req.valid("json");
   const caller = callerOf(c);
   await openForControl(id, caller);
+  await assertNotCancelled(db, id);
 
   const result = await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const meeting = await tx.meeting.findUniqueOrThrow({ where: { id }, select: { status: true, noSpeech: true } });
     if (meeting.status !== "ready" || meeting.noSpeech) throw conflict("not_ready", "Gaps can only be marked once the transcript is ready");
     const marked = await tx.transcriptGap.updateMany({

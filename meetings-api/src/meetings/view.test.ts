@@ -43,6 +43,8 @@ const record = (over: Partial<MeetingRecord> = {}): MeetingRecord => ({
   audioDeletedAt: null,
   processingStartedAt: at(-DAY),
   transcriptVersion: 2,
+  cancelledAt: null,
+  cancelledVia: null,
   ...over,
 });
 
@@ -376,6 +378,80 @@ describe("can: the truth table (AC-5.8, AC-5.11, AC-10.6, G1)", () => {
       expect(can({ meeting, host, hostVisibleOffered: false }).setVisibility).toBe(false);
       expect(can({ hostVisibleOffered: true }).setVisibility).toBe(false); // standalone
     });
+  });
+});
+
+// ─── A cancelled meeting (specs/20261126-meeting-scheduling AC-4.7, AC-9.5) ──
+
+describe("buildMeetingView: a cancelled meeting", () => {
+  const cancelledAt = at(-DAY);
+  const cancelled = (over: Partial<ViewInput> = {}, meeting: Partial<MeetingRecord> = {}): ViewInput =>
+    input({
+      // a draft that never started: every creator control would be on if the status did not close them
+      meeting: record({
+        status: "cancelled",
+        cancelledAt,
+        cancelledVia: "google",
+        durationMs: null,
+        audioCreatedAt: null,
+        processingStartedAt: null,
+        hostApp: "testhost",
+        hostEntityType: "widget",
+        hostEntityId: "w1",
+        ...meeting,
+      }),
+      hasContent: false,
+      retry: { audioKey: null, oldestSourceAt: null },
+      host: { app: "testhost", entityType: "widget", entityId: "w1", state: "open", title: "W1", href: "/x" },
+      hostVisibleOffered: true,
+      failedHostNotice: { event: "linked" },
+      ...over,
+    });
+
+  it("shows status cancelled with when and why, and no duration", () => {
+    const v = buildMeetingView(cancelled(), NOW);
+    expect(v.status).toBe("cancelled");
+    expect(v.cancelled).toEqual({ at: cancelledAt.toISOString(), via: "google" });
+    expect(v.durationMs).toBeNull();
+  });
+
+  it("carries each way of being cancelled", () => {
+    for (const via of ["creator", "google", "deactivation"] as const) {
+      expect(buildMeetingView(cancelled({}, { cancelledVia: via }), NOW).cancelled?.via).toBe(via);
+    }
+  });
+
+  it("durationMs stays null even if the row somehow holds one (the planned time is never a duration, AC-9.5)", () => {
+    expect(buildMeetingView(cancelled({ storedMs: 90_000 }, { durationMs: 60_000 }), NOW).durationMs).toBeNull();
+  });
+
+  it("a meeting that is not cancelled has cancelled: null", () => {
+    expect(buildMeetingView(input(), NOW).cancelled).toBeNull();
+    expect(buildMeetingView(input({ meeting: record({ status: "draft" }) }), NOW).cancelled).toBeNull();
+  });
+
+  it("every can.* is false except deleteMeeting for the creator, whoever else the caller is", () => {
+    expect(can(cancelled())).toEqual({ ...allFalse, deleteMeeting: true });
+    // frozen or unknown creator: no creator control, and the delete follows the rule it has for every status
+    expect(can(cancelled({ frozen: true }))).toEqual(allFalse);
+    expect(can(cancelled({ frozen: null }))).toEqual(allFalse);
+    // not the creator: nothing
+    for (const role of ["participant", "host_reader"] as const) {
+      expect(can(cancelled({ role }))).toEqual(allFalse);
+    }
+    // a creator who lost the grant still reads, still deletes (A4: removing your own data needs no grant), edits nothing
+    expect(can(cancelled({ caller: { holdsAccess: false, holdsErase: false, capabilities: "resolved" } }))).toEqual({ ...allFalse, deleteMeeting: true });
+  });
+
+  it("the delete hint keeps its one rule: an erase holder may delete it too", () => {
+    expect(can(cancelled({ role: "participant", caller: { holdsAccess: true, holdsErase: true, capabilities: "resolved" } }))).toEqual({ ...allFalse, deleteMeeting: true });
+  });
+
+  it("is not reinterpreted by a leftover session or the clock", () => {
+    const old = { startedAt: at(-DAY), lastChunkAt: null, lastBeatAt: at(-DAY), paused: false, endedAt: null, capturedMs: null };
+    const v = buildMeetingView(cancelled({ latestSession: old }), NOW);
+    expect(v.status).toBe("cancelled");
+    expect(v.can).toEqual({ ...allFalse, deleteMeeting: true });
   });
 });
 

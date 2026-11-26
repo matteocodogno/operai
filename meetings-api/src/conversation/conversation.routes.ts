@@ -46,6 +46,7 @@ import { AI_TX, readyForAi, takeAiRequest, type AiMeeting } from "../meetings/ai
 import { callerOf, type CallerSource } from "../meetings/caller";
 import { promptSegmentsOf, speakerNamesFor } from "../meetings/promptSegments";
 import { openMeeting } from "../meetings/visibility";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 
 /** The route's own limit on one ask (both samples together); tests shorten it. Kept well under the 2 minutes after which a pending turn reads failed. */
 export const askConfig = { timeoutMs: 90_000 };
@@ -314,6 +315,7 @@ conversationRouter.openapi(askRoute, async (c) => {
   const { question } = c.req.valid("json");
   const caller = callerOf(c);
   await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   await readyForAi(id);
 
   // The slot and the pending turn are taken together: a refusal (429) or a failure leaves neither.
@@ -338,6 +340,7 @@ conversationRouter.openapi(retryRoute, async (c) => {
   const { id, tid } = c.req.valid("param");
   const caller = callerOf(c);
   await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   // Another user's turn, or another meeting's, does not exist for this caller.
   const row = await db.conversationTurn.findFirst({ where: { id: tid, meetingId: id, userId: caller.userId } });
   if (!row) throw notFound("Question not found");
@@ -363,6 +366,7 @@ conversationRouter.openapi(clearRoute, async (c) => {
   const { id } = c.req.valid("param");
   const caller = callerOf(c);
   await openMeeting(id, caller);
+  await assertNotCancelled(db, id);
   // Only the caller's own turns, and never a refund of the AI allowance (the ledger holds no reference).
   await db.conversationTurn.deleteMany({ where: { meetingId: id, userId: caller.userId } });
   return c.body(null, 204);

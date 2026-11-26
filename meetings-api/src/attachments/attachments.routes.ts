@@ -40,6 +40,7 @@ import { isAttachmentKeyOf, requireStorage } from "../lib/storage";
 import { callerOf, creatorControl } from "../meetings/caller";
 import { lockMeeting } from "../meetings/lock";
 import { openMeeting } from "../meetings/visibility";
+import { assertNotCancelled } from "../meetings/cancelledGuard";
 import { aiContextOf, expiresAtOf, isExpired, type AiContext } from "./derived";
 import {
   AI_CONTENT_TYPES,
@@ -297,7 +298,7 @@ attachmentsRouter.openapi(listRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   const now = clock();
-  const [rows, canEdit] = await Promise.all([storedRows(id), canEditHint(role, caller, meeting.creatorUserId)]);
+  const [rows, canEdit] = await Promise.all([storedRows(id), canEditHint(role, caller, meeting.creatorUserId, id)]);
   const ai = aiMapOf(rows, now);
   return c.json(
     {
@@ -321,6 +322,7 @@ attachmentsRouter.openapi(fileRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertMeetingEditor(role, caller, meeting.creatorUserId, editorsOnly);
+  await assertNotCancelled(db, id);
   if (!isAttachmentContentType(body.contentType)) {
     throw unprocessable("This type of file cannot be attached", { field: "contentType" }, "unsupported_type");
   }
@@ -332,6 +334,7 @@ attachmentsRouter.openapi(fileRoute, async (c) => {
   const now = clock();
   const row = await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     // Stored files, plus uploads still in flight: two people adding at once cannot pass the limit together.
     const taken = await tx.meetingAttachment.count({
       where: { meetingId: id, kind: "file", OR: [{ status: "stored" }, { status: "pending", createdAt: { gt: new Date(now.getTime() - pendingWindowMs) } }] },
@@ -359,6 +362,7 @@ attachmentsRouter.openapi(confirmRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertMeetingEditor(role, caller, meeting.creatorUserId, editorsOnly);
+  await assertNotCancelled(db, id);
 
   const row = await db.meetingAttachment.findFirst({ where: { id: attachmentId, meetingId: id, kind: "file" } });
   // Someone else's upload in flight is not this caller's to confirm, and is not on the list either.
@@ -390,12 +394,14 @@ attachmentsRouter.openapi(linkRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertMeetingEditor(role, caller, meeting.creatorUserId, editorsOnly);
+  await assertNotCancelled(db, id);
   const url = normaliseLink(body.url);
   if (url === null) throw unprocessable("A link is an http or https address without a user name or password", { field: "url" }, "invalid_url");
 
   const now = clock();
   const row = await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const taken = await tx.meetingAttachment.count({ where: { meetingId: id, kind: "link" } });
     if (taken >= MAX_LINKS_PER_MEETING) throw conflict("too_many_links", `A meeting has at most ${MAX_LINKS_PER_MEETING} links`);
     return tx.meetingAttachment.create({
@@ -424,6 +430,7 @@ attachmentsRouter.openapi(deleteRoute, async (c) => {
   const caller = callerOf(c);
   const { meeting, role } = await openMeeting(id, caller);
   await assertMeetingEditor(role, caller, meeting.creatorUserId, editorsOnly);
+  await assertNotCancelled(db, id);
   const row = await db.meetingAttachment.findFirst({ where: { id: attachmentId, meetingId: id } });
   if (!row) throw attachmentNotFound();
   // The object before its row: a failed delete leaves the row, so the file is never unreachable yet stored.

@@ -28,6 +28,7 @@ import { deliverNotices, recordNotice } from "../hosts/notices";
 import { hostRegistry } from "../hosts/registry";
 import { callerOf, creatorControl } from "./caller";
 import { lockMeeting } from "./lock";
+import { assertNotCancelled } from "./cancelledGuard";
 import {
   HostRefSchema,
   InstantSchema,
@@ -177,6 +178,7 @@ coreRouter.openapi(patchMeeting, async (c) => {
   const caller = callerOf(c);
   const { meeting: visible, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, visible.creatorUserId);
+  await assertNotCancelled(db, id);
 
   // A new target is verified AS THE CREATOR, over the network and so BEFORE the transaction (AC-1.7).
   // Naming the entity it is already on is no change and asks nobody.
@@ -187,6 +189,7 @@ coreRouter.openapi(patchMeeting, async (c) => {
   const noticeIds: (string | null)[] = [];
   await db.$transaction(async (tx) => {
     await lockMeeting(tx, id);
+    await assertNotCancelled(tx, id);
     const row = await tx.meeting.findUnique({ where: { id } });
     if (!row) throw meetingNotFound();
 
