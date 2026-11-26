@@ -5,6 +5,7 @@ import MeetingPage from './pages/MeetingPage'
 import MeetingsListPage from './pages/MeetingsListPage'
 import NewMeetingPage from './pages/NewMeetingPage'
 import NotFoundPage from './pages/NotFoundPage'
+import SchedulePage from './pages/SchedulePage'
 import TemplateEditorPage from './pages/TemplateEditorPage'
 import TemplatesPage from './pages/TemplatesPage'
 import TemplateViewPage from './pages/TemplateViewPage'
@@ -18,6 +19,7 @@ import TemplateViewPage from './pages/TemplateViewPage'
  *
  *   /                          Meetings list            /templates            Templates list
  *   /new                       New meeting              /templates/new        New template
+ *   /schedule                  Schedule meeting (new)
  *   /m/$id                     Meeting page             /templates/$id        Template view
  *                                                       /templates/$id/edit   Template editor
  *                                                       /erase                Erase (meeting:erase)
@@ -40,6 +42,8 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
   })
   // Sibling of `/m/$id`, not a child: the static `new` segment outranks any param (`/new` is never read as an id).
   const newRoute = createRoute({ getParentRoute: () => rootRoute, path: '/new', component: NewMeetingPage })
+  // Search: `?hostApp&hostType&hostId&title&originApp&originTask` (the task fields only from a task); T44 adds `/m/$id/schedule`.
+  const scheduleRoute = createRoute({ getParentRoute: () => rootRoute, path: '/schedule', component: SchedulePage })
   const meetingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/m/$id',
@@ -66,6 +70,7 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
   const routeTree = rootRoute.addChildren([
     listRoute,
     newRoute,
+    scheduleRoute,
     meetingRoute,
     templatesRoute,
     templateNewRoute,

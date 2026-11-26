@@ -29,6 +29,8 @@ describe('createAppRouter (basepath /meetings)', () => {
   it.each([
     ['/meetings', 'meetings-list-page'],
     ['/meetings/new', 'meetings-new-page'],
+    ['/meetings/schedule', 'meetings-schedule-page'],
+    ['/meetings/schedule?hostApp=crm&hostType=deal&hostId=d1&title=Kick-off&originApp=crm&originTask=t1', 'meetings-schedule-page'],
     ['/meetings/m/abc', 'meetings-meeting-page'],
     ['/meetings/templates', 'meetings-templates-page'],
     ['/meetings/templates/new', 'meetings-template-editor-page'],
@@ -38,6 +40,11 @@ describe('createAppRouter (basepath /meetings)', () => {
   ])('%s mounts %s', async (url, testId) => {
     await renderAt(createAppRouter, '/meetings', url)
     expect(await screen.findByTestId(testId)).not.toBeNull()
+  })
+
+  it('the /my-meetings router has no schedule page (the ungated entry cannot schedule)', async () => {
+    await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/schedule')
+    expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
   })
 
   it('an unknown path shows the not-found state, not a blank page', async () => {
