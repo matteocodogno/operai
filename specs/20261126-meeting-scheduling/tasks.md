@@ -302,7 +302,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/erase/erase.routes.ts`, `meetings-api/src/erase/*.test.ts`, `meetings-ui/src/lib/types.ts`, `meetings-ui/src/pages/ErasePage.tsx`, `meetings-ui/src/pages/ErasePage.test.tsx`, `meetings-ui/src/test-support/fakeApi.ts`
   - done when: meetings-api `bun test src/erase` and meetings-ui `pnpm lint && pnpm build && pnpm test` pass; an erase holder deleting a future scheduled draft sees the calendar line, a past or unscheduled one does not; the erase list rows expose no more than the three new fields
 
-- [ ] T73: [BE] OWASP F5 — external participants' `email` in the meeting view only for the `creator` and Operai `participant` roles; a `host_reader` gets `email: null` with name and organisation (plan § Amendments during implementation, 6) — refs: AC-2.5, AC-6.3 — deps: T9, T10
+- [x] T73: [BE] OWASP F5 — external participants' `email` in the meeting view only for the `creator` and Operai `participant` roles; a `host_reader` gets `email: null` with name and organisation (plan § Amendments during implementation, 6) — refs: AC-2.5, AC-6.3 — deps: T9, T10
   - touch: `meetings-api/src/meetings/view.ts`, `meetings-api/src/meetings/view.test.ts`, `meetings-api/src/calendar/scheduledRules.test.ts` (only: the reader's external `email` is null; re-sync 2026-11-26)
   - done when: `cd meetings-api && bun run typecheck && bun test src/meetings/view.test.ts` passes on `meetings_test`: on a host-visible scheduled meeting with an external who has an address, `GET /meetings/{id}` returns the address to the creator and to an Operai participant and `email: null` (name and organisation present) to a host reader; the pure `buildMeetingView` table covers all three roles; no other view field changes (the existing view tests pass unchanged)
 
@@ -338,6 +338,10 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/calendar/sync.test.ts`
   - done when: the test passes with the clock pinned at 21:30, 22:30, 23:30 and 00:30 UTC (asserted by parameterising it), `bun test src/calendar/sync.test.ts` passes, and no production file changes
 
+- [ ] T82: [BE] meetings-api `src/onError.test.ts` (T78) registers throwing routes on the exported `app`, which fails in the full suite with "Can not add a route since the matcher is already built" once an earlier file built the matcher (found at T73): test the error handler without adding routes to the shared app (e.g. export the `onError` handler and mount it on a test-local Hono app, or build the app through a factory) so the file passes alone and in the full suite — refs: AC-5.8 — deps: T78 (re-sync 2026-11-26)
+  - touch: `meetings-api/src/onError.test.ts`, `meetings-api/src/index.ts`
+  - done when: `bun test src/onError.test.ts` passes alone and the full meetings-api `bun test` on a fresh DB shows no "matcher is already built" error; `app.onError` behaviour is unchanged (fixed title per status, never `err.message`)
+
 - [ ] T60: [QE] **OWNER-DEPENDENT** adopt the spike (release gate): T1's scrubbed recordings replace the hand-built contract fixtures, the default `MEETINGS_CALENDAR_SCOPES` is set to the pair the spike passed, and the plan note is linked from the runbook — refs: AC-1.7, AC-1.9, AC-8.4 — deps: T1, T4, T5, T59, T65
   - touch: `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `meetings-api/test-fixtures/google-calendar/*.json`, `meetings-api/test-fixtures/google-calendar/README.md`, `meetings-api/src/lib/env.ts`, `meetings-api/src/lib/env.test.ts`, `specs/20261126-meeting-scheduling/owner-steps.md`
   - done when: `cd meetings-api && bun test src/calendar/googleCalendar.contract.test.ts src/lib/env.test.ts` passes on the recorded fixtures (no hand-built fixture left, per the README); the default scope pair equals the plan note's; `owner-steps.md` names the same pair
@@ -356,7 +360,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/qe-manual.md`
   - done when: `qe-manual.md` records, dated, a pass for every M item with the observed push latency (≤ 5 min) and the granted scopes, and the owner's go for `MEETINGS_CALENDAR=on`
 
-- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81
+- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82
   - touch: `specs/20261126-meeting-scheduling/qe-report.md`, `specs/20261126-meeting-scheduling/eval-report.md`, `specs/20261126-meeting-scheduling/spec.md`
   - done when: `/wellforge:done 20261126-meeting-scheduling` accepts the transition
 
