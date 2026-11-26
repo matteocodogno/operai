@@ -819,8 +819,12 @@ Surfaces to review:
 7. **New service credentials**: auth `POST /system/users/status` (`users.status.read`, status only, per-service limits),
    activities-api `/system/v1/task-meetings/*` (`task-meetings.write`, sub allowlist), crm-api notices accepting `company` and
    `cancelled` (strict body).
-8. **Data at rest and logs**: participant emails, `schedule_request.payload` (≤ 24 h), channel token hashes; log lines carry kind,
-   closed codes and counts only (existing posture, AC-4.10 of the meetings spec).
+8. **Data at rest and logs**: participant emails, `schedule_request.payload` (≤ 24 h, then cleared), channel token hashes; log
+   lines carry kind, closed codes, counts and only two sanctioned internal identifiers (the schedule request id of the recovery's
+   give-up line, the auth user id of the availability daily-cap line), never an address, a title, a token or a header value
+   (existing posture, AC-4.10 of the meetings spec; amendment 7 e). The incremental sync reads the title and attendee addresses of
+   EVERY changed event of an organiser's calendar, personal ones included, and drops non-Operai items in memory before anything is
+   stored or logged (OWASP I9): to be stated in the privacy notice.
 
 ## N1–N14 → plan
 
@@ -1014,3 +1018,35 @@ Drift reported by the development tasks; the plan text above is already updated.
    - **D5 ratified:** after a schedule create, add to calendar or change commits, the newly added Operai colleagues get the
      existing `participant_added` notification (best effort, after commit, as `POST /meetings` and the participants route do);
      externals are never notified by Operai (AC-2.5); the actor is never notified.
+7. **(eval round 1) Behaviours recorded from the implementation.**
+   - **a. Erase rows carry `status`, `scheduled`, `plannedEnd` (T72).** `GET` erase list rows gain these three fields so the erase
+     page's delete dialog can show the calendar line of a future scheduled draft (A8, design F7). The erase screen still SHOWS only
+     title, date and creator (specs/20261104-meetings AC-4.7 unchanged as a screen); the data contract is wider than "only title,
+     date and creator". Proposed wording for the spec's Amends list (the owner's, not written into spec.md by the plan):
+     "specs/20261104-meetings, AC-4.7: the erase list's rows also carry the meeting's status, whether it is scheduled and its
+     planned end, used only by the delete dialog; the screen still shows only title, date and creator."
+   - **b. The write-budget order (T77) is stricter than "after validation", accepted.** A `PATCH /meetings/{id}/schedule` takes its
+     minute/hour slot once `If-Match` and the participants have validated (before the stale and Google steps), and a refusal on the
+     daily distinct-address cap happens after the minute/hour slot was taken, so that refused call still uses a slot. Effect: a
+     burst of refused calls exhausts the budget a little sooner; nothing is ever written or sent for a refused call. Accepted as built.
+   - **c. Deactivation treats Google `refused` like `not_available` (T28, `calendar/deactivation.ts:141`).** When cancelling a
+     deactivated creator's event answers `refused` (other than 404/410, which are "already gone"), the meeting is cancelled in
+     Operai and the event is left to Google, as A7 says for an account that can no longer be acted on. This is the implementers'
+     reading of A7, **pending OWNER confirmation** at T64; the alternative is to retry `refused` like `unavailable` until the
+     1-hour window passes, then leave it to Google.
+   - **d. Recurrence detach is PERMANENT (spec A9 "no longer followed").** The stateless rule (amendment 2, T25) re-detached only
+     items that still carried `recurrence`/`recurringEventId`, so an event made recurring and then single again would be followed
+     again. Contract:
+     - `calendar_event.detachedAt DateTime?` (plain column add, migration `meetings-api/prisma/migrations/20261126150000_calendar_event_detached`:
+       `ALTER TABLE "calendar_event" ADD COLUMN "detachedAt" TIMESTAMP(3);` — no enum, so no two-migration split).
+     - Set once, by the sync, in the meeting's merge transaction when T25 answers `detach` (`UPDATE … SET "detachedAt" = now()
+       WHERE "meetingId" = ? AND "detachedAt" IS NULL`), with the existing single closed-code line; never cleared by any path.
+     - The merge's input gains `detached: boolean`; a detached event yields `ignore` before every other rule (after the non-draft
+       rule), whatever the item says (time, title, cancellation, answers). The sync's 410 path does not `events.get` detached
+       events.
+     - The view: `schedule.following = status === "draft" && detachedAt === null`; `can.editSchedule` is false for a detached
+       meeting; `PATCH /meetings/{id}/schedule` answers 409 `not_following` with no Google call (the stored etag no longer tracks
+       the event). Cancel and delete keep their rules (the creator may still cancel the event from Operai; delete of a future
+       draft still cancels it first). Reminders keep the Operai planned time.
+   - **e. § Security 8** names the identifiers that log lines may carry and the sync's in-memory pass over personal events (OWASP
+     I9); updated above.

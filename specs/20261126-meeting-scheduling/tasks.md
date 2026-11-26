@@ -342,6 +342,18 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/onError.test.ts`, `meetings-api/src/index.ts`
   - done when: `bun test src/onError.test.ts` passes alone and the full meetings-api `bun test` on a fresh DB shows no "matcher is already built" error; `app.onError` behaviour is unchanged (fixed title per status, never `err.message`)
 
+- [ ] T83: [BE] meetings-api permanent recurrence detach (plan § Amendments during implementation, 7 d): `calendar_event.detachedAt` (migration `20261126150000_calendar_event_detached`, plain column add), set once by the sync when T25 answers `detach` and never cleared; the merge takes `detached` and ignores every item of a detached event; the 410 path skips detached events; the view's `schedule.following` and `can.editSchedule` are false for a detached meeting and `PATCH /meetings/{id}/schedule` → 409 `not_following` with no Google call — refs: AC-5.1, AC-5.3, AC-5.6, AC-4.1 — deps: T2, T19, T25, T26, T70, T73, T81
+  - touch: `meetings-api/prisma/schema.prisma`, `meetings-api/prisma/migrations/20261126150000_calendar_event_detached/*`, `meetings-api/src/calendar/schema.calendar.test.ts`, `meetings-api/src/calendar/merge.ts`, `meetings-api/src/calendar/merge.test.ts`, `meetings-api/src/calendar/sync.ts`, `meetings-api/src/calendar/sync.test.ts`, `meetings-api/src/meetings/view.ts`, `meetings-api/src/meetings/view.test.ts`, `meetings-api/src/calendar/scheduleChange.ts`, `meetings-api/src/calendar/schedule.change.test.ts`
+  - done when: on a fresh `meetings_test` migrated with `bun run db:deploy` (the new migration applied after the two existing ones), `cd meetings-api && bun run typecheck && bun test src/calendar/merge.test.ts src/calendar/sync.test.ts src/meetings/view.test.ts src/calendar/schedule.change.test.ts src/calendar/schema.calendar.test.ts` passes: an event made recurring in the fake sets `detachedAt` once (one closed-code line); the same event made non-recurring again, then moved, retitled and cancelled in the fake, changes nothing in the meeting (still not followed); a second detach item does not move `detachedAt`; a 410 re-sync makes no `events.get` for the detached event; the view shows `following: false` and `can.editSchedule: false`; `PATCH …/schedule` → 409 `not_following` with zero fake calls; cancel still works; every existing merge and sync test passes unchanged; full `bun test` green except the known summarize flake
+
+- [ ] T84: [BE] cleanup from eval round 1: remove the duplicated comment line at `meetings-api/src/lib/db.ts:16-17`; add patch changesets for `@operai/accounting-api` and `@operai/hours-api` for T78's `problem.ts` titles (`412`, `501`, `504`, `titleFor`) — refs: AC-4.1 — deps: T76, T78
+  - touch: `meetings-api/src/lib/db.ts`, `.changeset/accounting-api-problem-titles.md`, `.changeset/hours-api-problem-titles.md`
+  - done when: `db.ts` carries the comment once and its code is unchanged (`git diff` shows one removed line); `mise run changeset:check` passes; `cd meetings-api && bun run typecheck` passes
+
+- [ ] T85: [DOC] designer: design.md F4 (~line 107) states the ratified D3 — in Add to calendar mode planned start and end start empty (no default offered); the § When card defaults stay "new" mode only (plan § Amendments during implementation, 6 D3) — refs: AC-7.1 — deps: none
+  - touch: `specs/20261126-meeting-scheduling/design.md`
+  - done when: F4 step 2 no longer mentions a default for add mode and reads that both times are empty; § When card and F4 agree; no other design.md line changes
+
 - [ ] T60: [QE] **OWNER-DEPENDENT** adopt the spike (release gate): T1's scrubbed recordings replace the hand-built contract fixtures, the default `MEETINGS_CALENDAR_SCOPES` is set to the pair the spike passed, and the plan note is linked from the runbook — refs: AC-1.7, AC-1.9, AC-8.4 — deps: T1, T4, T5, T59, T65
   - touch: `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `meetings-api/test-fixtures/google-calendar/*.json`, `meetings-api/test-fixtures/google-calendar/README.md`, `meetings-api/src/lib/env.ts`, `meetings-api/src/lib/env.test.ts`, `specs/20261126-meeting-scheduling/owner-steps.md`
   - done when: `cd meetings-api && bun test src/calendar/googleCalendar.contract.test.ts src/lib/env.test.ts` passes on the recorded fixtures (no hand-built fixture left, per the README); the default scope pair equals the plan note's; `owner-steps.md` names the same pair
@@ -360,7 +372,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/qe-manual.md`
   - done when: `qe-manual.md` records, dated, a pass for every M item with the observed push latency (≤ 5 min) and the granted scopes, and the owner's go for `MEETINGS_CALENDAR=on`
 
-- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82
+- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82, T83, T84, T85
   - touch: `specs/20261126-meeting-scheduling/qe-report.md`, `specs/20261126-meeting-scheduling/eval-report.md`, `specs/20261126-meeting-scheduling/spec.md`
   - done when: `/wellforge:done 20261126-meeting-scheduling` accepts the transition
 
@@ -377,7 +389,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
 ## Overlap check
 
 Computed over every pair of `touch:` lists, globs included (`*` within a path segment, `**` across). The effective
-order is `deps:` ∪ overlap. **71 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
+order is `deps:` ∪ overlap. **81 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
 Resolutions:
 
 **Merged (inseparable).** meetings-api's two migrations `20261126120000_scheduling_enums` and `20261126120100_meeting_scheduling`
@@ -400,6 +412,12 @@ and does not edit those registries again: T11, T13, T14, T16, T17, T18, T19, T20
 | `meetings-api/src/calendar/scheduleService.ts`, `routes/schedule.routes.ts` | T16 → T18 → T69 → T19 → T20 (T69: `scheduleService.ts` only) |
 | `meetings-api/src/calendar/scheduleRequests.ts`, `schedule.create.test.ts` | T16 → T69 |
 | `meetings-api/src/meetings/view.ts`, `view.test.ts` (fix round 2) | T9 → T10 → T73 |
+| `meetings-api/src/calendar/merge.ts`, `merge.test.ts` | T25 → T83 |
+| `meetings-api/src/calendar/sync.ts`, `sync.test.ts` | T26 → T70 → T81 → T83 |
+| `meetings-api/src/calendar/scheduleChange.ts`, `schedule.change.test.ts` | T19 → T70 → T83 |
+| `meetings-api/src/meetings/view.ts`, `view.test.ts` (eval round 1) | T73 → T83 |
+| `meetings-api/prisma/schema.prisma`, `src/calendar/schema.calendar.test.ts` | T2 → T83 |
+| `meetings-api/src/lib/db.ts` | T76 → T84 |
 | `meetings-api/src/calendar/routes/webhook.routes.ts`, `webhook.test.ts` | T23 → T70 → T74 |
 | `meetings-api/src/calendar/availability.ts`, `availability.test.ts`, `routes/availability.routes.ts` | T30 → T75 |
 | `meetings-api/src/logPrivacy.test.ts` | T31 → T71 → T76 |
@@ -495,6 +513,16 @@ Pairs (all ordered):
 - T39–T80: `meetings-ui/src/lib/scheduleErrors.ts`; `meetings-ui/src/lib/scheduleErrors.test.ts`; `meetings-ui/src/strings/* ~ meetings-ui/src/strings/schedule.ts`; `meetings-ui/src/strings.test.ts`
 - T51–T80: `meetings-ui/src/strings.test.ts`
 - T66–T80: `meetings-ui/src/lib/scheduleErrors.ts`; `meetings-ui/src/lib/scheduleErrors.test.ts`; `meetings-ui/src/strings/schedule.ts`; `meetings-ui/src/strings.test.ts`
+- T2–T83: `meetings-api/prisma/schema.prisma`; `meetings-api/src/calendar/schema.calendar.test.ts`
+- T9–T83: `meetings-api/src/meetings/view.ts`; `meetings-api/src/meetings/view.test.ts`
+- T10–T83: `meetings-api/src/meetings/view.ts`; `meetings-api/src/meetings/view.test.ts`
+- T19–T83: `meetings-api/src/calendar/scheduleChange.ts`; `meetings-api/src/calendar/schedule.change.test.ts`
+- T25–T83: `meetings-api/src/calendar/merge.ts`; `meetings-api/src/calendar/merge.test.ts`
+- T26–T83: `meetings-api/src/calendar/sync.ts`; `meetings-api/src/calendar/sync.test.ts`
+- T70–T83: `meetings-api/src/calendar/sync.ts`; `meetings-api/src/calendar/scheduleChange.ts`
+- T73–T83: `meetings-api/src/meetings/view.ts`; `meetings-api/src/meetings/view.test.ts`
+- T81–T83: `meetings-api/src/calendar/sync.test.ts`
+- T76–T84: `meetings-api/src/lib/db.ts`
 - T33–T34: `activities-api/src/activities/view.ts`
 - T35–T36: `crm-api/src/test-support/world.ts`
 - T42–T43: `meetings-ui/src/pages/SchedulePage.tsx`
@@ -534,7 +562,7 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-3.2 | T6, T21, T42 |
 | AC-3.3 | T6, T16 |
 | AC-3.4 | T16 |
-| AC-4.1 | T19, T44, T77, T78 |
+| AC-4.1 | T19, T44, T77, T78, T83, T84 |
 | AC-4.2 | T19, T44, T80 |
 | AC-4.3 | T2, T20, T45, T61, T63, T77 |
 | AC-4.4 | T20, T45, T61 |
@@ -542,12 +570,12 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-4.6 | T10, T19, T44, T46 |
 | AC-4.7 | T9, T20, T39, T46 |
 | AC-4.8 | T10, T48, T56 |
-| AC-5.1 | T1, T23, T24, T25, T26, T47, T59, T61, T63 |
+| AC-5.1 | T1, T23, T24, T25, T26, T47, T59, T61, T63, T83 |
 | AC-5.2 | T24, T25, T26, T47, T63 |
-| AC-5.3 | T24, T25, T26, T47 |
+| AC-5.3 | T24, T25, T26, T47, T83 |
 | AC-5.4 | T21, T24, T25, T26, T39, T46, T47, T57, T63 |
 | AC-5.5 | T19, T25, T26, T46 |
-| AC-5.6 | T25, T26 |
+| AC-5.6 | T25, T26, T83 |
 | AC-5.7 | T1, T3, T24, T27, T57 |
 | AC-5.8 | T5, T8, T23, T31, T58, T62, T74 |
 | AC-5.9 | T2, T3, T12, T25, T26 |
@@ -559,7 +587,7 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-6.6 | T2, T13, T20, T22, T32, T34, T38, T54, T55, T56, T57, T61, T62 |
 | AC-6.7 | T13, T22, T34, T54, T55 |
 | AC-6.8 | T11, T16, T34, T37, T55 |
-| AC-7.1 | T18, T44, T69 |
+| AC-7.1 | T18, T44, T69, T85 |
 | AC-7.2 | T18, T44, T46 |
 | AC-7.3 | T10, T15, T18, T43, T44 |
 | AC-8.1 | T8, T38, T50, T51, T61 |
