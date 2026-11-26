@@ -91,8 +91,8 @@ export interface FakeHost {
 }
 
 const NOTICE_KEYS = ["noticeId", "seq", "event", "meeting", "entity"] as const;
-const MEETING_KEYS = ["id", "title", "startsAt", "creatorId"] as const;
-const EVENTS = ["linked", "changed", "unlinked", "deleted"];
+const MEETING_KEYS = ["id", "title", "startsAt", "creatorId", "scheduled"] as const;
+const EVENTS = ["linked", "changed", "unlinked", "deleted", "cancelled"];
 
 const labels = (entity: { en: string; it: string }) => ({
   en: { app: "Widgets", entity: entity.en, visibilityHint: "and can see the widget's costs", noticeFailed: "The widget's activity could not be added" },

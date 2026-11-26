@@ -112,10 +112,12 @@ export interface HostNotice {
   readonly event: NoticeEventName;
   readonly meeting: {
     readonly id: string;
-    /** null for `unlinked` / `deleted`: nothing with a title survives a deletion (AC-4.6). */
+    /** null for `unlinked` / `cancelled` / `deleted`: nothing with a title survives a deletion (AC-4.6). */
     readonly title: string | null;
     readonly startsAt: string | null;
     readonly creatorId: string;
+    /** `linked` / `changed` of a scheduled meeting only; the key is omitted otherwise. */
+    readonly scheduled?: boolean;
   };
   readonly entity: { readonly type: string; readonly id: string };
 }

@@ -294,8 +294,8 @@ describe("until-delivered policy: unlinked and deleted", () => {
 });
 
 // ─── specs/20261126-meeting-scheduling T12 (AC-5.9, AC-6.4, AC-6.5, AC-10.2) ──────────────────────────────────────────
-// What reaches the host is asserted at the `send` seam, i.e. on the exact `HostNotice` handed to the client. The client's JSON
-// body and the fake host's strict key list are `hosts/client.ts` and `test-support/fakeHost.ts` (T11); see the report's DRIFT.
+// Most of it is asserted at the `send` seam (the exact `HostNotice` handed to the client); one test goes over the real client
+// and the fake host's strict body check.
 
 describe("scheduling: cancelled, company, scheduled, changed-only-when-different, until-delivered changes", () => {
   type Seen = { host: string; notice: Record<string, unknown> };
@@ -324,7 +324,9 @@ describe("scheduling: cancelled, company, scheduled, changed-only-when-different
       },
     });
   });
-  afterEach(() => setDeps(null));
+  // Back to what the kit installed (a service token, the kit's registry), not to nothing.
+  const kitTokens = { async getToken() { return "service-token"; }, invalidate() {} };
+  afterEach(() => setDeps({ tokens: kitTokens }));
 
   const DEAL = { app: "crm", entityType: "deal", entityId: "d1" } as const;
   const COMPANY = { app: "crm", entityType: "company", entityId: "c1" } as const;
@@ -471,10 +473,28 @@ describe("scheduling: cancelled, company, scheduled, changed-only-when-different
     }
   });
 
-  it("the retry route is a no-op for a cancelled meeting: nothing is sent and the failed notice stays", async () => {
+  it("over the real client and the fake crm host: cancelled has null title and start; scheduled: true rides linked and changed", async () => {
+    kit.fake.setEntity("company", "c1", { title: "Acme", href: "/crm/companies/c1" });
+    setDeps({ registry: (await import("./registry")).buildRegistry({ production: false, crmApiUrl: kit.fake.url }), tokens: kitTokens });
+    const m = await seed({ hostApp: "crm", hostEntityType: "company", hostEntityId: "c1" });
+    await deliverNotices([await record(m, { event: "linked", title: "Kick-off", startsAt: STARTS, scheduled: true }, COMPANY)]);
+    await deliverNotices([await record(m, { event: "changed", title: "Kick-off 2", startsAt: STARTS, scheduled: true }, COMPANY)]);
+    await deliverNotices([await record(m, { event: "cancelled" }, COMPANY)]);
+
+    expect(kit.fake.notices.map((n) => n.applied)).toEqual([true, true, true]);
+    const [linked, changed, cancelled] = kit.fake.notices.map((n) => n.body as { event: string; meeting: Record<string, unknown>; entity: unknown });
+    expect(linked!.meeting).toEqual({ id: m.id, title: "Kick-off", startsAt: "2026-11-05T09:00:00.000Z", creatorId: "creator", scheduled: true });
+    expect(changed!.meeting["scheduled"]).toBe(true);
+    expect(cancelled!.event).toBe("cancelled");
+    expect(cancelled!.meeting).toEqual({ id: m.id, title: null, startsAt: null, creatorId: "creator" });
+    expect(cancelled!.entity).toEqual({ type: "company", id: "c1" });
+    expect(await kit.db.hostNotice.count()).toBe(0);
+  });
+
+  it("the retry route answers 409 meeting_cancelled for a cancelled meeting: nothing is sent and the failed notice stays", async () => {
     const m = await seed();
     kit.fake.mode.notices = { status: 500 };
-    setDeps(null); // the real client and the fake host for this one
+    setDeps({ tokens: kitTokens }); // the real client and the fake host for this one
     const id = (await record(m, { event: "linked", title: "t", startsAt: STARTS }))!;
     await deliverNotices([id]);
     await kit.db.meeting.update({ where: { id: m.id }, data: { status: "cancelled", cancelledAt: new Date(), cancelledVia: "creator" } });
@@ -482,10 +502,14 @@ describe("scheduling: cancelled, company, scheduled, changed-only-when-different
     kit.fake.mode.notices = {};
 
     const res = await kit.call("creator", "POST", `/meetings/${m.id}/host-notice/retry`);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { code: string }).code).toBe("meeting_cancelled");
     expect(kit.fake.notices).toHaveLength(0);
     expect(await kit.db.hostNotice.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: "failed", attempts: 1 });
     await retryFailedNotices(m.id);
     expect(kit.fake.notices).toHaveLength(0);
+    // a stranger still gets the identical 404 before the guard
+    kit.grant("stranger", "access");
+    expect((await kit.call("stranger", "POST", `/meetings/${m.id}/host-notice/retry`)).status).toBe(404);
   });
 });

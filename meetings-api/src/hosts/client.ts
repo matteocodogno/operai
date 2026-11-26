@@ -267,6 +267,7 @@ export async function sendNotice(
       title: notice.meeting.title,
       startsAt: notice.meeting.startsAt,
       creatorId: notice.meeting.creatorId,
+      ...(notice.meeting.scheduled === undefined ? {} : { scheduled: notice.meeting.scheduled }),
     },
     entity: { type: notice.entity.type, id: notice.entity.id },
   });
