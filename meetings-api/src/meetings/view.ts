@@ -319,7 +319,8 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
             kind: "external" as const,
             name: p.externalName ?? "",
             organisation: p.externalOrganisation,
-            email: p.email,
+            // OWASP F5: an external's address goes to the creator and the Operai participants only; a host reader gets name and organisation.
+            email: role === "creator" || role === "participant" ? p.email : null,
             answer: answerView(p.answer),
           },
     ),

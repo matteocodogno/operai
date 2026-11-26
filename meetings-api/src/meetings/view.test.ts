@@ -565,6 +565,19 @@ describe("buildMeetingView: a scheduled meeting", () => {
     ]);
     expect(JSON.stringify(v)).not.toContain("pat.secret");
   });
+
+  it("an external's address is the creator's and an Operai participant's; a host reader gets email null with name and organisation (OWASP F5)", () => {
+    const participants = [{ id: "p2", userId: null, externalName: "Eve", externalOrganisation: "ACME", email: "eve@acme.test", answer: null }];
+    const emailFor = (role: "creator" | "participant" | "host_reader") => {
+      const v = buildMeetingView(input(scheduledDraft({ participants, role })), NOW);
+      return { v, external: v.participants[0] };
+    };
+    expect(emailFor("creator").external).toMatchObject({ email: "eve@acme.test" });
+    expect(emailFor("participant").external).toMatchObject({ email: "eve@acme.test" });
+    const reader = emailFor("host_reader");
+    expect(reader.external).toEqual({ id: "p2", kind: "external", name: "Eve", organisation: "ACME", email: null, answer: null });
+    expect(JSON.stringify(reader.v)).not.toContain("eve@acme.test");
+  });
 });
 
 // ─── loadMeetingView: the database, identities and the host ──────────────────
@@ -672,6 +685,22 @@ describe("loadMeetingView", () => {
     ]);
     expect(JSON.stringify(v)).not.toContain("pat@welld.ch");
     expect(scheduleEtag(v)).toEqual({ ETag: '"s7"' });
+  });
+
+  it("GET view: an external's address reaches the creator and an Operai participant, a host reader gets null (OWASP F5)", async () => {
+    const id = await seedScheduled({
+      hostVisible: true,
+      participants: {
+        create: [
+          { userId: "pat", addedBy: "creator", email: "pat@welld.ch" },
+          { externalName: "Eve", externalOrganisation: "ACME", email: "eve@acme.test", addedBy: "creator" },
+        ],
+      },
+    });
+    const external = async (who: string) => (await loadMeetingView(id, caller(who), NOW, deps)).participants.find((p) => p.kind === "external");
+    expect(await external("creator")).toMatchObject({ email: "eve@acme.test" });
+    expect(await external("pat")).toMatchObject({ email: "eve@acme.test" });
+    expect(await external("reader")).toMatchObject({ name: "Eve", organisation: "ACME", email: null });
   });
 
   it("a participant and a host reader read the same schedule and may not act on it", async () => {
