@@ -1,8 +1,9 @@
 /**
  * `GET /erase/meetings` (specs/20261104-meetings plan.md § API contracts → Erase; AC-4.7,
  * AC-4.8). The erase screen's search: any meeting by title, creator or date, and what it
- * returns is ONLY `{ id, title, startsAt, creator }`. No status, host, participant, count or
- * a word of content, and finding a meeting here opens nothing: every content route still
+ * returns is ONLY `{ id, title, startsAt, creator, status, scheduled, plannedEnd }`. The last three
+ * (scheduling AC-4.4, A8, design F7) let the delete dialog warn that a future scheduled draft's calendar event is
+ * cancelled first. No host, participant, count or a word of content, and finding a meeting here opens nothing: every content route still
  * answers the holder 404. Deleting uses `DELETE /meetings/:id`.
  *
  * `meeting:erase` is checked live and fails closed (`eraser`).
@@ -17,6 +18,7 @@ import { PAGE_SIZE, commonErrors, likeLiteral, pageOf, pageQuery, skipTake } fro
 import { resolveIdentities, toPersonRef, type PersonRef } from "../lib/identities";
 import { validationHook } from "../lib/problem";
 import { callerOf } from "../meetings/caller";
+import { derivedStatus, type DerivedStatus } from "../meetings/derived";
 
 const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
@@ -46,6 +48,9 @@ interface EraseRow {
   title: string;
   startsAt: string;
   creator: PersonRef;
+  status: DerivedStatus;
+  scheduled: boolean;
+  plannedEnd: string | null;
 }
 
 const searchMeetings = createRoute({
@@ -57,7 +62,7 @@ const searchMeetings = createRoute({
   request: { query: EraseQuery },
   responses: {
     200: {
-      description: "A page of { id, title, startsAt, creator }",
+      description: "A page of { id, title, startsAt, creator, status, scheduled, plannedEnd }",
       content: { "application/json": { schema: pageOf(z.custom<EraseRow>((v) => typeof v === "object" && v !== null).openapi({ type: "object" })) } },
     },
     401: commonErrors[401],
@@ -93,18 +98,37 @@ eraseRouter.openapi(searchMeetings, async (c) => {
     db.meeting.count({ where }),
     db.meeting.findMany({
       where,
-      select: { id: true, title: true, startsAt: true, creatorUserId: true },
+      select: {
+        id: true,
+        title: true,
+        startsAt: true,
+        creatorUserId: true,
+        status: true,
+        plannedEndsAt: true,
+        calendarEvent: { select: { meetingId: true } },
+        // Only a `recording` row is ever reinterpreted (`interrupted`), which needs its latest session.
+        sessions: {
+          orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+          take: 1,
+          select: { startedAt: true, lastChunkAt: true, lastBeatAt: true, paused: true, endedAt: true },
+        },
+      },
       orderBy: [{ startsAt: "desc" }, { id: "desc" }],
       ...skipTake(page),
     }),
   ]);
 
   const people = await resolveIdentities(caller.authorization, [...new Set(found.map((m) => m.creatorUserId))]);
+  const now = new Date();
   const items: EraseRow[] = found.map((m) => ({
     id: m.id,
     title: m.title,
     startsAt: m.startsAt.toISOString(),
     creator: toPersonRef(people.get(m.creatorUserId) ?? { id: m.creatorUserId, name: null, status: "unknown" }),
+    status: derivedStatus(m.status, m.sessions[0] ?? null, now),
+    scheduled: m.calendarEvent !== null,
+    // As the meeting view: the start is the safe reading of a scheduled meeting without an end.
+    plannedEnd: m.calendarEvent === null ? null : (m.plannedEndsAt ?? m.startsAt).toISOString(),
   }));
   return c.json({ items, total, page, pageSize: PAGE_SIZE as typeof PAGE_SIZE }, 200);
 });

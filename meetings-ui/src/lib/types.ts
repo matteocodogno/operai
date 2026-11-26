@@ -291,7 +291,16 @@ export type ConversationTurn = {
 
 // ─── Erase and the user directory ───────────────────────────────────────────
 
-export type EraseRow = { id: string; title: string; startsAt: string; creator: PersonRef }
+export type EraseRow = {
+  id: string
+  title: string
+  startsAt: string
+  creator: PersonRef
+  /** With `scheduled` and `plannedEnd`: what the delete dialog needs for its calendar line (AC-4.4, A8, design F7). */
+  status: DerivedStatus
+  scheduled: boolean
+  plannedEnd: string | null
+}
 
 /** `auth GET /authz/users/directory`; called WITHOUT `appId` for participants (plan G9, ADR 20261104-user-directory-gate-meetings-access). */
 export type DirectoryUser = { id: string; name: string | null; email: string; entity: string | null }

@@ -24,6 +24,7 @@ import type {
   InviteeCandidates,
   Meeting,
   MeetingCan,
+  EraseRow,
   MeetingRow,
   PersonRef,
   ScheduleState,
@@ -197,6 +198,17 @@ export const readyMeeting = (overrides: Partial<Meeting> = {}): Meeting =>
 /** A ready meeting seen by an Operai participant: nothing to change, everything to read. */
 export const participantMeeting = (overrides: Partial<Meeting> = {}): Meeting =>
   readyMeeting({ role: 'participant', can: CAN_NONE, ...overrides })
+
+export const eraseRow = (overrides: Partial<EraseRow> = {}): EraseRow => ({
+  id: 'm1',
+  title: 'Kick-off with Acme',
+  startsAt: '2026-11-03T09:30:00.000Z',
+  creator: ADA,
+  status: 'ready',
+  scheduled: false,
+  plannedEnd: null,
+  ...overrides,
+})
 
 export const meetingRow = (overrides: Partial<MeetingRow> = {}): MeetingRow => ({
   id: 'm1',

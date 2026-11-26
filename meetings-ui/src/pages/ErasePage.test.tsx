@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EraseRow } from '../lib/types'
 import { createAppRouter } from '../router'
 import { en } from '../strings'
-import { ADA, GONE, GRACE, fakeApi, page, problem } from '../test-support/fakeApi'
+import { GONE, eraseRow, GRACE, fakeApi, page, problem } from '../test-support/fakeApi'
 import type { FakeHandler } from '../test-support/fakeApi'
 
 const session = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -39,13 +39,7 @@ afterEach(() => {
 
 const t = en.erase
 
-const row = (overrides: Partial<EraseRow> = {}): EraseRow => ({
-  id: 'm1',
-  title: 'Kick-off with Acme',
-  startsAt: '2026-11-03T09:30:00.000Z',
-  creator: ADA,
-  ...overrides,
-})
+const row = eraseRow
 
 const DIRECTORY = {
   users: [
@@ -263,6 +257,29 @@ describe('ErasePage: deleting (AC-4.6, AC-5.12)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(api.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
     expect(screen.getByText('Kick-off with Acme')).not.toBeNull()
+  })
+
+  describe('the calendar line (AC-4.4, A8, design F7)', () => {
+    const FUTURE_END = new Date(Date.now() + 86_400_000).toISOString()
+    const PAST_END = '2026-11-03T10:00:00.000Z'
+
+    it('a future scheduled draft says its calendar event is cancelled first', async () => {
+      serve([row({ status: 'draft', scheduled: true, plannedEnd: FUTURE_END })])
+      await renderPage()
+      const dialog = await deleteRow()
+      expect(within(dialog).getByText(en.meeting.delete.calendarLine)).not.toBeNull()
+    })
+
+    it.each([
+      ['a scheduled draft whose planned end has passed', { status: 'draft', scheduled: true, plannedEnd: PAST_END }],
+      ['an unscheduled draft', { status: 'draft', scheduled: false, plannedEnd: null }],
+      ['a scheduled meeting that is no longer a draft', { status: 'ready', scheduled: true, plannedEnd: FUTURE_END }],
+    ] satisfies [string, Partial<EraseRow>][])('%s shows no calendar line', async (_name, overrides) => {
+      serve([row(overrides)])
+      await renderPage()
+      await deleteRow()
+      expect(screen.queryByText(en.meeting.delete.calendarLine)).toBeNull()
+    })
   })
 
   it('needs the acknowledgement; then the row goes, "Meeting deleted" is announced and focus lands on the table', async () => {

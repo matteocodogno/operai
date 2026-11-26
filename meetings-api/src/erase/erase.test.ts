@@ -37,7 +37,7 @@ describe("access", () => {
 });
 
 describe("what it shows (AC-4.7)", () => {
-  it("every person's meetings, newest first, as exactly { id, title, startsAt, creator }", async () => {
+  it("every person's meetings, newest first, as exactly { id, title, startsAt, creator, status, scheduled, plannedEnd }", async () => {
     const a = await seed("Older", "2026-10-01T09:00:00.000Z");
     const b = await seed("Newer", "2026-10-02T09:00:00.000Z", { creatorUserId: "bob", hostApp: "testhost", hostEntityType: "widget", hostEntityId: "w1", hostVisible: true });
     await kit.db.transcriptSegment.create({ data: { meetingId: b.id, ordinal: 0, text: "never shown" } });
@@ -48,11 +48,27 @@ describe("what it shows (AC-4.7)", () => {
     expect(Object.keys(body).sort()).toEqual(["items", "page", "pageSize", "total"]);
     expect(body).toMatchObject({ total: 2, page: 1, pageSize: 25 });
     expect(body["items"]).toEqual([
-      { id: b.id, title: "Newer", startsAt: "2026-10-02T09:00:00.000Z", creator: { id: "bob", name: "Name bob", status: "active" } },
-      { id: a.id, title: "Older", startsAt: "2026-10-01T09:00:00.000Z", creator: { id: "alice", name: "Name alice", status: "active" } },
+      { id: b.id, title: "Newer", startsAt: "2026-10-02T09:00:00.000Z", creator: { id: "bob", name: "Name bob", status: "active" }, status: "ready", scheduled: false, plannedEnd: null },
+      { id: a.id, title: "Older", startsAt: "2026-10-01T09:00:00.000Z", creator: { id: "alice", name: "Name alice", status: "active" }, status: "ready", scheduled: false, plannedEnd: null },
     ]);
-    for (const item of body["items"]) expect(Object.keys(item).sort()).toEqual(["creator", "id", "startsAt", "title"]);
+    for (const item of body["items"]) expect(Object.keys(item).sort()).toEqual(["creator", "id", "plannedEnd", "scheduled", "startsAt", "status", "title"]);
     expect(JSON.stringify(body)).not.toContain("never shown");
+  });
+
+  it("a scheduled draft carries scheduled: true, its planned end and the derived status; an unscheduled one does not (AC-4.4, A8)", async () => {
+    const sched = await seed("On the calendar", "2026-12-01T09:00:00.000Z", { status: "draft", plannedEndsAt: new Date("2026-12-01T10:00:00.000Z") });
+    await kit.db.calendarEvent.create({
+      data: { meetingId: sched.id, googleEventId: "evt-erase-1", organiserUserId: "alice", organiserEmail: "alice@x.test", timeZone: "Europe/Rome", conference: false, etag: '"e"', googleUpdatedAt: new Date() },
+    });
+    const plain = await seed("Plain draft", "2026-11-30T09:00:00.000Z", { status: "draft" });
+    const items = (await json(await search()))["items"] as Record<string, any>[];
+    expect(items.find((i) => i["id"] === sched.id)).toMatchObject({ status: "draft", scheduled: true, plannedEnd: "2026-12-01T10:00:00.000Z" });
+    expect(items.find((i) => i["id"] === plain.id)).toMatchObject({ status: "draft", scheduled: false, plannedEnd: null });
+  });
+
+  it("a recording with no live session reads interrupted, as everywhere else", async () => {
+    await seed("Dropped", "2026-10-03T09:00:00.000Z", { status: "recording" });
+    expect((await json(await search()))["items"][0].status).toBe("interrupted");
   });
 
   it("shows a deactivated creator as deleted, never by a stale name", async () => {
