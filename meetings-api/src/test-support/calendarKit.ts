@@ -1,6 +1,6 @@
 /**
  * Route-test kit for the calendar routes (specs/20261126-meeting-scheduling T16; extended only by the tasks after it: T18 added `formBody`,
- * `seedDraft` and `addToCalendar`).
+ * `seedDraft` and `addToCalendar`; T19 added `scheduled` and `changeSchedule`).
  *
  * `createCalendarKit()` is `routeKit` plus everything the scheduling routes reach, each faked at its edge:
  *
@@ -167,6 +167,33 @@ export async function createCalendarKit() {
     });
   }
 
+  /**
+   * A scheduled meeting made the way the app makes one: `POST /meetings/schedule` as `sub` with `validBody(over)` (a deal-hosted, online,
+   * one-hour meeting tomorrow). Returns the Meeting view (version 0); throws when the create was not a 201.
+   */
+  async function scheduled(over: Record<string, unknown> = {}, sub = "ann"): Promise<Record<string, any>> {
+    const res = await schedule(sub, validBody(over));
+    if (res.status !== 201) throw new Error(`the kit could not schedule a meeting: ${res.status} ${await res.text()}`);
+    return (await res.json()) as Record<string, any>;
+  }
+
+  /**
+   * `PATCH /meetings/{id}/schedule` as `sub` (null: no token). `If-Match` is `"s<options.version>"` (default 0, a meeting just scheduled;
+   * `null` sends none). `headers` are added last, so a test can override anything.
+   */
+  async function changeSchedule(
+    sub: string | null,
+    meetingId: string,
+    body: unknown,
+    options: { version?: number | null; headers?: Record<string, string> } = {},
+  ): Promise<Response> {
+    const version = options.version === undefined ? 0 : options.version;
+    return kit.call(sub, "PATCH", `/meetings/${meetingId}/schedule`, body, {
+      ...(version === null ? {} : { "If-Match": `"s${version}"` }),
+      ...options.headers,
+    });
+  }
+
   async function reset(): Promise<void> {
     await kit.reset();
     await kit.db.$executeRawUnsafe('TRUNCATE "schedule_request", "task_meeting_notice", "calendar_channel" CASCADE');
@@ -205,6 +232,8 @@ export async function createCalendarKit() {
     seedDraft,
     schedule,
     addToCalendar,
+    scheduled,
+    changeSchedule,
     reset,
   };
 }

@@ -189,7 +189,7 @@ function canonicalOf(request: ParsedScheduleRequest): string {
 
 // ─── The invitees ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-interface Invitee {
+export interface Invitee {
   readonly kind: "user" | "external";
   /** Lower-case: what is invited, and what the participant row stores. */
   readonly email: string;
@@ -205,7 +205,7 @@ interface Invitee {
  * external's address equal to an invited colleague's (or to the organiser's own) is `duplicate` (`is_creator`) on
  * `participants[i].email`.
  */
-async function inviteesOf(schedule: ValidSchedule, authorization: string, organiserEmail: string): Promise<Invitee[]> {
+export async function inviteesOf(schedule: ValidSchedule, authorization: string, organiserEmail: string): Promise<Invitee[]> {
   const userIds = schedule.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : []));
   const found = await resolveParticipantEmails(authorization, userIds);
   if (found.status === "identity_unavailable") throw identityUnavailable();
@@ -247,7 +247,21 @@ async function inviteesOf(schedule: ValidSchedule, authorization: string, organi
 // ─── Google ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Anything an access session throws that is not a closed `CalendarError` is a transient failure (the access layer already does this; belt and braces). */
-const asCalendarError = (error: unknown): CalendarError => (error instanceof CalendarError ? error : new CalendarError("unavailable"));
+export const asCalendarError = (error: unknown): CalendarError => (error instanceof CalendarError ? error : new CalendarError("unavailable"));
+
+/**
+ * What an event of Operai says in its description, whoever writes it (AC-3.1, AC-3.3): the recording notice in the meeting's language
+ * and the link. The suite's origin is the validated environment value, never a raw process variable. A change rewrites it too, so a
+ * language change reaches the invitees.
+ */
+export const eventDescription = (language: "en" | "it", meetingId: string): string =>
+  describe({ language, meetingId, ...(env.SUITE_PUBLIC_URL !== undefined ? { suitePublicUrl: env.SUITE_PUBLIC_URL } : {}) });
+
+/** The event's guests: the organiser (accepted) and every invitee, externals with their `displayName`. A patch of this list REPLACES the event's guests (AC-5.5). */
+export const attendeesOf = (organiserEmail: string, invitees: readonly Invitee[]): EventAttendee[] => [
+  { email: organiserEmail, responseStatus: "accepted" },
+  ...invitees.map((i): EventAttendee => (i.kind === "external" && i.name !== null ? { email: i.email, displayName: i.name } : { email: i.email })),
+];
 
 interface Landed {
   readonly etag: string;
@@ -444,25 +458,32 @@ function assertAddable(meeting: Addable): void {
   if (meeting.hostApp === null) throw noHost();
 }
 
-interface ParticipantRow {
+export interface ParticipantRow {
   readonly id: string;
   readonly userId: string | null;
   readonly externalName: string | null;
   readonly externalOrganisation: string | null;
+  /** The address that was invited, lower-case; `null` on a participant that was never invited. */
+  readonly email: string | null;
 }
 
 /**
  * Makes the meeting's participants the form's list, as the invitations that went out. A colleague already on the list keeps their row; an
  * external keeps theirs when the name and organisation are the same (the address is what the form completes); every other row goes, and a
- * new one is made for every other invitee. Every row ends with the address that was invited and `no_answer`. Returns the Operai users
- * that are new to the meeting.
+ * new one is made for every other invitee. Every row ends with the address that was invited. Returns the Operai users that are new to the
+ * meeting.
+ *
+ * `resetAnswers: true` (Add to calendar: the event is new, nobody has answered) ends every row at `no_answer`. `false` (a change, T19:
+ * Google keeps the answer of a guest that is still invited) keeps a kept row's answer, except where the invited ADDRESS of that row is a
+ * different one now (the answer was the old address's).
  */
-async function reconcileParticipants(
+export async function reconcileParticipants(
   tx: Prisma.TransactionClient,
   meetingId: string,
   current: readonly ParticipantRow[],
   invitees: readonly Invitee[],
   actorId: string,
+  resetAnswers = true,
 ): Promise<string[]> {
   const kept = new Map<string, Invitee>();
   const fresh: Invitee[] = [];
@@ -483,8 +504,13 @@ async function reconcileParticipants(
   await tx.meetingParticipant.deleteMany({ where: { meetingId, id: { notIn: [...kept.keys()] } } });
   // Cleared first, so two rows swapping addresses never meet at the unique address index.
   await tx.meetingParticipant.updateMany({ where: { meetingId, id: { in: [...kept.keys()] } }, data: { email: null } });
+  const rowById = new Map(current.map((r) => [r.id, r]));
   for (const [id, invitee] of kept) {
-    await tx.meetingParticipant.update({ where: { id }, data: { email: invitee.email, answer: "no_answer", answeredAt: null } });
+    const reset = resetAnswers || rowById.get(id)?.email !== invitee.email;
+    await tx.meetingParticipant.update({
+      where: { id },
+      data: { email: invitee.email, ...(reset ? { answer: "no_answer" as const, answeredAt: null } : {}) },
+    });
   }
   // Operai users first, then externals, each in the order given.
   for (const kind of ["user", "external"] as const) {
@@ -530,7 +556,7 @@ async function addRows(input: AddInput): Promise<Committed> {
         hostEntityType: true,
         hostEntityId: true,
         calendarEvent: { select: { meetingId: true } },
-        participants: { select: { id: true, userId: true, externalName: true, externalOrganisation: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+        participants: { select: { id: true, userId: true, externalName: true, externalOrganisation: true, email: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       },
     });
     assertAddable(current);
@@ -644,19 +670,14 @@ interface Placement {
 async function placeEvent(placement: Placement): Promise<ScheduleOutcome> {
   const { session, claim, schedule, invitees, organiserEmail, actorId, clock } = placement;
 
-  const attendees: EventAttendee[] = [
-    { email: organiserEmail, responseStatus: "accepted" },
-    ...invitees.map((i): EventAttendee => (i.kind === "external" && i.name !== null ? { email: i.email, displayName: i.name } : { email: i.email })),
-  ];
   const landed = await landEvent(session, claim, {
     id: claim.googleEventId,
     summary: schedule.title,
-    // The recording notice in the meeting's language and the link: nothing else of the meeting (AC-3.1, AC-3.3). The suite's origin is
-    // the validated environment value, never a raw process variable.
-    description: describe({ language: schedule.language, meetingId: claim.meetingId, ...(env.SUITE_PUBLIC_URL !== undefined ? { suitePublicUrl: env.SUITE_PUBLIC_URL } : {}) }),
+    // The recording notice in the meeting's language and the link: nothing else of the meeting (AC-3.1, AC-3.3).
+    description: eventDescription(schedule.language, claim.meetingId),
     start: { dateTime: schedule.plannedStart.toISOString(), timeZone: schedule.timeZone },
     end: { dateTime: schedule.plannedEnd.toISOString(), timeZone: schedule.timeZone },
-    attendees,
+    attendees: attendeesOf(organiserEmail, invitees),
     guestsCanInviteOthers: false,
     guestsCanModify: false,
     // `operaiRequestId` names this request's insert (the 409 resume check and the recovery job decide "ours" on it); `operaiMeetingId`
