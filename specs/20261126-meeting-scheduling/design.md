@@ -104,7 +104,7 @@ Success exits are named; error exits are in § Screens & states.
 ### F4. Add an existing draft to the calendar (US-7)
 1. Meeting page of a draft with a host and no event, creator -> header action **Add to calendar** (absent otherwise, AC-7.2).
 2. `/meetings/m/$id/schedule`: the page loads the meeting and opens the F1 form with title, format, language, participants and host
-   prefilled; the host is read-only; planned start / end are empty (default offered: next full hour, one hour).
+   prefilled; the host is read-only; planned start / end are both empty, no default offered (D3, plan amendment 6).
 3. Any external participant with no email shows an inline "Email needed" field in its row (or Remove); submit with any left empty
    is refused with the error summary naming each (AC-7.3).
 4. Success: back on the meeting page, now scheduled. The origin-task link is not applicable (an existing meeting has none).
