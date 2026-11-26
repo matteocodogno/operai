@@ -33,6 +33,8 @@ describe('createAppRouter (basepath /meetings)', () => {
     ['/meetings/schedule?hostApp=crm&hostType=deal&hostId=d1&title=Kick-off&originApp=crm&originTask=t1', 'meetings-schedule-page'],
     ['/meetings/m/abc', 'meetings-meeting-page'],
     ['/meetings/m/abc/schedule', 'meetings-schedule-page'],
+    ['/meetings/calendar', 'meetings-calendar-page'],
+    ['/meetings/calendar?view=day&date=2026-12-03', 'meetings-calendar-page'],
     ['/meetings/templates', 'meetings-templates-page'],
     ['/meetings/templates/new', 'meetings-template-editor-page'],
     ['/meetings/templates/t1', 'meetings-template-view-page'],

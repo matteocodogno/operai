@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
 import type { RouteComponent, RouterHistory } from '@tanstack/react-router'
+import CalendarPage from './pages/CalendarPage'
 import ErasePage from './pages/ErasePage'
 import MeetingPage from './pages/MeetingPage'
 import MeetingsListPage from './pages/MeetingsListPage'
@@ -22,7 +23,7 @@ import TemplateViewPage from './pages/TemplateViewPage'
  *   /schedule                  Schedule meeting (new)
  *   /m/$id                     Meeting page             /templates/$id        Template view
  *   /m/$id/schedule            Add to calendar / Edit   /templates/$id/edit   Template editor
- *                                                       /erase                Erase (meeting:erase)
+ *   /calendar                  Calendar (?view&date)    /erase                Erase (meeting:erase)
  *
  * `./MyMeetings`, basepath `/my-meetings` (UNGATED, ADR 20261006-ungated-second-federated-entry-of-a-gated-remote; every signed-in user): `/` and `/m/$id`.
  *
@@ -56,6 +57,12 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
     path: '/m/$id',
     component: () => <MeetingPage listPath="/meetings" />,
   })
+  // The viewer's own week or day (T50): `?view=week|day&date=YYYY-MM-DD`; gated tool only, like the schedule pages.
+  const calendarRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/calendar',
+    component: CalendarPage,
+  })
   const templatesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/templates', component: TemplatesPage })
   const templateNewRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -80,6 +87,7 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
     scheduleRoute,
     meetingRoute,
     meetingScheduleRoute,
+    calendarRoute,
     templatesRoute,
     templateNewRoute,
     templateRoute,

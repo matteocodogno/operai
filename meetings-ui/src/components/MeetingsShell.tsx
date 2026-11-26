@@ -26,6 +26,9 @@ export default function MeetingsShell() {
           <Link to="/" activeOptions={{ exact: true }} className={tabLinkClassName}>
             {strings.nav.tabs.meetings}
           </Link>
+          <Link to="/calendar" className={tabLinkClassName}>
+            {strings.nav.tabs.calendar}
+          </Link>
           <Link to="/templates" className={tabLinkClassName}>
             {strings.nav.tabs.templates}
           </Link>
