@@ -9,8 +9,9 @@ import { formatDate } from '@operai/ui'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ComponentProps } from 'react'
 import { en } from '../../strings'
-import { ADA, GONE, fakeApi, problem, readyMeeting } from '../../test-support/fakeApi'
+import { ADA, GONE, fakeApi, problem, readyMeeting, scheduledMeeting } from '../../test-support/fakeApi'
 import DeleteMeetingDialog from './DeleteMeetingDialog'
 
 const session = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -27,11 +28,12 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
 })
 
 const t = en.erase.delete
 
-const open = (meeting = readyMeeting()) => {
+const open = (meeting: ComponentProps<typeof DeleteMeetingDialog>['meeting'] = readyMeeting()) => {
   const onClose = vi.fn()
   const onDeleted = vi.fn()
   render(<DeleteMeetingDialog meeting={meeting} onClose={onClose} onDeleted={onDeleted} />)
@@ -149,5 +151,95 @@ describe('DeleteMeetingDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: en.common.cancel }))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(api).not.toHaveBeenCalled()
+  })
+  describe('a scheduled meeting (AC-4.4, D14, A3)', () => {
+    const calendarLine = en.meeting.delete.calendarLine
+
+    // The fixtures plan 2026-12-01 09:00 to 10:00; "now" is fixed so past and future do not depend on the clock.
+    const at = (iso: string) => vi.useFakeTimers({ now: new Date(iso), toFake: ['Date'] })
+
+    it('a future scheduled draft says its calendar event is cancelled and Google tells the invitees', () => {
+      at('2026-11-26T12:00:00.000Z')
+      open(scheduledMeeting())
+      const dialog = screen.getByRole('alertdialog', { name: t.title })
+      expect(within(dialog).getByText(calendarLine)).not.toBeNull()
+      expect(within(dialog).getByText(t.cannotUndo)).not.toBeNull()
+    })
+
+    it('a scheduled draft whose planned end has passed shows no calendar line', () => {
+      at('2026-12-01T10:00:00.000Z')
+      open(scheduledMeeting())
+      expect(screen.queryByText(calendarLine)).toBeNull()
+    })
+
+    it('a scheduled meeting that is no longer a draft shows no calendar line', () => {
+      at('2026-11-26T12:00:00.000Z')
+      for (const status of ['ready', 'processing', 'recording', 'cancelled'] as const) {
+        const { unmount } = render(
+          <DeleteMeetingDialog meeting={scheduledMeeting({ status })} onClose={vi.fn()} onDeleted={vi.fn()} />,
+        )
+        expect(screen.queryByText(calendarLine)).toBeNull()
+        unmount()
+      }
+    })
+
+    it('an unscheduled draft, and a row that does not carry the schedule, show no calendar line', () => {
+      at('2026-11-26T12:00:00.000Z')
+      const { unmount } = render(
+        <DeleteMeetingDialog meeting={readyMeeting({ status: 'draft' })} onClose={vi.fn()} onDeleted={vi.fn()} />,
+      )
+      expect(screen.queryByText(calendarLine)).toBeNull()
+      unmount()
+      open({ id: 'm1', title: 'Kick-off with Acme', startsAt: '2026-12-01T09:00:00.000Z', creator: ADA })
+      expect(screen.queryByText(calendarLine)).toBeNull()
+    })
+
+    it.each([
+      [503, 'calendar_unavailable'],
+      [502, 'calendar_refused'],
+    ])('a %s %s keeps the dialog open and says nothing was deleted (A3)', async (status, code) => {
+      at('2026-11-26T12:00:00.000Z')
+      session.apiFetch.mockImplementation(
+        fakeApi({ 'DELETE /meetings/:id': () => ({ status, body: problem(status, code) }) }),
+      )
+      const { onDeleted, onClose } = open(scheduledMeeting())
+      await acknowledge()
+      await userEvent.click(confirm())
+
+      expect(await screen.findByText(en.meeting.delete.calendarFailed)).not.toBeNull()
+      expect(en.meeting.delete.calendarFailed).toContain('Nothing was deleted')
+      expect(onDeleted).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+      expect(screen.getByRole('alertdialog', { name: t.title })).not.toBeNull()
+    })
+
+    it('the erase path words a Google failure the same way even without the schedule on the row (A8)', async () => {
+      session.apiFetch.mockImplementation(
+        fakeApi({ 'DELETE /meetings/:id': () => ({ status: 503, body: problem(503, 'calendar_unavailable') }) }),
+      )
+      const { onDeleted } = open({ id: 'm1', title: 'Kick-off', startsAt: '2026-12-01T09:00:00.000Z', creator: ADA })
+      await acknowledge()
+      await userEvent.click(confirm())
+      expect(await screen.findByText(en.meeting.delete.calendarFailed)).not.toBeNull()
+      expect(onDeleted).not.toHaveBeenCalled()
+    })
+
+    it('after a failure a retry deletes the meeting', async () => {
+      at('2026-11-26T12:00:00.000Z')
+      let failing = true
+      session.apiFetch.mockImplementation(
+        fakeApi({
+          'DELETE /meetings/:id': () =>
+            failing ? { status: 503, body: problem(503, 'calendar_unavailable') } : { status: 204 },
+        }),
+      )
+      const { onDeleted } = open(scheduledMeeting())
+      await acknowledge()
+      await userEvent.click(confirm())
+      expect(await screen.findByText(en.meeting.delete.calendarFailed)).not.toBeNull()
+      failing = false
+      await userEvent.click(confirm())
+      await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))
+    })
   })
 })

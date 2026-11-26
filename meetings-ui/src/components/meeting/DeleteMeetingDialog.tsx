@@ -1,8 +1,8 @@
 import { ConfirmDialog, formatDate } from '@operai/ui'
 import { useState } from 'react'
 import { ApiError } from '../../lib/api'
-import { errorMessage } from '../../lib/errors'
 import { deleteMeeting } from '../../lib/meetingsApi'
+import { scheduleErrorMessage } from '../../lib/scheduleErrors'
 import type { Meeting } from '../../lib/types'
 import { strings } from '../../strings'
 
@@ -11,7 +11,12 @@ export type DeleteMeetingDialogProps = {
    * What the dialog names: id, title, date and creator. A full `Meeting` fits, and so does a row of
    * the erase screen, which never has the content (AC-4.7).
    */
-  meeting: Pick<Meeting, 'id' | 'title' | 'startsAt' | 'creator'>
+  meeting: Pick<Meeting, 'id' | 'title' | 'startsAt' | 'creator'> &
+    /**
+     * What decides the calendar line (AC-4.4). Absent, as on an erase row that does not carry them, the dialog does not
+     * mention the calendar; the server still cancels the event first and answers 502/503 when it cannot.
+     */
+    Partial<Pick<Meeting, 'status' | 'scheduled' | 'plannedEnd'>>
   onClose: () => void
   /** The meeting is gone: the page leaves it for the list. */
   onDeleted: () => void
@@ -24,11 +29,22 @@ export type DeleteMeetingDialogProps = {
  * loss also hits other people's copies and cannot be undone. A storage failure (`503
  * storage_unavailable`) means nothing was deleted: the message shows inline and the dialog stays. A
  * meeting that is already gone (404) is a success: the goal, it not existing, is met.
+ *
+ * A scheduled draft whose planned end is still in the future has its calendar event cancelled first, and Google tells
+ * the invitees (D14, AC-4.4): the dialog says so in one line. When Google cannot be reached or refuses (503/502) nothing
+ * was deleted and the dialog stays open to try again (A3). A past or non-draft scheduled meeting leaves its event alone
+ * and the dialog does not mention the calendar.
  */
 export default function DeleteMeetingDialog({ meeting, onClose, onDeleted }: DeleteMeetingDialogProps) {
   const t = strings.erase.delete
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const { status, scheduled, plannedEnd } = meeting
+  // The moment the dialog opened: the line must not change under a person who is reading it.
+  const [openedAt] = useState(() => Date.now())
+  const cancelsEvent =
+    scheduled === true && status === 'draft' && typeof plannedEnd === 'string' && Date.parse(plannedEnd) > openedAt
 
   const creator =
     meeting.creator.name ??
@@ -42,7 +58,7 @@ export default function DeleteMeetingDialog({ meeting, onClose, onDeleted }: Del
       onDeleted()
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 404) onDeleted()
-      else setError(errorMessage(failure))
+      else setError(scheduleErrorMessage(failure, 'delete'))
     } finally {
       setBusy(false)
     }
@@ -70,6 +86,7 @@ export default function DeleteMeetingDialog({ meeting, onClose, onDeleted }: Del
           <li key={item}>{item}</li>
         ))}
       </ul>
+      {cancelsEvent && <p className="mt-2">{strings.meeting.delete.calendarLine}</p>}
       <p className="mt-2">{t.cannotUndo}</p>
     </ConfirmDialog>
   )
