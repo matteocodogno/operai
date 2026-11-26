@@ -1,6 +1,6 @@
 /**
  * Route-test kit for the calendar routes (specs/20261126-meeting-scheduling T16; extended only by the tasks after it: T18 added `formBody`,
- * `seedDraft` and `addToCalendar`; T19 added `scheduled` and `changeSchedule`; T20 added `cancel`).
+ * `seedDraft` and `addToCalendar`; T19 added `scheduled` and `changeSchedule`; T20 added `cancel`; T26 added `openChannel` and `sync`).
  *
  * `createCalendarKit()` is `routeKit` plus everything the scheduling routes reach, each faked at its edge:
  *
@@ -199,6 +199,26 @@ export async function createCalendarKit() {
     return kit.call(sub, "POST", `/meetings/${meetingId}/cancel`, undefined, options.headers ?? {});
   }
 
+  /**
+   * `sub`'s watch channel, opened the way the channel job opens it (T24): the fake's first sync token is read BEFORE the channel is
+   * created, so whatever happens in Google afterwards is in the next list. Returns the stored `calendar_channel` row.
+   */
+  async function openChannel(sub = "ann") {
+    const { ensureChannel } = await import("../calendar/channels");
+    const answer = await ensureChannel(
+      { organiserUserId: sub, organiserEmail: `${sub}@${KIT_DOMAIN}` },
+      { webhookUrl: "https://meetings-api.test.example/google/calendar/v1/notifications" },
+    );
+    if (answer === "failed") throw new Error(`the kit could not open a channel for ${sub}`);
+    return kit.db.calendarChannel.findFirstOrThrow({ where: { organiserUserId: sub, state: "active" } });
+  }
+
+  /** One `calendar_sync` run for the channel (T26), as the job runs it, over the kit's fake Google. */
+  async function sync(channelId: string, deps: { now?: () => Date; pageSize?: number } = {}) {
+    const { syncChannel } = await import("../calendar/sync");
+    return syncChannel(channelId, deps);
+  }
+
   async function reset(): Promise<void> {
     await kit.reset();
     await kit.db.$executeRawUnsafe('TRUNCATE "schedule_request", "task_meeting_notice", "calendar_channel" CASCADE');
@@ -240,6 +260,8 @@ export async function createCalendarKit() {
     scheduled,
     changeSchedule,
     cancel,
+    openChannel,
+    sync,
     reset,
   };
 }
