@@ -390,8 +390,8 @@ describe("the claim and its lease", () => {
     expect(live()).toHaveLength(1);
   });
 
-  it("requests older than a day are deleted when a new one is claimed; younger ones stay", async () => {
-    const mk = (key: string, ageMs: number) =>
+  it("done requests older than a day are deleted when a new one is claimed; younger and pending ones stay", async () => {
+    const mk = (key: string, ageMs: number, state: "done" | "pending" = "done") =>
       kit.db.scheduleRequest.create({
         data: {
           creatorUserId: "zoe",
@@ -400,15 +400,17 @@ describe("the claim and its lease", () => {
           meetingId: newMeetingId(),
           googleEventId: googleEventIdFor("zoe", key),
           organiserEmail: "zoe@x.test",
-          state: "done",
+          state,
           createdAt: new Date(Date.now() - ageMs),
         },
       });
     await mk("old", REQUEST_TTL_MS + 60_000);
     await mk("young", REQUEST_TTL_MS - 3_600_000);
+    await mk("old-pending", REQUEST_TTL_MS + 60_000, "pending");
     expect((await send()).status).toBe(201);
     const keys = (await kit.db.scheduleRequest.findMany({ select: { idempotencyKey: true } })).map((r) => r.idempotencyKey).sort();
-    expect(keys).toEqual([KEY, "young"].sort());
+    // a done row past 24 h goes; a pending one stays for the recovery / operator (OWASP F2)
+    expect(keys).toEqual([KEY, "old-pending", "young"].sort());
   });
 });
 

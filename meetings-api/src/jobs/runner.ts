@@ -39,7 +39,7 @@
  */
 
 import { Client } from "pg";
-import { assertJobKindEnabled } from "../calendar/featureSwitch";
+import { assertJobKindEnabled } from "../calendar/jobSwitch";
 import { Prisma, type JobKind, type PrismaClient } from "../lib/generated/prisma/client";
 
 export const JOBS_CHANNEL = "meetings_jobs";

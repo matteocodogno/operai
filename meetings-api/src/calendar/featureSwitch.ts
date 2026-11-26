@@ -26,47 +26,14 @@ import { createMiddleware } from "hono/factory";
 import { MEETINGS_ACCESS, holds, selfScoped } from "../auth/guards";
 import { authzMiddleware, type AuthzVariables } from "../auth/authz.middleware";
 import { jwtMiddleware } from "../auth/jwt.middleware";
-import { env } from "../lib/env";
-import type { JobKind } from "../lib/generated/prisma/client";
+import { calendarEnabled } from "./jobSwitch";
 import { problem } from "../lib/problem";
 
 // ─── The switch ──────────────────────────────────────────────────────────────
 
-let override: boolean | null = null;
-
-/** Whether the calendar feature is on. Read per call, so a test can flip it (`setCalendarSwitchForTests`). */
-export const calendarEnabled = (): boolean => (override ?? env.MEETINGS_CALENDAR === "on");
-
-/** Tests only: `true` / `false` replaces the environment's value, `null` restores it. */
-export function setCalendarSwitchForTests(on: boolean | null): void {
-  override = on;
-}
-
-/** The job kinds that exist only for scheduling (T2). With the switch off none is enqueued. */
-export const CALENDAR_JOB_KINDS = [
-  "schedule_recovery",
-  "calendar_sync",
-  "calendar_reconcile",
-  "calendar_channels",
-  "calendar_deactivation",
-  "meeting_reminder",
-  "deliver_task_notice",
-] as const satisfies readonly JobKind[];
-
-const CALENDAR_JOB_KIND_SET: ReadonlySet<string> = new Set(CALENDAR_JOB_KINDS);
-
-/** Thrown by `assertJobKindEnabled`; a code path that reaches it with the switch off is a bug, not a user error. */
-export class CalendarSwitchedOffError extends Error {
-  constructor(readonly kind: JobKind) {
-    super(`calendar is switched off: no ${kind} job is enqueued`);
-    this.name = "CalendarSwitchedOffError";
-  }
-}
-
-/** Refuses a scheduling job kind while the switch is off (called by `enqueueJob`; the four original kinds always pass). */
-export function assertJobKindEnabled(kind: JobKind): void {
-  if (CALENDAR_JOB_KIND_SET.has(kind) && !calendarEnabled()) throw new CalendarSwitchedOffError(kind);
-}
+// The switch itself lives in `jobSwitch.ts`, which has no auth import: the job runner needs `assertJobKindEnabled` and must not
+// pull the JWT middleware at import (QE D1). Re-exported here so every existing importer keeps working.
+export { CALENDAR_JOB_KINDS, CalendarSwitchedOffError, assertJobKindEnabled, calendarEnabled, setCalendarSwitchForTests } from "./jobSwitch";
 
 // ─── Answers ─────────────────────────────────────────────────────────────────
 

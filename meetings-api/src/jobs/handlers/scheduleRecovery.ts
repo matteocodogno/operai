@@ -36,11 +36,14 @@ import { PermanentJobError, TransientJobError, enqueueJob, type JobContext, type
  *      once, for an operator (R4). A failure no retry can mend (the account is not available, Google refuses) fails at once, with the
  *      same line.
  *
- * Nothing here logs an address, a title, an id or Google's text.
+ * Nothing here logs an address, a title or Google's text; the give-up line carries the request id and nothing else (OWASP F2).
  */
 
 /** The one line an operator alerts on: the event of a failed create could not be taken back. No identifiers (R4). */
 export const ORPHAN_NOT_REMOVED = "[calendar] orphan event NOT removed";
+
+/** The give-up line: the closed code plus the request id, so an operator can find the pending row (OWASP F2). Never an address, title or Google text. */
+export const orphanNotRemovedLine = (requestId: string): string => `${ORPHAN_NOT_REMOVED} request=${requestId}`;
 
 export interface ScheduleRecoveryDeps {
   readonly db?: typeof defaultDb;
@@ -90,7 +93,7 @@ export function createScheduleRecovery(deps: ScheduleRecoveryDeps = {}): JobHand
     const closeOver = (): void => {
       if (closedLineLogged) return;
       closedLineLogged = true;
-      console.error(ORPHAN_NOT_REMOVED);
+      console.error(orphanNotRemovedLine(requestId));
     };
     /** A Google failure: release the lease, then retry (transient) or fail at once (not available / refused). */
     const failed = async (error: CalendarError): Promise<never> => {

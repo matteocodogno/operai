@@ -382,7 +382,7 @@ const { resetPreflightForTests } = await import("./calendar/routes/preflight.rou
 const { resetWebhookLimitsForTests, WEBHOOK_PER_SOURCE_PER_MINUTE } = await import("./calendar/routes/webhook.routes");
 const { createCalendarAccess, buildCalendarClient } = await import("./calendar/access");
 const { createMeetingReminder } = await import("./jobs/handlers/meetingReminder");
-const { createScheduleRecovery, ORPHAN_NOT_REMOVED } = await import("./jobs/handlers/scheduleRecovery");
+const { createScheduleRecovery, orphanNotRemovedLine } = await import("./jobs/handlers/scheduleRecovery");
 const { EVENT_LEFT_TO_GOOGLE, runDeactivation } = await import("./calendar/deactivation");
 const { calendarSync } = await import("./jobs/handlers/calendarSync");
 const { deliverTaskNotice } = await import("./jobs/handlers/deliverTaskNotice");
@@ -1124,10 +1124,11 @@ describe("calendar: schedule_recovery (AC-1.5, AC-1.6; T17's closed line)", () =
       await cal.db.scheduleRequest.deleteMany({});
       await cal.db.meetingJob.deleteMany({ where: { kind: "schedule_recovery" } });
       await orphan(crypto.randomUUID());
+      const [pending] = await cal.db.scheduleRequest.findMany({ select: { id: true } });
       captured.length = 0;
       await recover([...failure] as never);
-      // Not vacuous: each failing recovery ends with the one closed line, exactly.
-      expect(captured.filter((line) => line === ORPHAN_NOT_REMOVED).length, `${failure.join(" ")}`).toBe(1);
+      // Not vacuous: each failing recovery ends with the one closed line, exactly: the closed code and `request=<id>` (OWASP F2).
+      expect(captured.filter((line) => line === orphanNotRemovedLine(pending!.id)).length, `${failure.join(" ")}`).toBe(1);
       await expectClean();
     }
     // an orphan that is not ours is left alone, and the plain-throwing and hostile Google behind the job

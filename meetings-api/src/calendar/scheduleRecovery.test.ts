@@ -9,7 +9,7 @@ const kit = await createCalendarKit();
 // The calendar modules pull in the JWT middleware: they load after the kit installed the auth mocks.
 const { createCalendarAccess, setCalendarAccessForTests } = await import("./access");
 const { createRunner } = await import("../jobs/runner");
-const { createScheduleRecovery, ORPHAN_NOT_REMOVED } = await import("../jobs/handlers/scheduleRecovery");
+const { createScheduleRecovery, ORPHAN_NOT_REMOVED, orphanNotRemovedLine } = await import("../jobs/handlers/scheduleRecovery");
 const { SCHEDULE_LEASE_MS, RECOVERY_DELAY_MS, googleEventIdFor } = await import("./scheduleRequests");
 
 type Json = Record<string, any>;
@@ -382,16 +382,17 @@ describe("Google fails (AC-1.5)", () => {
     expect(live()).toHaveLength(1);
     expect(await kit.db.scheduleRequest.findFirstOrThrow()).toMatchObject({ id: request.id, state: "pending", leaseUntil: null });
 
-    expect(logged.filter((l) => l === ORPHAN_NOT_REMOVED)).toHaveLength(1);
+    expect(logged.filter((l) => l === orphanNotRemovedLine(request.id))).toHaveLength(1);
+    expect(orphanNotRemovedLine(request.id)).toBe(`[calendar] orphan event NOT removed request=${request.id}`);
     expect(ORPHAN_NOT_REMOVED).toBe("[calendar] orphan event NOT removed");
-    const text = logged.join("\n");
+    const text = logged.join("\n").replace(`request=${request.id}`, "");
     for (const secret of [ORGANISER, "x.test", SECRET_TITLE, request.googleEventId, request.meetingId, request.id, request.creatorUserId, request.idempotencyKey]) {
       expect(text).not.toContain(secret);
     }
   });
 
   it("a failing delete retries the same way; the third failure logs the closed line", async () => {
-    await orphan();
+    const request = await orphan();
     logged.length = 0;
     for (let i = 0; i < 3; i++) kit.google.inject("deleteEvent", "unavailable");
     const at = afterDelay();
@@ -400,7 +401,7 @@ describe("Google fails (AC-1.5)", () => {
     expect((await jobs())[0]).toMatchObject({ state: "failed", attempts: 3 });
     expect(live()).toHaveLength(1);
     expect(await kit.db.scheduleRequest.findFirstOrThrow()).toMatchObject({ state: "pending", leaseUntil: null });
-    expect(logged.filter((l) => l === ORPHAN_NOT_REMOVED)).toHaveLength(1);
+    expect(logged.filter((l) => l === orphanNotRemovedLine(request.id))).toHaveLength(1);
   });
 
   it("a transient error that clears on the second try deletes the event and logs no closed line", async () => {
@@ -427,12 +428,12 @@ describe("Google fails (AC-1.5)", () => {
   });
 
   it("an account that is not available (or a refusal) cannot be mended by retrying: it fails at once and logs the line", async () => {
-    await orphan();
+    const request = await orphan();
     logged.length = 0;
     kit.google.inject("getEvent", "not_available");
     await runAt(afterDelay());
     expect((await jobs())[0]).toMatchObject({ state: "failed", attempts: 1, lastErrorCode: "calendar_not_available" });
-    expect(logged.filter((l) => l === ORPHAN_NOT_REMOVED)).toHaveLength(1);
+    expect(logged.filter((l) => l === orphanNotRemovedLine(request.id))).toHaveLength(1);
     expect(live()).toHaveLength(1);
     expect(await kit.db.scheduleRequest.findFirstOrThrow()).toMatchObject({ state: "pending", leaseUntil: null });
   });

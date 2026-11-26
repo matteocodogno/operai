@@ -35,7 +35,7 @@ export const SCHEDULE_LEASE_MS = 60_000;
 export const RECOVERY_DELAY_MS = 3 * 60_000;
 /** "3 attempts then `[calendar] orphan event NOT removed`" (T17). */
 export const RECOVERY_MAX_ATTEMPTS = 3;
-/** Rows older than this are deleted on insert (the `AiRequest` pruning pattern): the payload's personal data lives at most a day. */
+/** `done` rows older than this are deleted on insert (the `AiRequest` pruning pattern). `pending` rows are kept for recovery / the operator (OWASP F2). */
 export const REQUEST_TTL_MS = 24 * 3_600_000;
 /** `Retry-After` of a 409 `schedule_in_progress`. */
 export const IN_PROGRESS_RETRY_AFTER_SECONDS = 2;
@@ -175,7 +175,7 @@ export async function claimRequest(input: ClaimInput): Promise<ClaimOutcome> {
     // `skipDuplicates` is `INSERT ... ON CONFLICT DO NOTHING`: losing the race for a new key is a count of 0, not an error that aborts the
     // transaction (and is logged by the database client).
     const created = await db.$transaction(async (tx) => {
-      await tx.scheduleRequest.deleteMany({ where: { createdAt: { lt: new Date(at - REQUEST_TTL_MS) } } });
+      await tx.scheduleRequest.deleteMany({ where: { state: "done", createdAt: { lt: new Date(at - REQUEST_TTL_MS) } } });
       const id = randomUUID();
       const made = await tx.scheduleRequest.createMany({
         data: [
