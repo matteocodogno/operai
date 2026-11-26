@@ -10,15 +10,21 @@
  *             them 404 (AC-4.8).
  *
  * The order is what keeps the promise "nothing of it remains":
- *   1. the storage prefixes go FIRST: the transient transcription bucket's `transcribe/<id>/`
+ *   0. a SCHEDULED draft whose planned end is still ahead has its calendar event cancelled first, `sendUpdates=all` (AC-4.4, A3, A8,
+ *      D14: Google mails the invitees): as the creator for the creator's path, as the stored organiser for a `meeting:erase` holder's.
+ *      If Google cannot do it the answer is 502 `calendar_refused` / 503 `calendar_unavailable` and NOTHING is deleted, storage
+ *      included. A meeting whose planned end has passed, one no longer in `draft`, a cancelled one and an unscheduled one make no
+ *      Google call at all (src/calendar/cancel.ts).
+ *   1. the storage prefixes go next: the transient transcription bucket's `transcribe/<id>/`
  *      (a transcript copy and staged audio, ADR 20261105-meetings-ai-providers-google-cloud-eu, AC-4.12), then `meetings/<id>/`. If either
  *      fails the answer is 503 `storage_unavailable` and nothing at all has been deleted, so the
  *      meeting can be deleted again later; the reverse order would orphan audio no row points to.
  *      The transient one goes first because losing it costs nothing, whereas audio deleted from
  *      the main bucket under a meeting that still exists would be a lie the row tells.
  *   2. one transaction: drop the meeting's titled outbox rows, record the `deleted` host
- *      notice (no title, no date-time) and the content-free `meeting_deletion` entry, then
- *      delete the meeting, whose rows cascade. The notice and its retry job outlive it.
+ *      notice (no title, no date-time) and the `deleted` task notice (before the row goes: its seq is taken from it; only while the
+ *      calendar is switched on, as the outbox's jobs are) and the content-free `meeting_deletion` entry, then
+ *      delete the meeting, whose rows (the `calendar_event` too) cascade. The notice and its retry job outlive it.
  *   3. after the commit, the one awaited notice attempt (a down host never blocks this),
  *      and a last sweep of the prefix for a chunk that landed while we were deleting.
  */
@@ -32,6 +38,10 @@ import { requireIdentities } from "../lib/identities";
 import { ProblemError, forbidden, validationHook } from "../lib/problem";
 import { requireTransientStorage, transientKeys } from "../lib/google/transientStorage";
 import { objectKeys, requireStorage } from "../lib/storage";
+import { getCalendarAccess } from "../calendar/access";
+import { cancelEventForDeletion, needsEventCancellation, wakeChannels, type EventHold } from "../calendar/cancel";
+import { calendarEnabled } from "../calendar/featureSwitch";
+import { recordTaskNotice } from "../calendar/taskNotices";
 import { deliverNotices, recordNotice } from "../hosts/notices";
 import { callerOf } from "./caller";
 import { lockMeeting } from "./lock";
@@ -49,7 +59,8 @@ const deleteMeeting = createRoute({
     401: commonErrors[401],
     403: { description: "creator_only (a participant), or frozen (the creator's account is deactivated)" },
     404: { description: "Not found (identical for a meeting the caller may not open)" },
-    503: { description: "storage_unavailable (nothing was deleted), or the creator could not be checked" },
+    502: { description: "calendar_refused: the meeting's calendar event could not be cancelled, nothing was deleted (A3)" },
+    503: { description: "storage_unavailable or calendar_unavailable (nothing was deleted), or the creator could not be checked" },
   },
 });
 
@@ -88,7 +99,16 @@ deleteRouter.openapi(deleteMeeting, async (c) => {
     throw forbidden("Only the creator of the meeting can do this", "creator_only");
   }
 
-  // 1. The audio first: a failure here deletes nothing (AC-4.6).
+  // 0. A scheduled future draft: its event is cancelled first, as the creator or as the stored organiser (A8). A failure deletes nothing.
+  let hold: EventHold | null = null;
+  const event = await needsEventCancellation(id);
+  if (event !== null) {
+    const session = via === "creator" ? getCalendarAccess().forRequest(c) : getCalendarAccess().forOrganiser(event.organiserEmail);
+    hold = await cancelEventForDeletion({ meetingId: id, session });
+  }
+
+  // 1. The audio next: a failure here deletes nothing (AC-4.6). The event may already be cancelled then (the creator tries again; the
+  //    meeting is then a cancelled one, which is deleted without Google).
   const storage = requireStorage();
   const prefix = objectKeys.prefix(id);
   const transientPrefix = transientKeys.prefix(id);
@@ -96,30 +116,44 @@ deleteRouter.openapi(deleteMeeting, async (c) => {
     await (await requireTransientStorage()).deletePrefix(transientPrefix);
     await storage.deletePrefix(prefix);
   } catch {
+    await hold?.release();
     console.error("[meetings] storage refused to delete a meeting's objects; nothing was deleted");
     throw storageUnavailable();
   }
 
   // 2. The rows, the content-free trace and the host's notice, in one transaction.
-  const noticeId = await db.$transaction(async (tx) => {
-    await lockMeeting(tx, id);
-    const row = await tx.meeting.findUniqueOrThrow({
-      where: { id },
-      select: { creatorUserId: true, hostApp: true, hostEntityType: true, hostEntityId: true },
+  let committed: { noticeId: string | null; scheduled: boolean };
+  try {
+    committed = await db.$transaction(async (tx) => {
+      await lockMeeting(tx, id);
+      const row = await tx.meeting.findUniqueOrThrow({
+        where: { id },
+        select: { creatorUserId: true, hostApp: true, hostEntityType: true, hostEntityId: true, calendarEvent: { select: { meetingId: true } } },
+      });
+      // Notices that still hold the title (a failed linked / changed) go with the meeting.
+      await tx.hostNotice.deleteMany({ where: { meetingId: id, policy: "manual" } });
+      const noticeId =
+        row.hostApp !== null && row.hostEntityType !== null && row.hostEntityId !== null
+          ? await recordNotice(tx, { id, creatorUserId: row.creatorUserId }, { app: row.hostApp, entityType: row.hostEntityType, entityId: row.hostEntityId }, { event: "deleted" })
+          : null;
+      // The origin task's line goes too (AC-6.6), BEFORE the row: the task outbox takes its seq from it. Its jobs are calendar jobs, so
+      // with the calendar switched off none can be queued: the delete still works, and the line is left to the task's own owner.
+      if (calendarEnabled()) await recordTaskNotice(tx, id, { event: "deleted" });
+      await tx.meetingDeletion.create({ data: { meetingId: id, deletedByUserId: caller.userId, via } });
+      await tx.meeting.delete({ where: { id } });
+      return { noticeId, scheduled: row.calendarEvent !== null };
     });
-    // Notices that still hold the title (a failed linked / changed) go with the meeting.
-    await tx.hostNotice.deleteMany({ where: { meetingId: id, policy: "manual" } });
-    const noticeId =
-      row.hostApp !== null && row.hostEntityType !== null && row.hostEntityId !== null
-        ? await recordNotice(tx, { id, creatorUserId: row.creatorUserId }, { app: row.hostApp, entityType: row.hostEntityType, entityId: row.hostEntityId }, { event: "deleted" })
-        : null;
-    await tx.meetingDeletion.create({ data: { meetingId: id, deletedByUserId: caller.userId, via } });
-    await tx.meeting.delete({ where: { id } });
-    return noticeId;
-  });
+  } catch (error) {
+    // Nothing was deleted. The event may already be cancelled: the sync then cancels the meeting, and the next delete makes no Google call.
+    await hold?.release();
+    throw error;
+  }
+  const noticeId = committed.noticeId;
 
   // 3. After the commit: tell the host (never blocking), and sweep what landed meanwhile.
   await deliverNotices([noticeId]);
+  // A scheduled meeting is gone: the organiser's watch may have nothing left to watch.
+  if (committed.scheduled) await wakeChannels();
   // The deletion has committed: nothing below may turn it into an error, however the sweep fails (a rejection,
   // a synchronous throw, the storage not being obtainable). Logged without an id or the provider's text.
   try {

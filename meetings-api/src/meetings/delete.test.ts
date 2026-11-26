@@ -297,3 +297,65 @@ describe("a holder of meeting:erase (AC-4.8, AC-5.12)", () => {
     expect((await del("nope", "eraser")).status).toBe(404);
   });
 });
+
+// AC-4.4 (specs/20261126-meeting-scheduling T20): the calendar is OFF in this file (the default), so no Google call and no scheduling
+// job is possible. The delete of everything that does not need Google must work exactly as before; a scheduled meeting that still has a
+// future event is refused rather than orphaned. The Google behaviour itself (fake Google, notices, leases) is proved in
+// src/calendar/schedule.cancel.test.ts.
+describe("a scheduled meeting with the calendar switched off (AC-4.4)", () => {
+  const HOUR = 3_600_000;
+  const past = { startsAt: new Date(Date.now() - 3 * HOUR), plannedEndsAt: new Date(Date.now() - 2 * HOUR) };
+  // `kit.reset` does not clear the task outbox (another file's rows may be there).
+  beforeEach(async () => {
+    await kit.db.$executeRawUnsafe('TRUNCATE "task_meeting_notice"');
+  });
+
+  it("one whose planned end has passed is deleted by its creator and by an erase holder, with no Google call and no task outbox write (it would need a calendar job)", async () => {
+    const mine = await kit.seedScheduled({ ...past, originTaskId: "t1" });
+    const theirs = await kit.seedScheduled({ ...past, originTaskId: "t2" });
+    expect((await del(mine.id)).status).toBe(204);
+    expect((await del(theirs.id, "eraser")).status).toBe(204);
+    for (const id of [mine.id, theirs.id]) {
+      expect(await kit.db.meeting.count({ where: { id } })).toBe(0);
+      expect(await kit.db.calendarEvent.count({ where: { meetingId: id } })).toBe(0);
+    }
+    expect(await kit.db.taskMeetingNotice.count()).toBe(0);
+    expect(await kit.db.meetingJob.count({ where: { kind: "deliver_task_notice" } })).toBe(0);
+    expect(await kit.db.meetingDeletion.count()).toBe(2);
+    // the host is still told, as for any meeting
+    expect(kit.fake.notices.map((n) => (n.body as { event: string }).event)).toEqual(["deleted", "deleted"]);
+  });
+
+  it("one no longer in draft is deleted too (its event is left as it is)", async () => {
+    const m = await kit.seedScheduled({ status: "ready", originTaskId: "t1" });
+    expect((await del(m.id)).status).toBe(204);
+    expect(await kit.db.meeting.count({ where: { id: m.id } })).toBe(0);
+  });
+
+  it("a cancelled one is deleted", async () => {
+    const m = await kit.seedScheduled({ status: "cancelled", cancelledAt: new Date(), cancelledVia: "creator", originTaskId: "t1" });
+    expect((await del(m.id)).status).toBe(204);
+    expect(await kit.db.meeting.count({ where: { id: m.id } })).toBe(0);
+  });
+
+  it("one that still has a future event is NOT deleted, by either path (503 calendar_unavailable, no Google call): the invitation would be orphaned", async () => {
+    const m = await kit.seedScheduled();
+    kit.storage.put(`meetings/${m.id}/audio.ogg`, 1);
+    for (const who of ["creator", "eraser"]) {
+      const res = await del(m.id, who);
+      expect(res.status).toBe(503);
+      expect((await json(res))["code"]).toBe("calendar_unavailable");
+    }
+    expect(await kit.db.meeting.count({ where: { id: m.id } })).toBe(1);
+    expect(await kit.db.calendarEvent.count({ where: { meetingId: m.id } })).toBe(1);
+    expect(kit.storage.keys()).toEqual([`meetings/${m.id}/audio.ogg`]);
+    expect(await kit.db.meetingDeletion.count()).toBe(0);
+    expect(kit.fake.notices).toHaveLength(0);
+  });
+
+  it("an unscheduled meeting is untouched by all of this: deleted as before with the calendar off", async () => {
+    const m = await rich();
+    expect((await del(m.id)).status).toBe(204);
+    expect(await rowsFor(m.id)).toEqual(allZero);
+  });
+});

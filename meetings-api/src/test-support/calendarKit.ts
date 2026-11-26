@@ -1,6 +1,6 @@
 /**
  * Route-test kit for the calendar routes (specs/20261126-meeting-scheduling T16; extended only by the tasks after it: T18 added `formBody`,
- * `seedDraft` and `addToCalendar`; T19 added `scheduled` and `changeSchedule`).
+ * `seedDraft` and `addToCalendar`; T19 added `scheduled` and `changeSchedule`; T20 added `cancel`).
  *
  * `createCalendarKit()` is `routeKit` plus everything the scheduling routes reach, each faked at its edge:
  *
@@ -194,6 +194,11 @@ export async function createCalendarKit() {
     });
   }
 
+  /** `POST /meetings/{id}/cancel` as `sub` (null: no token). `headers` are added last, so a test can override anything. */
+  async function cancel(sub: string | null, meetingId: string, options: { headers?: Record<string, string> } = {}): Promise<Response> {
+    return kit.call(sub, "POST", `/meetings/${meetingId}/cancel`, undefined, options.headers ?? {});
+  }
+
   async function reset(): Promise<void> {
     await kit.reset();
     await kit.db.$executeRawUnsafe('TRUNCATE "schedule_request", "task_meeting_notice", "calendar_channel" CASCADE');
@@ -234,6 +239,7 @@ export async function createCalendarKit() {
     addToCalendar,
     scheduled,
     changeSchedule,
+    cancel,
     reset,
   };
 }
