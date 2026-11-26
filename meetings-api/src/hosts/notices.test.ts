@@ -1,14 +1,15 @@
 import { beforeEach, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createKit, type Kit } from "../test-support/routeKit";
-import { createRunner, type Runner } from "../jobs/runner";
-import { deliverHostNotice } from "../jobs/handlers/deliverHostNotice";
-import { deliverNotices, recordNotice, retryFailedNotices } from "./notices";
+import type { Runner } from "../jobs/runner";
 
 // AC-11.8, AC-11.9, AC-14.6, AC-14.8, AC-14.10, AC-14.11 (specs/20261104-meetings T20): the host-notice
 // outbox, its one awaited attempt, the manual vs until-delivered policies, the retry route.
 
 // At the top level, so the kit's teardown is registered for this file (not for a hook).
 const kit: Kit = await createKit();
+const { createRunner } = await import("../jobs/runner");
+const { deliverHostNotice } = await import("../jobs/handlers/deliverHostNotice");
+const { deliverNotices, recordNotice, retryFailedNotices } = await import("./notices");
 
 let logs: ReturnType<typeof spyOn>[];
 beforeEach(async () => {
