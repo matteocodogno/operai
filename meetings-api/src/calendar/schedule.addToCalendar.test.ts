@@ -176,7 +176,10 @@ describe("a hosted draft becomes a scheduled meeting (AC-7.1)", () => {
     expect(event.end).toEqual({ dateTime: body["plannedEnd"] as string, timeZone: "Europe/Rome" });
     expect(event.attendees?.map((a) => a.email)).toEqual(["ann@x.test", "bob@x.test", "cora@client.example"]);
     expect(event.attendees?.find((a) => a.email === "cora@client.example")?.displayName).toBe("Cora Client");
-    expect(event.extendedProperties?.private).toEqual({ operaiMeetingId: draft.id });
+    // Ownership (plan amendment 5): the event names the meeting it is FOR and the request that inserted it; the request stores the real id.
+    const request = await kit.db.scheduleRequest.findFirstOrThrow();
+    expect(event.extendedProperties?.private).toEqual({ operaiMeetingId: draft.id, operaiRequestId: request.id });
+    expect(request.meetingId).toBe(draft.id);
     expect(event.conferenceData?.createRequest?.requestId).toBe(`${draft.id}-0`);
     // AC-3.1, AC-3.3: the notice, a blank line, the link to THIS meeting; nothing else of it.
     expect(event.description).toBe(describeEvent({ language: "en", meetingId: draft.id, suitePublicUrl: env.SUITE_PUBLIC_URL as string }));
@@ -918,9 +921,8 @@ describe("a retry after a failure makes one event for the draft (AC-1.5, AC-1.6)
     const rows = await kit.db.scheduleRequest.findMany();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ state: "pending", leaseUntil: null });
-    // The request's own meeting id is one no meeting has: the recovery job judges "no meeting was made" and takes the event back.
-    expect(rows[0]!.meetingId).not.toBe(draft.id);
-    expect(await kit.db.meeting.count({ where: { id: rows[0]!.meetingId } })).toBe(0);
+    // The request stores the REAL meeting id; the recovery job decides on the request's id and the `calendar_event` row, not on it.
+    expect(rows[0]!.meetingId).toBe(draft.id);
     expect(await kit.db.meetingJob.count({ where: { kind: "schedule_recovery", state: "queued", attemptId: rows[0]!.id } })).toBe(1);
     expect(kit.google.calls.map((c) => c.method)).toEqual(["insertEvent", "getEvent"]);
 
@@ -975,6 +977,48 @@ describe("a retry after a failure makes one event for the draft (AC-1.5, AC-1.6)
     expect((await json(res))["code"]).toBe("idempotency_key_reused");
     await nothingMade(draft);
     expect(kit.google.callsOf("deleteEvent")).toHaveLength(0);
+  });
+});
+
+describe("an event is the request's own only by operaiRequestId (plan amendment 5)", () => {
+  const send = (id: string) => kit.addToCalendar("ann", id, BASE, { key: KEY });
+
+  it("an event at that id that names THIS meeting but carries no request id (or another's) is not adopted: 422 idempotency_key_reused, nothing deleted", async () => {
+    for (const other of [undefined, crypto.randomUUID()]) {
+      await kit.reset();
+      const draft = await kit.seedDraft();
+      await kit.google.insertEvent("ann@x.test", {
+        id: googleEventIdFor("ann", KEY),
+        summary: "somebody's own",
+        description: "",
+        start: { dateTime: new Date(Date.now() + 3_600_000).toISOString() },
+        end: { dateTime: new Date(Date.now() + 7_200_000).toISOString() },
+        attendees: [{ email: "ann@x.test", responseStatus: "accepted" }],
+        guestsCanInviteOthers: false,
+        guestsCanModify: false,
+        extendedProperties: { private: { operaiMeetingId: draft.id, ...(other ? { operaiRequestId: other } : {}) } },
+        sendUpdates: "none",
+      });
+      const res = await send(draft.id);
+      expect(res.status).toBe(422);
+      expect((await json(res))["code"]).toBe("idempotency_key_reused");
+      expect(await kit.db.calendarEvent.count()).toBe(0);
+      expect(await kit.db.scheduleRequest.count()).toBe(0);
+      expect(kit.google.callsOf("deleteEvent")).toHaveLength(0);
+      expect(live()).toHaveLength(1);
+    }
+  });
+
+  it("the request's own event, found by the 409 after a lost answer, is adopted and carries the request id and the real meeting id", async () => {
+    const draft = await kit.seedDraft();
+    kit.google.inject("insertEvent", "committed-then-timeout");
+    kit.google.inject("getEvent", "unavailable");
+    expect((await send(draft.id)).status).toBe(503);
+    const request = await kit.db.scheduleRequest.findFirstOrThrow();
+    expect(live()[0]!.extendedProperties?.private).toEqual({ operaiMeetingId: draft.id, operaiRequestId: request.id });
+    expect((await send(draft.id)).status).toBe(201);
+    expect(live()).toHaveLength(1);
+    expect(await kit.db.calendarEvent.findUniqueOrThrow({ where: { meetingId: draft.id } })).toMatchObject({ googleEventId: request.googleEventId });
   });
 });
 

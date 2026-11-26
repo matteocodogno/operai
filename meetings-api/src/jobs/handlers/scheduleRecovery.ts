@@ -5,11 +5,17 @@ import { db as defaultDb } from "../../lib/db";
 import { PermanentJobError, TransientJobError, enqueueJob, type JobContext, type JobHandler } from "../runner";
 
 /**
- * `schedule_recovery` (specs/20261126-meeting-scheduling T17; plan.md § Atomicity of create and change, step 5; AC-1.5, AC-1.6;
- * ADR candidate C7): the compensation of a create that may have left an event in Google and no meeting in the database.
+ * `schedule_recovery` (specs/20261126-meeting-scheduling T17, T69; plan.md § Atomicity of create and change, step 5 and § Amendments
+ * during implementation, 5; AC-1.5, AC-1.6, AC-7.1; ADR candidate C7): the compensation of a create OR an Add to calendar that may have
+ * left an event in Google and nothing committed in the database.
  *
- * T16 writes a `schedule_request` BEFORE it asks Google and arms this job 3 minutes later (`attemptId` = the request's id, no
- * meeting: it does not exist yet). The job runs only for a request that is still `pending`; a finished create drops the job in its own
+ * T16/T18 write a `schedule_request` BEFORE they ask Google and arm this job 3 minutes later (`attemptId` = the request's id, no
+ * meeting on the job: a create's does not exist yet). Two questions, and only these decide anything (nothing is decided from the
+ * request's `meetingId`, which is the real meeting for an Add to calendar):
+ *
+ *   COMMITTED  a `calendar_event` row with the request's `googleEventId` exists (the commit transaction of both paths writes it)
+ *   OURS       the event's `extendedProperties.private.operaiRequestId` is the request's id (both paths write it on insert)
+ * The job runs only for a request that is still `pending`; a finished create drops the job in its own
  * transaction. What it does, in this order:
  *
  *   1. the request is gone or `done`: nothing to do (the create finished, or an earlier run removed the event and the row).
@@ -17,10 +23,11 @@ import { PermanentJobError, TransientJobError, enqueueJob, type JobContext, type
  *      resumed this create and be about to commit; if its lease is live the job leaves everything alone and asks to be run again after
  *      that lease (a new job, not a retry, so the wait does not spend one of the 3 attempts). Every later write on the row is a
  *      compare-and-set on the lease value written here, so a request that takes over cannot lose its event to a stale job.
- *   3. a meeting with the request's id exists: the create did commit. The event is the meeting's. NO Google call; the request goes.
+ *   3. COMMITTED: the event is a meeting's. NO Google call; the request goes. (A meeting's other `calendar_event`, with another event id,
+ *      is never looked at: a concurrent second key's orphan for the same meeting is still removed.)
  *   4. `events.get` as the stored organiser (`forOrganiser(<row>.organiserEmail)`, never an address from anywhere else):
  *        404 / 410 or `cancelled`  nothing is in Google: the request goes
- *        not ours (no `operaiMeetingId` of this request, or not confirmed)
+ *        not ours (no `operaiRequestId`, or another request's)
  *                                  never deleted: a recovery that removes somebody's real invitation is worse than the orphan. The
  *                                  id is deterministic, so this means a burnt key; the request goes
  *        ours and live             `events.delete(sendUpdates=all)`, then the request goes (the people it was sent to are told it is off)
@@ -101,9 +108,9 @@ export function createScheduleRecovery(deps: ScheduleRecoveryDeps = {}): JobHand
       const row = await db.scheduleRequest.findUnique({ where: { id: requestId } });
       if (!row) return;
 
-      // 3. The create committed: the event belongs to the meeting. No Google call.
-      const meeting = await db.meeting.findUnique({ where: { id: row.meetingId }, select: { id: true } });
-      if (meeting) {
+      // 3. Committed: the event belongs to a meeting. No Google call.
+      const committed = await db.calendarEvent.findUnique({ where: { googleEventId: row.googleEventId }, select: { meetingId: true } });
+      if (committed) {
         await deleteRequest(row.id, lease);
         lease = null;
         return;
@@ -129,7 +136,7 @@ export function createScheduleRecovery(deps: ScheduleRecoveryDeps = {}): JobHand
         lease = null;
         return;
       }
-      if (event.extendedProperties?.private?.["operaiMeetingId"] !== row.meetingId) {
+      if (event.extendedProperties?.private?.["operaiRequestId"] !== row.id) {
         // Not what this request made. Never delete it; the key is burnt, the request has nothing left to protect.
         console.warn("[calendar] schedule recovery found an event that is not its own; left alone");
         await deleteRequest(row.id, lease);
@@ -137,7 +144,7 @@ export function createScheduleRecovery(deps: ScheduleRecoveryDeps = {}): JobHand
         return;
       }
 
-      // Ours, live, and no meeting: take it back. First make sure the claim is still this job's, and that the job's own claim is.
+      // Ours, live, and not committed: take it back. First make sure the claim is still this job's, and that the job's own claim is.
       const renewed = await renewRequest(row.id, lease, now());
       if (renewed === null) {
         lease = null; // a request took over: it owns the event now

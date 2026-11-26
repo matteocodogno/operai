@@ -14,6 +14,7 @@ const { buildRegistry, setRegistryForTests } = await import("../hosts/registry")
 const { setCalendarSwitchForTests } = await import("./featureSwitch");
 const { CalendarError } = await import("./calendarClient");
 const { createCalendarAccess, setCalendarAccessForTests } = await import("./access");
+const { googleEventIdFor } = await import("./scheduleRequests");
 
 type Json = Record<string, any>;
 const json = async (res: Response): Promise<Json> => (await res.json()) as Json;
@@ -108,7 +109,10 @@ describe("a valid form makes one meeting and one event (AC-1.4, AC-1.7, AC-3.1, 
     expect(event.attendees?.map((a) => a.email)).toEqual(["ann@x.test", "bob@x.test", "cora@client.example"]);
     expect(event.attendees?.find((a) => a.email === "cora@client.example")?.displayName).toBe("Cora Client");
     expect(event.attendees?.find((a) => a.email === "bob@x.test")?.displayName).toBeUndefined();
-    expect(event.extendedProperties?.private).toEqual({ operaiMeetingId: view.id });
+    // Ownership (plan amendment 5): the request's own id next to the meeting's.
+    const request = await kit.db.scheduleRequest.findFirstOrThrow();
+    expect(event.extendedProperties?.private).toEqual({ operaiMeetingId: view.id, operaiRequestId: request.id });
+    expect(request.meetingId).toBe(view.id);
     // AC-3.1, AC-3.3: the notice in the meeting's language, a blank line, the link; nothing else.
     expect(event.description).toBe(describeEvent({ language: "en", meetingId: view.id, suitePublicUrl: env.SUITE_PUBLIC_URL as string }));
     expect(event.description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${view.id}`);
@@ -644,5 +648,48 @@ describe("Google failures create nothing (AC-1.5)", () => {
 
     const text = [...logged, ...answers].join("\n");
     for (const secret of ["ann@x.test", "bob@x.test", "cora@client.example", "Secret merger talks", "Bearer "]) expect(text).not.toContain(secret);
+  });
+});
+
+describe("an event is the request's own only by operaiRequestId (plan amendment 5)", () => {
+  const KEY = "6f1c9c52-5b1e-4f4e-9b7d-2f6b0f3c1a11";
+  const foreign = (props: Record<string, string>) =>
+    kit.google.insertEvent("ann@x.test", {
+      id: googleEventIdFor("ann", KEY),
+      summary: "somebody's own",
+      description: "",
+      start: { dateTime: new Date(Date.now() + 3_600_000).toISOString() },
+      end: { dateTime: new Date(Date.now() + 7_200_000).toISOString() },
+      attendees: [{ email: "ann@x.test", responseStatus: "accepted" }],
+      guestsCanInviteOthers: false,
+      guestsCanModify: false,
+      extendedProperties: { private: props },
+      sendUpdates: "none",
+    });
+
+  it("a same-key retry after a 409 adopts the event it made: the 201 carries the request's id on the event", async () => {
+    const body = kit.validBody(); // one body: a repeat carries exactly what the first request carried
+    kit.google.inject("insertEvent", "committed-then-timeout");
+    kit.google.inject("getEvent", "unavailable");
+    expect((await kit.schedule("ann", body, { key: KEY })).status).toBe(503);
+    const retry = await kit.schedule("ann", body, { key: KEY });
+    expect(retry.status).toBe(201);
+    const request = await kit.db.scheduleRequest.findFirstOrThrow();
+    expect(eventsOf()).toHaveLength(1);
+    expect(eventsOf()[0]!.extendedProperties?.private).toEqual({ operaiMeetingId: (await json(retry)).id, operaiRequestId: request.id });
+  });
+
+  it("an event at that id with a meeting id but no request id, or another request's id, is not adopted: 422 idempotency_key_reused, nothing deleted", async () => {
+    for (const props of [{ operaiMeetingId: "canything" }, { operaiRequestId: crypto.randomUUID() }, { operaiMeetingId: "canything", operaiRequestId: crypto.randomUUID() }]) {
+      await kit.reset();
+      await foreign(props);
+      const res = await kit.schedule("ann", kit.validBody(), { key: KEY });
+      expect(res.status).toBe(422);
+      expect((await json(res)).code).toBe("idempotency_key_reused");
+      expect(await kit.db.meeting.count()).toBe(0);
+      expect(await kit.db.scheduleRequest.count()).toBe(0);
+      expect(kit.google.callsOf("deleteEvent")).toHaveLength(0);
+      expect(eventsOf().filter((e) => e.status === "confirmed")).toHaveLength(1);
+    }
   });
 });

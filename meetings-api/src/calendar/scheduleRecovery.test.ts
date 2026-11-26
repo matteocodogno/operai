@@ -85,6 +85,11 @@ describe("a committed-then-timeout insert with no retry (AC-1.5)", () => {
     expect(job!.runAfter.getTime() - request.createdAt.getTime()).toBeLessThan(RECOVERY_DELAY_MS + 5_000);
   });
 
+  it("the orphan carries this request's id and the meeting's id (what recovery decides on)", async () => {
+    const request = await orphan();
+    expect(live()[0]!.extendedProperties?.private).toEqual({ operaiMeetingId: request.meetingId, operaiRequestId: request.id });
+  });
+
   it("is not run before it is due", async () => {
     await orphan();
     await runAt(new Date(Date.now() + RECOVERY_DELAY_MS - 30_000));
@@ -199,12 +204,54 @@ describe("what the event may be (a wrong recovery deletes a real invitation)", (
     expect(await kit.db.scheduleRequest.count()).toBe(0);
   });
 
-  it("an event of that id that is not this request's (another meeting id) is NEVER deleted", async () => {
-    const request = await orphan();
-    await kit.db.scheduleRequest.update({ where: { id: request.id }, data: { meetingId: "cthisisnotthemeetingid0000" } });
+  /** The request of a create whose insert never landed and whose read failed (pending, no event), ready for somebody else's event to appear. */
+  async function pendingWithNoEvent() {
+    kit.google.inject("insertEvent", "unavailable");
+    kit.google.inject("getEvent", "unavailable");
+    expect((await send()).status).toBe(503);
+    expect(live()).toHaveLength(0);
+    return kit.db.scheduleRequest.findFirstOrThrow();
+  }
+  const foreignEvent = (id: string, privateProps: Record<string, string>) =>
+    kit.google.insertEvent(ORGANISER, {
+      id,
+      summary: "an event that is not this request's",
+      description: "",
+      start: { dateTime: new Date(Date.now() + 86_400_000).toISOString() },
+      end: { dateTime: new Date(Date.now() + 90_000_000).toISOString() },
+      attendees: [{ email: ORGANISER, responseStatus: "accepted" }],
+      guestsCanInviteOthers: false,
+      guestsCanModify: false,
+      extendedProperties: { private: privateProps },
+      sendUpdates: "none",
+    });
+
+  it("an event of that id that carries ANOTHER request's id is NEVER deleted (the key is burnt, the request goes)", async () => {
+    const request = await pendingWithNoEvent();
+    await foreignEvent(request.googleEventId, { operaiMeetingId: request.meetingId, operaiRequestId: crypto.randomUUID() });
+    expect(live()).toHaveLength(1);
     await runAt(afterDelay());
     expect(callsOf("deleteEvent")).toHaveLength(0);
     expect(live()).toHaveLength(1);
+    expect(await kit.db.scheduleRequest.count()).toBe(0);
+    expect((await jobs())[0]).toMatchObject({ state: "done" });
+  });
+
+  it("an event carrying this request's meeting id but NOT its request id is NEVER deleted: nothing is decided from the meeting id", async () => {
+    const request = await pendingWithNoEvent();
+    await foreignEvent(request.googleEventId, { operaiMeetingId: request.meetingId });
+    await runAt(afterDelay());
+    expect(callsOf("deleteEvent")).toHaveLength(0);
+    expect(live()).toHaveLength(1);
+    expect(await kit.db.scheduleRequest.count()).toBe(0);
+  });
+
+  it("changing the request's stored meeting id changes nothing: the event with this request's id is still the one taken back", async () => {
+    const request = await orphan();
+    await kit.db.scheduleRequest.update({ where: { id: request.id }, data: { meetingId: "cthisisnotthemeetingid0000" } });
+    await runAt(afterDelay());
+    expect(callsOf("deleteEvent")).toHaveLength(1);
+    expect(live()).toHaveLength(0);
     expect(await kit.db.scheduleRequest.count()).toBe(0);
   });
 
@@ -431,5 +478,188 @@ describe("the job's own plumbing", () => {
     await runAt(at);
     expect(seen).not.toBeNull();
     expect((seen as unknown as Date).getTime()).toBe(at.getTime() + SCHEDULE_LEASE_MS);
+  });
+});
+
+// ─── Add to calendar (T69, plan amendment 5) ─────────────────────────────────────────────────────────────────────────
+
+describe("an Add to calendar that left an event and no calendar_event row (AC-7.1, AC-1.5)", () => {
+  const FORM = kit.formBody();
+  const KEY2 = "7f1c9c52-5b1e-4f4e-9b7d-2f6b0f3c1a33";
+  const add = (meetingId: string, key: string = KEY, body: unknown = FORM) => kit.addToCalendar("ann", meetingId, body, { key });
+
+  /** A real database fault inside the commit transaction: the `calendar_event` insert raises. */
+  async function breakCalendarEvent() {
+    await kit.db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION t69_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected for T69'; END $$`);
+    await kit.db.$executeRawUnsafe('CREATE TRIGGER t69_fail_trg BEFORE INSERT ON "calendar_event" FOR EACH ROW EXECUTE FUNCTION t69_fail()');
+  }
+  const repair = async () => {
+    await kit.db.$executeRawUnsafe('DROP TRIGGER IF EXISTS t69_fail_trg ON "calendar_event"');
+    await kit.db.$executeRawUnsafe("DROP FUNCTION IF EXISTS t69_fail()");
+  };
+  afterEach(repair);
+
+  /** The insert landed (committed, then timed out), the commit transaction failed on a database fault, and taking the event back failed too. */
+  async function commitFailedOrphan(meetingId: string, key: string = KEY) {
+    await breakCalendarEvent();
+    kit.google.inject("insertEvent", "committed-then-timeout");
+    kit.google.inject("deleteEvent", "unavailable");
+    const res = await add(meetingId, key);
+    expect(res.status).toBe(503);
+    expect((await json(res)).code).toBe("calendar_unavailable");
+    await repair();
+    return kit.db.scheduleRequest.findFirstOrThrow({ where: { idempotencyKey: key } });
+  }
+
+  it("the orphan: an event, no calendar_event row, a pending request that stores the REAL meeting id and a recovery job", async () => {
+    const draft = await kit.seedDraft();
+    const request = await commitFailedOrphan(draft.id);
+    expect(request).toMatchObject({ state: "pending", leaseUntil: null, meetingId: draft.id });
+    expect(live()).toHaveLength(1);
+    expect(live()[0]!.id).toBe(request.googleEventId);
+    expect(live()[0]!.extendedProperties?.private).toEqual({ operaiMeetingId: draft.id, operaiRequestId: request.id });
+    expect(await kit.db.calendarEvent.count()).toBe(0);
+    expect(await jobs()).toHaveLength(1);
+  });
+
+  it("3 minutes later the job deletes it with sendUpdates=all, as the organiser, and the request row; the meeting stays an unscheduled draft", async () => {
+    const draft = await kit.seedDraft();
+    const request = await commitFailedOrphan(draft.id);
+    const before = kit.google.calls.length;
+    await runAt(afterDelay());
+
+    expect(live()).toHaveLength(0);
+    expect(events()[0]!.status).toBe("cancelled");
+    expect(await kit.db.scheduleRequest.count()).toBe(0);
+    const after = kit.google.calls.slice(before);
+    expect(after.map((c) => c.method)).toEqual(["getEvent", "deleteEvent"]);
+    expect(after.every((c) => c.subject === ORGANISER && c.eventId === request.googleEventId)).toBe(true);
+    expect(after[1]!.sendUpdates).toBe("all");
+    expect((await jobs())[0]).toMatchObject({ state: "done", attempts: 1 });
+    expect(await kit.db.calendarEvent.count()).toBe(0);
+    const meeting = await kit.db.meeting.findUniqueOrThrow({ where: { id: draft.id }, include: { calendarEvent: true } });
+    expect(meeting).toMatchObject({ status: "draft", title: draft.title, calendarEvent: null });
+    expect(await kit.db.meeting.count()).toBe(1);
+  });
+
+  it("the same when the insert's answer and the read were both lost (the event is found only by the job)", async () => {
+    const draft = await kit.seedDraft();
+    kit.google.inject("insertEvent", "committed-then-timeout");
+    kit.google.inject("getEvent", "unavailable");
+    expect((await add(draft.id)).status).toBe(503);
+    expect(live()).toHaveLength(1);
+    expect(await kit.db.calendarEvent.count()).toBe(0);
+    await runAt(afterDelay());
+    expect(live()).toHaveLength(0);
+    expect(callsOf("deleteEvent")).toHaveLength(1);
+    expect(await kit.db.scheduleRequest.count()).toBe(0);
+    expect((await kit.db.meeting.findUniqueOrThrow({ where: { id: draft.id } })).status).toBe("draft");
+  });
+
+  it("a meeting that already has its real event (another event id) keeps it untouched; the second key's orphan is removed", async () => {
+    const draft = await kit.seedDraft();
+    // Key 2 inserts, and while it is in Google another key (KEY) adds the same draft and commits first; key 2's transaction then refuses
+    // (already_scheduled) and its own delete fails, so its event is left to the job.
+    let once = true;
+    const wrapped = {
+      ...kit.google,
+      insertEvent: async (subject: string, input: Parameters<typeof kit.google.insertEvent>[1]) => {
+        const written = await kit.google.insertEvent(subject, input);
+        if (once) {
+          once = false;
+          const first = await add(draft.id, KEY);
+          expect(first.status).toBe(201);
+          kit.google.inject("deleteEvent", "unavailable");
+        }
+        return written;
+      },
+    };
+    setCalendarAccessForTests(createCalendarAccess({ client: wrapped, domains: ["x.test"] }));
+    const second = await add(draft.id, KEY2);
+    expect(second.status).toBe(409);
+    expect((await json(second)).code).toBe("already_scheduled");
+
+    const real = await kit.db.calendarEvent.findUniqueOrThrow({ where: { meetingId: draft.id } });
+    expect(real.googleEventId).toBe(googleEventIdFor("ann", KEY));
+    expect(live().map((e) => e.id).sort()).toEqual([googleEventIdFor("ann", KEY), googleEventIdFor("ann", KEY2)].sort());
+    const pending = await kit.db.scheduleRequest.findFirstOrThrow({ where: { state: "pending" } });
+    expect(pending.idempotencyKey).toBe(KEY2);
+
+    const before = kit.google.calls.length;
+    await runAt(afterDelay());
+    const after = kit.google.calls.slice(before);
+    // Only the second key's event is read and deleted; the committed one is never looked at.
+    expect(after.map((c) => [c.method, c.eventId])).toEqual([
+      ["getEvent", googleEventIdFor("ann", KEY2)],
+      ["deleteEvent", googleEventIdFor("ann", KEY2)],
+    ]);
+    expect(live().map((e) => e.id)).toEqual([googleEventIdFor("ann", KEY)]);
+    expect(await kit.db.calendarEvent.findUniqueOrThrow({ where: { meetingId: draft.id } })).toEqual(real);
+    expect(await kit.db.scheduleRequest.findMany({ select: { idempotencyKey: true, state: true } })).toEqual([{ idempotencyKey: KEY, state: "done" }]);
+    expect((await json(await add(draft.id, KEY))).id).toBe(draft.id); // the winner's key still answers
+  });
+
+  it("a committed Add to calendar (its calendar_event exists) is settled with ZERO Google calls and its event stays", async () => {
+    const draft = await kit.seedDraft();
+    expect((await add(draft.id)).status).toBe(201);
+    const request = await kit.db.scheduleRequest.findFirstOrThrow();
+    // The anomaly: the request still says pending although it committed.
+    await kit.db.scheduleRequest.update({ where: { id: request.id }, data: { state: "pending", leaseUntil: null, payload: { x: 1 } } });
+    await kit.db.$transaction((tx) => import("../jobs/runner").then((m) => m.enqueueJob(tx, { kind: "schedule_recovery", attemptId: request.id, maxAttempts: 3, runAfter: new Date() })));
+    const before = kit.google.calls.length;
+    await runAt(afterDelay());
+    expect(kit.google.calls).toHaveLength(before);
+    expect(live()).toHaveLength(1);
+    expect(await kit.db.scheduleRequest.count()).toBe(0);
+    expect(await kit.db.calendarEvent.count({ where: { meetingId: draft.id } })).toBe(1);
+  });
+
+  it("a request is NOT committed just because its meeting exists: a draft with no calendar_event of this id is an orphan's draft", async () => {
+    const draft = await kit.seedDraft();
+    const request = await commitFailedOrphan(draft.id);
+    // The meeting named by the request exists (it always does for an Add to calendar); that alone must not settle the request.
+    expect(await kit.db.meeting.count({ where: { id: request.meetingId } })).toBe(1);
+    await runAt(afterDelay());
+    expect(callsOf("deleteEvent").filter((c) => c.injected === undefined)).toHaveLength(1);
+    expect(live()).toHaveLength(0);
+  });
+
+  it("a foreign event at the request's id (no operaiRequestId, or another request's) is never deleted and the request row goes", async () => {
+    for (const props of [{}, { operaiMeetingId: "anything" }, { operaiRequestId: crypto.randomUUID() }]) {
+      await kit.reset();
+      const draft = await kit.seedDraft();
+      kit.google.inject("insertEvent", "unavailable");
+      kit.google.inject("getEvent", "unavailable");
+      expect((await add(draft.id)).status).toBe(503);
+      const request = await kit.db.scheduleRequest.findFirstOrThrow();
+      await kit.google.insertEvent(ORGANISER, {
+        id: request.googleEventId,
+        summary: "somebody's own",
+        description: "",
+        start: { dateTime: new Date(Date.now() + 86_400_000).toISOString() },
+        end: { dateTime: new Date(Date.now() + 90_000_000).toISOString() },
+        attendees: [{ email: ORGANISER, responseStatus: "accepted" }],
+        guestsCanInviteOthers: false,
+        guestsCanModify: false,
+        extendedProperties: { private: props },
+        sendUpdates: "none",
+      });
+      await runAt(afterDelay());
+      expect(callsOf("deleteEvent")).toHaveLength(0);
+      expect(live()).toHaveLength(1);
+      expect(await kit.db.scheduleRequest.count()).toBe(0);
+      expect(await kit.db.calendarEvent.count()).toBe(0);
+    }
+  });
+
+  it("the user's own retry of the failed Add to calendar (same key, before the job) adopts its event: one event, committed", async () => {
+    const draft = await kit.seedDraft();
+    const request = await commitFailedOrphan(draft.id);
+    const retry = await add(draft.id);
+    expect(retry.status).toBe(201);
+    expect(live()).toHaveLength(1);
+    expect(await kit.db.calendarEvent.findUniqueOrThrow({ where: { meetingId: draft.id } })).toMatchObject({ googleEventId: request.googleEventId });
+    // The job that is still queued is dropped by the commit; if it ran it would find the request done.
+    expect(await jobs()).toHaveLength(0);
   });
 });

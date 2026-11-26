@@ -283,7 +283,8 @@ async function landEvent(session: CalendarSession, claim: Claim, insert: InsertE
       await releaseRequest(claim.requestId, claim.lease);
       throw calendarUnavailable();
     }
-    const ours = existing.status === "confirmed" && existing.extendedProperties?.private?.["operaiMeetingId"] === claim.meetingId;
+    // Ours = it carries THIS request's id (plan amendment 5); the meeting id is not what decides it.
+    const ours = existing.status === "confirmed" && existing.extendedProperties?.private?.["operaiRequestId"] === claim.requestId;
     if (!ours) throw await burnt(claim);
     return { etag: existing.etag, updated: new Date(existing.updated) };
   };
@@ -658,7 +659,9 @@ async function placeEvent(placement: Placement): Promise<ScheduleOutcome> {
     attendees,
     guestsCanInviteOthers: false,
     guestsCanModify: false,
-    extendedProperties: { private: { operaiMeetingId: claim.meetingId } },
+    // `operaiRequestId` names this request's insert (the 409 resume check and the recovery job decide "ours" on it); `operaiMeetingId`
+    // is the meeting the event is for, which the sync keeps using.
+    extendedProperties: { private: { operaiMeetingId: claim.meetingId, operaiRequestId: claim.requestId } },
     // `online` only (AC-1.7): the request id makes a repeated insert or patch never a second Meet.
     ...(schedule.format === "online" ? { conference: { requestId: `${claim.meetingId}-0`, type: "hangoutsMeet" as const } } : {}),
     sendUpdates: "all",
@@ -796,9 +799,8 @@ function canonicalOfAdd(meetingId: string, schedule: ValidSchedule): string {
 }
 
 /**
- * A known key of "Add to calendar". The request row's `meetingId` is NOT the meeting here (the claim chose a fresh id that no meeting
- * has; the meeting is the route's): a finished request is answered with the route's meeting, but only while that meeting still has the
- * event this key made.
+ * A known key of "Add to calendar". The request row's `meetingId` is the route's meeting, but nothing is decided from it: a finished
+ * request is answered with the route's meeting only while that meeting still has the event this key made.
  */
 async function answerKnownAdd(outcome: PeekOutcome, meetingId: string, googleEventId: string): Promise<ScheduleOutcome> {
   if (outcome.kind === "in_progress") return { kind: "in_progress" };
@@ -850,13 +852,14 @@ export async function addMeetingToCalendar(input: AddToCalendarInput): Promise<S
   const organiserEmail = session.email;
   const invitees = await inviteesOf(schedule, caller.authorization, organiserEmail);
 
-  // 3. The claim. Its meeting id is a fresh one that no meeting has: a request that is left pending is judged by the recovery job as "no
-  // meeting made", and the event is taken back.
+  // 3. The claim. The request stores the REAL meeting id; what the recovery job decides on is the request's own id on the event and the
+  // `calendar_event` row of this event id (plan amendment 5), so a request left pending is taken back whatever the meeting is.
   const claimed = await claimRequest({
     creatorUserId: caller.userId,
     idempotencyKey: key,
     requestHash: hash,
     organiserEmail,
+    meetingId,
     payload: {
       request: JSON.parse(canonicalOfAdd(meetingId, schedule)) as Prisma.InputJsonObject,
       invitees: invitees.map((i) => ({ kind: i.kind, email: i.email })),
@@ -864,7 +867,7 @@ export async function addMeetingToCalendar(input: AddToCalendarInput): Promise<S
     now: clock(),
   });
   if (claimed.kind !== "claimed") return answerKnownAdd(claimed, meetingId, googleEventId);
-  // The event is FOR the meeting that exists (its description, its `operaiMeetingId`, its Meet request).
+  // The event is FOR the meeting that exists (its description, its `operaiMeetingId`, its Meet request); `claimed.request.meetingId` is it.
   const claim: Claim = { requestId: claimed.request.id, meetingId, googleEventId: claimed.request.googleEventId, lease: claimed.lease };
 
   // 4 to 7. Google first, the transaction under the meeting's lock, the rest.

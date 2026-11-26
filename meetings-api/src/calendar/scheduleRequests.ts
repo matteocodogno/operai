@@ -4,10 +4,17 @@
  *
  * One row per `(creatorUserId, Idempotency-Key)`. It is written BEFORE Google is asked, with the two ids that make the create repeatable:
  *
- *   meetingId      chosen here (a cuid-shaped text), so the event description (`.../my-meetings/m/<meetingId>`) can name a meeting that
- *                  does not exist yet
+ *   meetingId      for a create, chosen here (a cuid-shaped text), so the event description (`.../my-meetings/m/<meetingId>`) can name a
+ *                  meeting that does not exist yet; for Add to calendar, the REAL id of the draft (the caller passes it). Nothing decides
+ *                  ownership or commit from it (plan amendment 5): see `operaiRequestId` below
  *   googleEventId  "op" + base32hex(sha256(creatorUserId ":" key))[0..40]: a pure function of the caller and the key, in Google's
  *                  alphabet (a-v, 0-9), so a repeat inserts the SAME id and Google answers 409 instead of making a second event
+ *
+ * What names the event as this request's, and the request as committed (plan § Amendments during implementation, 5; no column of its own):
+ *
+ *   OURS       the event's `extendedProperties.private.operaiRequestId` equals this row's `id` (both paths write it on insert). The id is
+ *              unique per claim and stable across resumes of the same key, so it names exactly the insert this request made
+ *   COMMITTED  a `calendar_event` row with `googleEventId` = this row's `googleEventId` exists (both paths write it in the commit transaction)
  *
  * Lifecycle: `pending` (leased while a request works on it) -> `done` (the meeting exists; the payload is nulled; the row stays 24 h to
  * answer a repeat with the same meeting). A `pending` row whose lease has expired is up for grabs: a repeat resumes it, or the
@@ -127,6 +134,11 @@ export interface ClaimInput {
   readonly requestHash: string;
   /** The lower-cased JWT email: the only subject the recovery job may act as for this request. */
   readonly organiserEmail: string;
+  /**
+   * The meeting the event is for, when it already exists (Add to calendar: its real id is stored in the request). Omitted by a create,
+   * which chooses a fresh id. Only used when the row is inserted: a resumed row keeps the id it was made with.
+   */
+  readonly meetingId?: string;
   /** The validated body and the resolved addresses (nulled when the request is done). */
   readonly payload: Prisma.InputJsonValue;
   readonly now: Date;
@@ -172,7 +184,7 @@ export async function claimRequest(input: ClaimInput): Promise<ClaimOutcome> {
             creatorUserId: input.creatorUserId,
             idempotencyKey: input.idempotencyKey,
             requestHash: input.requestHash,
-            meetingId: newMeetingId(),
+            meetingId: input.meetingId ?? newMeetingId(),
             googleEventId: googleEventIdFor(input.creatorUserId, input.idempotencyKey),
             organiserEmail: input.organiserEmail,
             state: "pending",
