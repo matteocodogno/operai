@@ -14,7 +14,6 @@ export const db: PrismaClient =
   new PrismaClient({
     adapter,
     // Prisma prints a failed call's arguments (titles, addresses) through its own log; only development gets it.
-    // Prisma prints a failed call's arguments (titles, addresses) through its own log; only development gets it.
     log: process.env["NODE_ENV"] === "development" ? ["info", "warn", "error"] : [],
   });
 
