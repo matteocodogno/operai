@@ -109,11 +109,15 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/calendar/routes/schedule.routes.ts`, `meetings-api/src/calendar/scheduleService.ts`, `meetings-api/src/calendar/schedule.addToCalendar.test.ts`, `meetings-api/src/test-support/calendarKit.ts`
   - done when: `cd meetings-api && bun test src/calendar/schedule.addToCalendar.test.ts` passes on `meetings_test`: a hosted draft becomes scheduled with one fake event under the create rules (notice, Meet, attendees); a standalone meeting → 409 `no_host`, not `draft` → 409 `not_draft`, already scheduled → 409 `already_scheduled`, a participant or host reader → 403 `creator_only`, a frozen creator → 403 `frozen`; an external without email → 422 `participants[i].email` `required` and no Google call; the same idempotency rules hold
 
-- [ ] T19: [BE] meetings-api `PATCH /meetings/{id}/schedule` (`If-Match: "s<n>"`): creator control, `draft`, validation, write lease, Google `events.patch` with the stored etag (`sendUpdates=all`, attendees reset to participants, description in the possibly new language, conference added/removed), then the change transaction (version bump, `changed` notices, reminders re-enqueued) — refs: AC-1.7, AC-3.1, AC-4.1, AC-4.2, AC-4.5, AC-4.6, AC-5.5, AC-9.3 — deps: T18
+- [ ] T69: [BE] meetings-api schedule-request ownership and commit for create AND add to calendar (plan § Amendments during implementation, 5): both paths write `extendedProperties.private.operaiRequestId = schedule_request.id` on insert; the 409 resume check and `schedule_recovery` treat an event as ours only on that value; recovery's "committed" test becomes "a `calendar_event` row with the request's `googleEventId` exists" (not "a meeting with `meetingId` exists"); Add to calendar stores the real meeting id in `schedule_request.meetingId`; no migration — refs: AC-1.5, AC-1.6, AC-7.1 — deps: T17, T18
+  - touch: `meetings-api/src/calendar/scheduleRequests.ts`, `meetings-api/src/calendar/scheduleService.ts`, `meetings-api/src/jobs/handlers/scheduleRecovery.ts`, `meetings-api/src/calendar/scheduleRecovery.test.ts`, `meetings-api/src/calendar/schedule.addToCalendar.test.ts`, `meetings-api/src/calendar/schedule.create.test.ts`, `meetings-api/src/test-support/calendarKit.ts`
+  - done when: `cd meetings-api && bun run typecheck && bun test src/calendar/scheduleRecovery.test.ts src/calendar/schedule.addToCalendar.test.ts src/calendar/schedule.create.test.ts src/calendar/schedule.idempotency.test.ts` passes on `meetings_test`: an Add to calendar whose insert is committed-then-timeout and whose commit transaction then fails (database fault injected) leaves an event and no `calendar_event` row; 3 minutes later (fake clock) T17's job deletes that event with `sendUpdates=all` and the request row, and the meeting stays an unscheduled `draft`; a create orphan (committed-then-timeout, no retry) is still removed the same way; a foreign event at the request's event id (no `operaiRequestId`, or another request's) is never deleted and the request row goes; a meeting that already has its real `calendar_event` (another event id, e.g. a concurrent second key that committed first) keeps that event untouched while the second key's orphan is removed; a committed request (its `calendar_event` exists) is settled with zero Google calls; both paths' insert bodies carry `operaiRequestId` and `operaiMeetingId` = the real meeting id; a same-key retry after a 409 still adopts its own event; no migration under `meetings-api/prisma/migrations/` is added
+
+- [ ] T19: [BE] meetings-api `PATCH /meetings/{id}/schedule` (`If-Match: "s<n>"`): creator control, `draft`, validation, write lease, Google `events.patch` with the stored etag (`sendUpdates=all`, attendees reset to participants, description in the possibly new language, conference added/removed), then the change transaction (version bump, `changed` notices, reminders re-enqueued) — refs: AC-1.7, AC-3.1, AC-4.1, AC-4.2, AC-4.5, AC-4.6, AC-5.5, AC-9.3 — deps: T18, T69
   - touch: `meetings-api/src/calendar/routes/scheduleChange.routes.ts`, `meetings-api/src/calendar/scheduleChange.ts`, `meetings-api/src/calendar/scheduleService.ts`, `meetings-api/src/calendar/schedule.change.test.ts`, `meetings-api/src/test-support/calendarKit.ts`
   - done when: `cd meetings-api && bun test src/calendar/schedule.change.test.ts` passes on `meetings_test`: title/time/format/participants change the fake event the same way with `sendUpdates=all`; `in_person → online` adds a Meet request and back removes it; a language change rewrites the description; attendees added in Google are removed by the next PATCH (AC-5.5); fake unavailable/refused → 503/502, meeting unchanged, lease released; Google 412 → 409 `calendar_changed`; missing `If-Match` → 428, stale → 412 `stale`; not creator → 403, after recording start → 409 `not_draft` with no Google call; a moved start re-enqueues both reminders and the old ones no-op; AC-1.3 and US-2 rules reuse T15
 
-- [ ] T20: [BE] meetings-api `POST /meetings/{id}/cancel` and the scheduled branch of `DELETE /meetings/{id}` (creator and `meeting:erase`, A8): Google `events.delete(sendUpdates=all)` first (404/410 = success), any failure → nothing changed or deleted; then `cancelled` (`cancelledVia=creator`) with `cancelled` host + task notices, or the delete transaction with `deleted` notices; no Google call for a past, non-draft or cancelled meeting — refs: AC-4.3, AC-4.4, AC-4.7, AC-6.5, AC-6.6, AC-9.3 — deps: T19, T9
+- [ ] T20: [BE] meetings-api `POST /meetings/{id}/cancel` and the scheduled branch of `DELETE /meetings/{id}` (creator and `meeting:erase`, A8): Google `events.delete(sendUpdates=all)` first (404/410 = success), any failure → nothing changed or deleted; then `cancelled` (`cancelledVia=creator`) with `cancelled` host + task notices, or the delete transaction with `deleted` notices; no Google call for a past, non-draft or cancelled meeting — refs: AC-4.3, AC-4.4, AC-4.7, AC-6.5, AC-6.6, AC-9.3 — deps: T19, T9, T69
   - touch: `meetings-api/src/calendar/routes/cancel.routes.ts`, `meetings-api/src/calendar/cancel.ts`, `meetings-api/src/calendar/scheduleService.ts`, `meetings-api/src/calendar/schedule.cancel.test.ts`, `meetings-api/src/meetings/delete.routes.ts`, `meetings-api/src/meetings/delete.test.ts`, `meetings-api/src/test-support/calendarKit.ts`
   - done when: `cd meetings-api && bun test src/calendar/schedule.cancel.test.ts src/meetings/delete.test.ts` passes on `meetings_test`: cancel → `cancelled`, `cancelledVia: creator`, the fake event deleted with `sendUpdates=all`, `cancelled` host and task notices written, reminders then no-op; Google failure on cancel → 503/502 and the meeting still `draft`; delete of a future scheduled draft by the creator and by an erase holder → event cancelled first, failure → 503/502 and the meeting still exists; delete of a past-end, non-draft or cancelled meeting → 204 with zero Google calls; `already_cancelled`, `not_scheduled`, `not_draft` → 409; a participant cannot cancel (403)
 
@@ -304,7 +308,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/qe-manual.md`
   - done when: `qe-manual.md` records, dated, a pass for every M item with the observed push latency (≤ 5 min) and the granted scopes, and the owner's go for `MEETINGS_CALENDAR=on`
 
-- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68
+- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69
   - touch: `specs/20261126-meeting-scheduling/qe-report.md`, `specs/20261126-meeting-scheduling/eval-report.md`, `specs/20261126-meeting-scheduling/spec.md`
   - done when: `/wellforge:done 20261126-meeting-scheduling` accepts the transition
 
@@ -321,7 +325,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
 ## Overlap check
 
 Computed over every pair of `touch:` lists, globs included (`*` within a path segment, `**` across). The effective
-order is `deps:` ∪ overlap. **46 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
+order is `deps:` ∪ overlap. **53 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
 Resolutions:
 
 **Merged (inseparable).** meetings-api's two migrations `20261126120000_scheduling_enums` and `20261126120100_meeting_scheduling`
@@ -341,8 +345,11 @@ and does not edit those registries again: T11, T13, T14, T16, T17, T18, T19, T20
 | `meetings-api/src/meetings/{view.ts, view.test.ts, rows.ts, list.test.ts, core.routes.ts, participants.routes.ts}` | T9 → T10 |
 | `meetings-api/src/hosts/hosts.routes.test.ts` | T10 → T11 |
 | `meetings-api/src/lib/serviceToken.ts` (one scope each) | T13 → … → T28 |
-| `meetings-api/src/calendar/scheduleService.ts`, `routes/schedule.routes.ts` | T16 → T18 → T19 → T20 |
-| `meetings-api/src/test-support/calendarKit.ts` (created by T16) | T16 → T18 → T19 → T20 → T26 |
+| `meetings-api/src/calendar/scheduleService.ts`, `routes/schedule.routes.ts` | T16 → T18 → T69 → T19 → T20 (T69: `scheduleService.ts` only) |
+| `meetings-api/src/calendar/scheduleRequests.ts`, `schedule.create.test.ts` | T16 → T69 |
+| `meetings-api/src/jobs/handlers/scheduleRecovery.ts`, `calendar/scheduleRecovery.test.ts` | T8 → T17 → T69 (T8: the handler stub only) |
+| `meetings-api/src/calendar/schedule.addToCalendar.test.ts` | T18 → T69 |
+| `meetings-api/src/test-support/calendarKit.ts` (created by T16) | T16 → T18 → T69 → T19 → T20 → T26 |
 | `meetings-api/src/lib/env.ts`, `env.test.ts` | T5 → T60 |
 | `meetings-api/src/calendar/calendarClient.ts`, `fakeGoogleCalendar.ts`, `fakeGoogleCalendar.test.ts` | T3 → T65 |
 | `meetings-api/src/calendar/googleCalendar.ts` | T4 → T65 |
@@ -403,6 +410,13 @@ Pairs (all ordered):
 - T19–T20: `meetings-api/src/calendar/scheduleService.ts`; `meetings-api/src/test-support/calendarKit.ts`
 - T19–T26: `meetings-api/src/test-support/calendarKit.ts`
 - T20–T26: `meetings-api/src/test-support/calendarKit.ts`
+- T8–T69: `meetings-api/src/jobs/handlers/scheduleRecovery.ts`
+- T16–T69: `meetings-api/src/calendar/scheduleService.ts`; `meetings-api/src/calendar/scheduleRequests.ts`; `meetings-api/src/calendar/schedule.create.test.ts`; `meetings-api/src/test-support/calendarKit.ts`
+- T17–T69: `meetings-api/src/jobs/handlers/scheduleRecovery.ts`; `meetings-api/src/calendar/scheduleRecovery.test.ts`
+- T18–T69: `meetings-api/src/calendar/scheduleService.ts`; `meetings-api/src/calendar/schedule.addToCalendar.test.ts`; `meetings-api/src/test-support/calendarKit.ts`
+- T69–T19: `meetings-api/src/calendar/scheduleService.ts`; `meetings-api/src/test-support/calendarKit.ts`
+- T69–T20: `meetings-api/src/calendar/scheduleService.ts`; `meetings-api/src/test-support/calendarKit.ts`
+- T69–T26: `meetings-api/src/test-support/calendarKit.ts`
 - T33–T34: `activities-api/src/activities/view.ts`
 - T35–T36: `crm-api/src/test-support/world.ts`
 - T42–T43: `meetings-ui/src/pages/SchedulePage.tsx`
@@ -427,8 +441,8 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-1.2 | T13, T16, T42, T54, T55, T61 |
 | AC-1.3 | T15, T16, T38, T42, T56 |
 | AC-1.4 | T1, T2, T4, T16, T63 |
-| AC-1.5 | T3, T16, T17, T39, T42, T57 |
-| AC-1.6 | T2, T3, T16, T17, T42, T57 |
+| AC-1.5 | T3, T16, T17, T39, T42, T57, T69 |
+| AC-1.6 | T2, T3, T16, T17, T42, T57, T69 |
 | AC-1.7 | T1, T4, T16, T19, T42, T60, T63 |
 | AC-1.8 | T8, T16, T42, T48, T54, T55 |
 | AC-1.9 | T1, T4, T5, T7, T16, T21, T39, T42, T50, T58, T59, T60, T62 |
@@ -467,7 +481,7 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-6.6 | T2, T13, T20, T22, T32, T34, T38, T54, T55, T56, T57, T61, T62 |
 | AC-6.7 | T13, T22, T34, T54, T55 |
 | AC-6.8 | T11, T16, T34, T37, T55 |
-| AC-7.1 | T18, T44 |
+| AC-7.1 | T18, T44, T69 |
 | AC-7.2 | T18, T44, T46 |
 | AC-7.3 | T10, T15, T18, T43, T44 |
 | AC-8.1 | T8, T38, T50, T51, T61 |

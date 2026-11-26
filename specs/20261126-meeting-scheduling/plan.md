@@ -149,10 +149,11 @@ Rejected:
    recording notice + blank line + `https://operai.welld.io/my-meetings/m/<meetingId>` (nothing else, AC-3.1 to 3.3),
    `start`/`end` (UTC instants plus the caller's IANA `timeZone`), `attendees` = the organiser and every invitee (Operai participants'
    directory email; externals with `displayName`), `guestsCanInviteOthers=false`, `guestsCanModify=false`,
-   `extendedProperties.private = { operaiMeetingId }`, and for `online` only
+   `extendedProperties.private = { operaiMeetingId, operaiRequestId }` (the `schedule_request.id`, amendment 5), and for `online` only
    `conferenceData.createRequest = { requestId: "<meetingId>-<scheduleVersion>", conferenceSolutionKey: { type: "hangoutsMeet" } }`
    (AC-1.7). The `fields` mask asks back only `id,etag,updated,status,conferenceData/createRequest/status`.
-   - **409 duplicate id** (a previous attempt landed): `events.get` the id and continue only if its `operaiMeetingId` is ours.
+   - **409 duplicate id** (a previous attempt landed): `events.get` the id and continue only if its `operaiRequestId` is this
+     request's id (amendment 5).
    - **definite refusal** (`refused` / `not_available`): delete the request row and its job, answer 502 `calendar_refused` or
      422 `calendar_not_available`. Nothing exists.
    - **transient / timeout** (the insert may or may not have landed): one `events.get(id)`. 404 → delete the request, answer 503
@@ -166,7 +167,8 @@ Rejected:
    If this transaction fails (database fault), the route makes one `events.delete(id, sendUpdates=all)` and answers 503; the recovery
    job repeats it if that also failed.
 5. **`schedule_recovery` job** (request still `pending`, lease expired, 3 minutes later): `events.get(id)` as the organiser; if the
-   event exists and no meeting was created → `events.delete(sendUpdates=all)` (compensation: the person was told nothing was
+   event exists, is ours (`operaiRequestId` = the request's id) and was not committed (no `calendar_event` row with that
+   `googleEventId`, amendment 5) → `events.delete(sendUpdates=all)` (compensation: the person was told nothing was
    created); then delete the request. Transient Google errors retry (3 attempts, runner backoff), then loudly fail
    (`[calendar] orphan event NOT removed`, an operator alert, R4).
    Residual: invitees may receive an invitation followed by a cancellation in that window. Accepted (R4).
@@ -410,7 +412,7 @@ model ScheduleRequest {
   creatorUserId   String
   idempotencyKey  String                       // UUID from the header
   requestHash     String                       // sha256 of the canonical validated body
-  meetingId       String                       // chosen up front
+  meetingId       String                       // create: chosen up front; add to calendar: the existing meeting (amendment 5)
   googleEventId   String
   organiserEmail  String
   state           ScheduleReqState
@@ -938,3 +940,23 @@ Drift reported by the development tasks; the plan text above is already updated.
    - **Contract test**: the stubbed request carries exactly those parameters and the `WINDOW_FIELDS` mask, the path is
      `calendars/primary/events`, the token's `sub` is the subject and its scope the events set; an all-day item maps to `date`;
      `selfResponse` comes from the `self` entry; each row of the error table maps to its closed code.
+5. **(T17 × T18) Ownership and commit of a schedule request, for both create and add to calendar.** T17's recovery decided
+   "committed" by a meeting with `schedule_request.meetingId` existing and "ours" by `operaiMeetingId = schedule_request.meetingId`;
+   T18 stores a fresh id in the request for Add to calendar while the event carries the real meeting's id. After an add-to-calendar
+   crash between the Google insert and the commit, the orphan invitation was then never removed (and storing the real id would have
+   made the first rule skip it instead). Decision, **no migration**:
+   - **Ours** = the event's `extendedProperties.private.operaiRequestId` equals `schedule_request.id`. Both paths write it on insert
+     (with `operaiMeetingId`, which the sync keeps using). The request id is unique per claim and stable across resumes of the same
+     key, so it names exactly the insert this request made. Used by the 409 resume check (both paths) and by the recovery. An event
+     without it, or with another value, is never deleted.
+   - **Committed** = a `calendar_event` row with `googleEventId = schedule_request.googleEventId` exists (the row is written in the
+     commit transaction of both paths; `probeCommit` already asks this). It replaces "a meeting with that id exists", which is true of
+     an Add to calendar before anything was committed. A meeting's real `calendar_event` with another event id is therefore never
+     looked at or touched.
+   - `schedule_request.meetingId` holds the real meeting id for Add to calendar (no fresh id): the description, the Meet
+     `requestId` and `operaiMeetingId` all name it, and nothing decides ownership or commit from it any more.
+   - Rejected: a `kind: create|add` + `targetMeetingId` pair of columns (a migration, and the recovery would still branch on kind
+     for the same two questions); "done" for add decided by any `calendar_event` of the meeting (a concurrent second key's orphan
+     would then be kept because the first key committed).
+   - Rows written before this change exist only in development (the feature ships dark); an event lacking `operaiRequestId` is left
+     alone and the closed line is logged.
