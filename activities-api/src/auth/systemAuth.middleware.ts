@@ -9,7 +9,8 @@
  * (`POST /system/service-token`): RS256 via the suite JWKS, issuer pinned, `aud` =
  * SERVICE_AUDIENCE (never AUTH_AUDIENCE, so a user JWT is not a system credential), the route's
  * scope (`activities.write`) in the space-delimited `scope` claim, and a `sub` on the route's
- * allowlist (`system:crm-api`). Every failure answers the SAME 401 body. With SERVICE_AUDIENCE
+ * allowlist (`system:crm-api`; on the task-meetings routes `task-meetings.write` and `system:meetings-api`,
+ * specs/20261126-meeting-scheduling T34). Every failure answers the SAME 401 body. With SERVICE_AUDIENCE
  * unset the Bearer path is disabled and every call is a 401 (fail closed).
  *
  * Attach per route, through `createRoute({ middleware: [...] })`, never with `app.use("*", …)`.

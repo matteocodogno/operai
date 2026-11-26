@@ -46,6 +46,8 @@ const SYSTEM = [
   "POST /system/v1/activities/:id/completion",
   "POST /system/v1/meeting-mirror",
   "POST /system/v1/contacts/:contactId/erase",
+  "PUT /system/v1/task-meetings/:meetingId",
+  "DELETE /system/v1/task-meetings/:meetingId",
 ] as const;
 
 /** Every route the user surface serves. Each needs at least one case below. */
@@ -701,6 +703,12 @@ describe("/system/v1/* refuses every user JWT, and every wrong credential, with 
     else env.SERVICE_AUDIENCE = previousAudience;
   });
 
+  // The two families of system route, each with its own caller and scope (task-meetings: specs/20261126-meeting-scheduling T34).
+  type Principal = { sub: string; scope: string; other: { sub: string; scope: string } };
+  const CRM: Principal = { sub: "system:crm-api", scope: "activities.write", other: { sub: "system:meetings-api", scope: "task-meetings.write" } };
+  const MEETINGS: Principal = { sub: "system:meetings-api", scope: "task-meetings.write", other: { sub: "system:crm-api", scope: "activities.write" } };
+  const principalOf = (path: string): Principal => (path.startsWith("/system/v1/task-meetings/") ? MEETINGS : CRM);
+
   const service = (o: { sub?: string; scope?: string | null; aud?: string; exp?: string; key?: CryptoKey } = {}) =>
     new SignJWT(o.scope === null ? {} : { scope: o.scope ?? "activities.write" })
       .setProtectedHeader({ alg: "RS256", kid: KID })
@@ -712,7 +720,7 @@ describe("/system/v1/* refuses every user JWT, and every wrong credential, with 
       .sign(o.key ?? serviceKey);
 
   /** Each wrong credential, as the Authorization header value (null: none at all). */
-  async function wrongCredentials(): Promise<Array<[string, string | null]>> {
+  async function wrongCredentials(p: Principal): Promise<Array<[string, string | null]>> {
     const bearer = (token: string) => `Bearer ${token}`;
     return [
       ["no Authorization header", null],
@@ -725,15 +733,18 @@ describe("/system/v1/* refuses every user JWT, and every wrong credential, with 
       ],
       [
         "a system sub with the SERVICE audience but no scope claim",
-        bearer(await harness.signToken({ sub: "system:crm-api", email: "svc@welld.test", audience: SERVICE_AUD })),
+        bearer(await harness.signToken({ sub: p.sub, email: "svc@welld.test", audience: SERVICE_AUD })),
       ],
-      ["a service JWT without the scope", bearer(await service({ scope: null }))],
-      ["a service JWT with another scope", bearer(await service({ scope: "emails.send notifications.push" }))],
-      ["a service JWT of a service that is not crm-api", bearer(await service({ sub: "system:meetings-api" }))],
-      ["a service JWT whose sub is not a system principal", bearer(await service({ sub: "user-alice" }))],
-      ["a service JWT for the user audience", bearer(await service({ aud: TEST_AUDIENCE }))],
-      ["an expired service JWT", bearer(await service({ exp: "-1h" }))],
-      ["a service JWT signed by an unknown key", bearer(await service({ key: strangerKey }))],
+      ["a service JWT without the scope", bearer(await service({ sub: p.sub, scope: null }))],
+      ["a service JWT with another scope", bearer(await service({ sub: p.sub, scope: "emails.send notifications.push" }))],
+      ["a service JWT with the other family's scope", bearer(await service({ sub: p.sub, scope: p.other.scope }))],
+      ["the other service, with its own scope", bearer(await service({ sub: p.other.sub, scope: p.other.scope }))],
+      ["the other service, with this route's scope", bearer(await service({ sub: p.other.sub, scope: p.scope }))],
+      ["a service JWT of a service that is on no allowlist", bearer(await service({ sub: "system:estimai-api", scope: p.scope }))],
+      ["a service JWT whose sub is not a system principal", bearer(await service({ sub: "user-alice", scope: p.scope }))],
+      ["a service JWT for the user audience", bearer(await service({ sub: p.sub, scope: p.scope, aud: TEST_AUDIENCE }))],
+      ["an expired service JWT", bearer(await service({ sub: p.sub, scope: p.scope, exp: "-1h" }))],
+      ["a service JWT signed by an unknown key", bearer(await service({ sub: p.sub, scope: p.scope, key: strangerKey }))],
       ["Basic credentials", "Basic dXNlcjpwYXNz"],
     ];
   }
@@ -749,7 +760,8 @@ describe("/system/v1/* refuses every user JWT, and every wrong credential, with 
       const [method, template] = key.split(" ") as [string, string];
       const path = concrete(template);
       const bodies = new Set<string>();
-      for (const [label, authorization] of await wrongCredentials()) {
+      const principal = principalOf(path);
+      for (const [label, authorization] of await wrongCredentials(principal)) {
         const res = await app.request(path, {
           method,
           headers: { ...(authorization ? { Authorization: authorization } : {}), "Content-Type": "application/json" },
@@ -762,10 +774,10 @@ describe("/system/v1/* refuses every user JWT, and every wrong credential, with 
       // Byte-identical: nothing tells a caller which check failed.
       expect(bodies.size).toBe(1);
 
-      // Control, so the 401s above are not vacuous: a valid crm-api credential gets past the guard.
+      // Control, so the 401s above are not vacuous: the route's own service credential gets past the guard.
       const ok = await app.request(path, {
         method,
-        headers: { Authorization: `Bearer ${await service()}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${await service({ sub: principal.sub, scope: principal.scope })}`, "Content-Type": "application/json" },
         ...(method === "GET" || method === "DELETE" ? {} : { body: "{}" }),
       });
       expect(ok.status).not.toBe(401);

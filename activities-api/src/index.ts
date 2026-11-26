@@ -12,6 +12,7 @@ import { maintenanceGate } from "./lib/maintenance";
 import { handleProblemError, problem, validationHook } from "./lib/problem";
 import { setupOpenAPI } from "./openapi/registry";
 import { systemRouter } from "./system/system.routes";
+import { taskMeetingsRouter } from "./system/taskMeetings.routes";
 import { tasksRouter } from "./tasks/tasks.routes";
 import { filesRouter } from "./files/files.routes";
 import { startDueReminderScheduler } from "./tasks/dueReminders";
@@ -61,6 +62,7 @@ app.route("/", healthRouter);
 app.route("/", activitiesRouter);
 app.route("/", tasksRouter);
 app.route("/", systemRouter);
+app.route("/", taskMeetingsRouter);
 app.route("/", filesRouter);
 
 // ─── OpenAPI + Scalar UI ─────────────────────────────────────────────────────

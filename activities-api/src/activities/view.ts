@@ -23,6 +23,8 @@ export const DETAILS_VISIBILITIES = ["everyone", "sales_team", "author"] as cons
 
 const MayFlagsSchema = z.object({ edit: z.boolean(), delete: z.boolean(), complete: z.boolean() });
 
+export const ScheduledMeetingSchema = z.object({ meetingId: z.string(), plannedStart: z.string(), cancelled: z.boolean() });
+
 export const ActivitySchema = z.object({
   id: z.string(),
   kind: z.enum(ACTIVITY_KINDS),
@@ -42,6 +44,11 @@ export const ActivitySchema = z.object({
   participants: z.array(PersonRefSchema),
   /** The Meetings meeting this activity mirrors (specs/20261104-meetings US-14), or null. */
   meeting: z.object({ id: z.string(), href: z.string(), scheduled: z.boolean(), cancelled: z.boolean() }).nullable(),
+  /**
+   * The meetings planned from this task (specs/20261126-meeting-scheduling AC-6.6, AC-6.7), by planned start; always `[]` on anything but a task.
+   * NO title and no link, whoever reads: the title comes from meetings-api, only to those who can open the meeting (A1).
+   */
+  scheduledMeetings: z.array(ScheduledMeetingSchema),
   task: z
     .object({
       dueDate: z.string().nullable(),
@@ -78,6 +85,11 @@ export const withRefs = {
   // Insertion order (the rows of one write are staggered by `staggered`); the user id breaks any remaining tie.
   participants: { select: { userId: true }, orderBy: [{ createdAt: "asc" }, { userId: "asc" }] },
   files: storedFiles,
+  // Planned order; the id breaks a tie so two meetings at one instant keep a stable order (AC-6.7).
+  scheduledMeetings: {
+    select: { meetingId: true, plannedStart: true, cancelled: true },
+    orderBy: [{ plannedStart: "asc" }, { meetingId: "asc" }],
+  },
 } satisfies Prisma.ActivityInclude;
 export type ActivityRow = Prisma.ActivityGetPayload<{ include: typeof withRefs }>;
 
@@ -150,6 +162,15 @@ export async function toViews(c: Caller, rows: readonly ActivityRow[], session: 
         row.meetingId === null
           ? null
           : { id: row.meetingId, href: `/my-meetings/m/${row.meetingId}`, scheduled: row.meetingScheduled, cancelled: row.meetingCancelled },
+      // The date-time is shown to every reader of the task, whatever its details visibility (A1); a lookup elsewhere decides who gets the title.
+      scheduledMeetings:
+        row.type === "task"
+          ? row.scheduledMeetings.map((line) => ({
+              meetingId: line.meetingId,
+              plannedStart: line.plannedStart.toISOString(),
+              cancelled: line.cancelled,
+            }))
+          : [],
       task:
         row.type === "task"
           ? {

@@ -566,3 +566,40 @@ describe("GET /tasks/assignees (ported from crm-api)", () => {
     expect(down.json.code).toBe("host_unavailable");
   });
 });
+
+describe("GET /tasks — scheduledMeetings on every task (specs/20261126-meeting-scheduling T34; AC-6.6, AC-6.7)", () => {
+  beforeEach(async () => {
+    await resetWorld();
+    await db.taskMeetingState.deleteMany();
+  });
+
+  it("each task of a page carries its own lines in planned order; a task with none has []; the page order and total are unchanged", async () => {
+    const co = makeCompany();
+    const host = { app: "crm", id: co.id } as const;
+    const a = await seed({ subject: "A", host, dueDate: "2026-11-02" });
+    const b = await seed({ subject: "B", host, dueDate: "2026-11-03" });
+    await seed({ subject: "C", host, dueDate: "2026-11-04" });
+    await db.taskScheduledMeeting.createMany({
+      data: [
+        { meetingId: "m-a2", taskId: a.id, plannedStart: new Date("2026-12-09T09:00:00Z") },
+        { meetingId: "m-a1", taskId: a.id, plannedStart: new Date("2026-12-01T09:00:00Z"), cancelled: true },
+        { meetingId: "m-b1", taskId: b.id, plannedStart: new Date("2026-12-05T09:00:00Z") },
+      ],
+    });
+
+    const res = await call("GET", "/tasks?kind=pre_sales", { as: "consultant" });
+    expect(res.status).toBe(200);
+    expect(subjects(res)).toEqual(["A", "B", "C"]);
+    expect(res.json.total).toBe(3);
+    const lines = res.json.items.map((t: { scheduledMeetings: unknown }) => t.scheduledMeetings);
+    expect(lines).toEqual([
+      [
+        { meetingId: "m-a1", plannedStart: "2026-12-01T09:00:00.000Z", cancelled: true },
+        { meetingId: "m-a2", plannedStart: "2026-12-09T09:00:00.000Z", cancelled: false },
+      ],
+      [{ meetingId: "m-b1", plannedStart: "2026-12-05T09:00:00.000Z", cancelled: false }],
+      [],
+    ]);
+    expect(JSON.stringify(lines)).not.toContain("title");
+  });
+});
