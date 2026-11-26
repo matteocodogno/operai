@@ -1146,23 +1146,21 @@ describe("calendar: schedule_recovery (AC-1.5, AC-1.6; T17's closed line)", () =
 });
 
 describe("calendar: the database client's own error log", () => {
-  // DEFECT D1 (src/lib/db.ts:16-19; reported to the caller, NOT fixed here: outside T31's touch list). `new PrismaClient({ log: ["error"] })` makes
-  // Prisma print every failed query itself, through `console.error`, as "prisma:error" plus the invocation. For a PrismaClientValidationError that
-  // text carries the CALL'S ARGUMENTS: a meeting's title, an external participant's name and address, whatever the failing `create`/`update` held.
-  // The module cannot reach this line (no route triggers a validation error today: the validators refuse first), so it is a latent leak the first
-  // bug in a calendar write turns into a logged address. `it.failing` keeps the run honest: it passes while the leak exists and FAILS the day
-  // `log` is dropped or filtered, at which point this test is deleted and the plain assertion below stands.
-  it.failing("D1: a failing Prisma call is logged with its arguments, so a title or an external address reaches the log", async () => {
+  // OWASP F3 / D1 (T76): `src/lib/db.ts` gives Prisma no `log` outside development, so a failed call's arguments (a title, an external
+  // address) are never printed by Prisma; the error is still thrown to the caller.
+  it("D1: a failing Prisma call prints none of its arguments, and the error is still thrown", async () => {
     await buildWorld();
     const draft = await cal.seedDraft({ title: "plain" }, [{ name: G.guestName, email: G.guestEmail }]);
     captured.length = 0;
-    try {
-      await cal.db.meeting.update({ where: { id: draft.id }, data: { title: G.title, status: "not-a-status" as never } });
-    } catch {
-      // the caller sees the error; the log is what is under test
-    }
+    await expect((async () => cal.db.meeting.update({ where: { id: draft.id }, data: { title: G.title, status: "not-a-status" as never } }))()).rejects.toThrow();
     await sleep(20);
     expect(leaks()).toEqual([]);
+  });
+
+  it("db.ts names no log level outside its development branch", async () => {
+    const src = await Bun.file(new URL("./lib/db.ts", import.meta.url)).text();
+    expect(src).toMatch(/log:\s*process\.env\["NODE_ENV"\]\s*===\s*"development"\s*\?\s*\["info", "warn", "error"\]\s*:\s*\[\]/);
+    expect(src.match(/"(info|warn|error|query)"/g)).toHaveLength(3);
   });
 });
 

@@ -13,10 +13,9 @@ export const db: PrismaClient =
   globalForPrisma.prisma ??
   new PrismaClient({
     adapter,
-    log:
-      process.env["NODE_ENV"] === "development"
-        ? ["info", "error", "warn"]
-        : ["error"],
+    // Prisma prints a failed call's arguments (titles, addresses) through its own log; only development gets it.
+    // Prisma prints a failed call's arguments (titles, addresses) through its own log; only development gets it.
+    log: process.env["NODE_ENV"] === "development" ? ["info", "warn", "error"] : [],
   });
 
 // Reuse the same instance across hot-reloads (bun --hot)
