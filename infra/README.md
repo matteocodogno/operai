@@ -1638,6 +1638,11 @@ MEETINGS_S3_ACCESS_KEY_ID=minioadmin MEETINGS_S3_SECRET_ACCESS_KEY=minioadmin \
 MinIO has no bucket-level CORS (that step prints `SKIP`; only `--require-cors` makes it fail), and dev
 runs `MEETINGS_AI_PROVIDER=fake` until the real Google configuration exists (the fake never touches the transient bucket).
 
+**Calendar scheduling (specs/20261126-meeting-scheduling).** Ships dark (`MEETINGS_CALENDAR=off`). The owner steps (deployment order,
+the dedicated calendar service account and its `MEETINGS_CALENDAR_SA_KEY` secret, domain-wide delegation for `welld.ch` and `welld.it`,
+the `SERVICE_CLIENTS` change, the spike and smoke test, switching on and off, and the deactivation order) are in
+[`specs/20261126-meeting-scheduling/owner-steps.md`](../specs/20261126-meeting-scheduling/owner-steps.md).
+
 ### `activities-api` service (Railway) — NEW (specs/20261110-activities)
 
 Authoritative list: `activities-api/src/lib/env.ts` (validated at startup, exits 1 on any miss).
