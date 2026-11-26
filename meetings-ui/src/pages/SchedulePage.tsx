@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -19,17 +19,27 @@ import { HostProblemFrame } from '../components/meetingForm/HostProblemFrame'
 import { MeetingBasicsFields, TITLE_MAX } from '../components/meetingForm/MeetingBasicsFields'
 import { HOST_NOT_FOUND_CODES, useHostLookup } from '../components/meetingForm/useHostLookup'
 import PermissionDenied from '../components/PermissionDenied'
+import { AvailabilityCard } from '../components/schedule/AvailabilityCard'
 import { InvitationCard } from '../components/schedule/InvitationCard'
+import {
+  EMAIL_MAX,
+  EMAIL_PATTERN,
+  MAX_PARTICIPANTS,
+  PARTICIPANT_EMAIL_ID,
+  ParticipantsEditor,
+} from '../components/schedule/ParticipantsEditor'
+import type { ParticipantRow } from '../components/schedule/ParticipantsEditor'
 import { END_ID, MAX_DURATION_MS, START_ID, WhenCard } from '../components/schedule/WhenCard'
 import { useResource } from '../hooks/useResource'
 import { ApiError } from '../lib/api'
 import { codeOf, statusOf } from '../lib/errors'
 import { suiteLinkProps } from '../lib/hostLinks'
-import { getCalendarPreflight, newIdempotencyKey, scheduleMeeting } from '../lib/meetingsApi'
+import { getCalendarPreflight, getInviteeCandidates, newIdempotencyKey, scheduleMeeting } from '../lib/meetingsApi'
 import { scheduleErrorMessage, scheduleFailureOf } from '../lib/scheduleErrors'
 import type { ScheduleFailure } from '../lib/scheduleErrors'
-import type { HostRef, Meeting, MeetingFormat, MeetingLanguage, ScheduleInput } from '../lib/types'
+import type { HostRef, Meeting, MeetingFormat, MeetingLanguage, ScheduleInput, ScheduleParticipantInput } from '../lib/types'
 import { strings } from '../strings'
+import * as shellSession from 'shell/session'
 import { navigateSuite } from 'shell/session'
 
 // The one thing this page hands to the meeting page it navigates to: a flag in the history state (no query parameter to
@@ -172,6 +182,53 @@ const defaultWindow = () => {
 
 const fetchPreflight = (signal: AbortSignal) => getCalendarPreflight({ signal })
 
+type SessionHook = () => { data: { user?: { id?: string } } | null }
+
+/**
+ * The shell's `useSession`, read once. A shell (or a test double) that does not provide it leaves the caller unknown: the
+ * page then still works, it only cannot ask for the caller's own availability or keep the caller out of the colleague list.
+ */
+const useShellSession: SessionHook = (() => {
+  try {
+    const hook = (shellSession as unknown as { useSession?: SessionHook }).useSession
+    if (typeof hook === 'function') return hook
+  } catch {
+    // The export is not there.
+  }
+  return () => ({ data: null })
+})()
+
+const EMAIL_RULE = new RegExp(EMAIL_PATTERN)
+
+/** The invitees of the request, in row order (the server names a problem by this index). A colleague is an id, never an address. */
+const participantInputs = (rows: readonly ParticipantRow[]): ScheduleParticipantInput[] =>
+  rows.map((row) =>
+    row.kind === 'user'
+      ? { kind: 'user', userId: row.userId }
+      : {
+          kind: 'external',
+          name: row.name.trim(),
+          ...(row.organisation !== undefined && row.organisation !== '' ? { organisation: row.organisation } : {}),
+          email: row.email.trim(),
+        },
+  )
+
+const PARTICIPANT_KEY = /^participants\[(\d+)\]/
+
+/** Takes focus to what a participants problem is about: the list's adder, a row's own Email field, else the row's Remove. */
+function focusParticipant(form: HTMLFormElement | null, target: ErrorKey): void {
+  if (form === null) return
+  if (target === 'participants') {
+    form.querySelector<HTMLElement>('[data-testid="meetings-schedule-colleague-input"]')?.focus()
+    return
+  }
+  const index = PARTICIPANT_KEY.exec(target)?.[1]
+  if (index === undefined) return
+  const control =
+    document.getElementById(`${PARTICIPANT_EMAIL_ID}${index}`) ?? form.querySelector<HTMLElement>(`[data-participant-index="${index}"]`)
+  control?.focus()
+}
+
 /** The idempotency key held for the life of the form, and what it was last used for (AC-1.6). */
 type HeldKey = { key: string; fingerprint: string; keep: boolean }
 
@@ -193,6 +250,16 @@ export default function SchedulePage() {
   const { lookedUp, problem: lookupProblem, retry: retryHost, names, hostText, markGone } = useHostLookup(hostRef)
 
   const preflight = useResource(fetchPreflight)
+  const callerId = useShellSession().data?.user?.id ?? null
+
+  // The contacts of the host's company (AC-2.2, AC-2.3): asked of the server, offered only when it answers with some.
+  const hostApp = hostRef?.app ?? null
+  const hostType = hostRef?.entityType ?? null
+  const hostId = hostRef?.entityId ?? null
+  const loadCandidates = useCallback(
+    (signal: AbortSignal) => getInviteeCandidates(hostApp ?? '', hostType ?? '', hostId ?? '', { signal }),
+    [hostApp, hostType, hostId],
+  )
 
   const formRef = useRef<HTMLFormElement>(null)
   const failureRef = useRef<HTMLDivElement>(null)
@@ -205,19 +272,24 @@ export default function SchedulePage() {
   const [format, setFormat] = useState<MeetingFormat>('online')
   const [language, setLanguage] = useState<MeetingLanguage>(() => resolveLocale())
   const [when, setWhen] = useState(defaultWindow)
+  const [participants, setParticipants] = useState<ParticipantRow[]>([])
 
   const [errors, setErrors] = useState<ErrorMap>({})
   const [failure, setFailure] = useState<ScheduleFailure | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [focusTick, setFocusTick] = useState(0)
+  const [focusRequest, setFocusRequest] = useState<{ tick: number; target: ErrorKey | null }>({ tick: 0, target: null })
   const [failureTick, setFailureTick] = useState(0)
 
   // After a refused submit, the first invalid control takes focus once the errors are on screen.
   useEffect(() => {
-    if (focusTick > 0) focusFirstInvalid(formRef.current)
-  }, [focusTick])
+    const { tick, target } = focusRequest
+    if (tick === 0) return
+    // A problem with a participant row may have no invalid control to find (a row with an address has no field): go to the row.
+    if (target !== null && (target === 'participants' || PARTICIPANT_KEY.test(target))) focusParticipant(formRef.current, target)
+    else focusFirstInvalid(formRef.current)
+  }, [focusRequest])
 
   // A Google failure banner takes focus once, where it appears (design.md Accessibility).
   useEffect(() => {
@@ -248,6 +320,14 @@ export default function SchedulePage() {
     if (Number.isNaN(end)) found['end'] = e.endRequired
     else if (!Number.isNaN(start) && end <= start) found['end'] = e.endBeforeStart
     else if (!Number.isNaN(start) && end - start > MAX_DURATION_MS) found['end'] = e.tooLong
+
+    if (participants.length > MAX_PARTICIPANTS) found['participants'] = strings.schedule.participants.limit
+    participants.forEach((row, index) => {
+      if (row.kind !== 'external') return
+      const address = row.email.trim()
+      if (address === '') found[`participants[${index}].email`] = e.emailNeeded(row.name)
+      else if (address.length > EMAIL_MAX || !EMAIL_RULE.test(address)) found[`participants[${index}].email`] = e.email
+    })
     return found
   }
 
@@ -295,11 +375,15 @@ export default function SchedulePage() {
     if (listed.length > 0) {
       const named: ErrorMap = {}
       for (const { field, code: fieldCode } of listed) {
-        const { key, text } = describeFieldError(field, fieldCode, [])
+        const { key, text } = describeFieldError(
+          field,
+          fieldCode,
+          participants.map((row) => row.name),
+        )
         named[key] ??= text
       }
       setErrors(named)
-      setFocusTick((tick) => tick + 1)
+      setFocusRequest((current) => ({ tick: current.tick + 1, target: orderedErrors(named)[0]?.key ?? null }))
       return
     }
     setFormError(scheduleErrorMessage(error, 'create'))
@@ -312,7 +396,7 @@ export default function SchedulePage() {
     const found = validate()
     setErrors(found)
     if (Object.keys(found).length > 0) {
-      setFocusTick((tick) => tick + 1)
+      setFocusRequest((current) => ({ tick: current.tick + 1, target: orderedErrors(found)[0]?.key ?? null }))
       return
     }
 
@@ -326,7 +410,7 @@ export default function SchedulePage() {
       plannedStart: new Date(when.start).toISOString(),
       plannedEnd: new Date(when.end).toISOString(),
       timeZone,
-      participants: [],
+      participants: participantInputs(participants),
     }
     const key = keyFor(JSON.stringify(input))
 
@@ -362,6 +446,7 @@ export default function SchedulePage() {
     else if (key === 'language') focusRadios(1)
     else if (key === 'start') document.getElementById(START_ID)?.focus()
     else if (key === 'end') document.getElementById(END_ID)?.focus()
+    else focusParticipant(form, key)
   }
 
   // Back and Cancel go where the person came from: the host record when it is open, else the meetings list.
@@ -437,6 +522,11 @@ export default function SchedulePage() {
 
   const notice = preflight.data.recordingNotice[language]
   const listed = orderedErrors(errors)
+  const rowErrors: Record<number, string> = {}
+  for (const { key, text } of listed) {
+    const index = PARTICIPANT_KEY.exec(key)?.[1]
+    if (index !== undefined && rowErrors[Number(index)] === undefined) rowErrors[Number(index)] = text
+  }
   const basicsErrors = {
     ...(errors['title'] !== undefined ? { title: errors['title'] } : {}),
     ...(errors['format'] !== undefined ? { format: errors['format'] } : {}),
@@ -529,7 +619,33 @@ export default function SchedulePage() {
         }}
       />
 
-      <InvitationCard invitees={0} notice={notice} language={language} format={format} />
+      <ParticipantsEditor
+        rows={participants}
+        callerId={callerId}
+        loadCandidates={hostRef !== null ? loadCandidates : null}
+        rowErrors={rowErrors}
+        listError={errors['participants']}
+        disabled={busy}
+        onChange={(next) => {
+          // Row errors name a row by its place in the list: once the list changes they no longer point at anyone.
+          setErrors((current) => {
+            const kept = Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith('participants')))
+            return Object.keys(kept).length === Object.keys(current).length ? current : kept
+          })
+          setParticipants(next)
+        }}
+      />
+
+      <AvailabilityCard
+        start={when.start}
+        end={when.end}
+        people={[
+          ...(callerId !== null ? [{ userId: callerId, name: strings.schedule.participants.you }] : []),
+          ...participants.flatMap((row) => (row.kind === 'user' ? [{ userId: row.userId, name: row.name }] : [])),
+        ]}
+      />
+
+      <InvitationCard invitees={participants.length} notice={notice} language={language} format={format} />
 
       {formError && (
         <p className="form-error" role="alert" data-testid="meetings-schedule-form-error">
