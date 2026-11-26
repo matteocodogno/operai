@@ -217,6 +217,13 @@ describe("calendar_event, schedule_request, host notices", () => {
     conference: true, etag: '"1"', googleUpdatedAt: new Date("2026-11-26T10:00:00Z"),
   });
 
+  it("detachedAt is nullable and defaults to null (T83)", async () => {
+    const m = await meeting();
+    expect((await db.calendarEvent.create({ data: eventData(m.id, "gd") })).detachedAt).toBeNull();
+    const at = new Date("2026-11-26T11:00:00Z");
+    expect((await db.calendarEvent.update({ where: { meetingId: m.id }, data: { detachedAt: at } })).detachedAt).toEqual(at);
+  });
+
   it("one event per meeting, one meeting per Google event, deleted with the meeting; the meeting reads as scheduled", async () => {
     const m = await meeting();
     const other = await meeting();

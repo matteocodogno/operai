@@ -571,6 +571,19 @@ describe("a meeting that has left `draft`, and one that is not scheduled (AC-4.6
     });
   }
 
+  it("a detached meeting: 409 not_following with zero Google calls, and cancel still works (T83)", async () => {
+    const view = await schedule();
+    await kit.db.calendarEvent.update({ where: { meetingId: view.id }, data: { detachedAt: new Date() } });
+    const before = await snapshot(view.id);
+    const calls = kit.google.calls.length;
+    const res = await patch(view.id, { title: "Nope" }, { version: 0 });
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe("not_following");
+    expect(kit.google.calls).toHaveLength(calls);
+    expect(await snapshot(view.id)).toEqual(before);
+    expect((await kit.cancel("ann", view.id)).status).toBe(200);
+  });
+
   it("a draft with no calendar event: 409 not_scheduled, no Google call", async () => {
     const draft = await kit.seedDraft();
     const res = await patch(draft.id, { title: "x" }, { version: 0 });

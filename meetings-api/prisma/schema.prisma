@@ -600,6 +600,8 @@ model CalendarEvent {
   // the planned start the start reminder was sent for
   reminderStartFor DateTime?
   reminderEndFor   DateTime?
+  // set once when the event became a series in Google; never cleared (spec A9: no longer followed)
+  detachedAt       DateTime?
   createdAt        DateTime  @default(now())
 
   @@index([organiserUserId])

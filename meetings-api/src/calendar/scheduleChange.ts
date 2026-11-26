@@ -59,6 +59,7 @@ import { LEASE_HOLDER_SELECT, WRITE_LEASE_CLEARED, claimWriteLease, holdsWriteLe
 
 const notDraft = (): ProblemError => conflict("not_draft", "This meeting is no longer a draft: its calendar event is not changed any more");
 const notScheduled = (): ProblemError => conflict("not_scheduled", "This meeting is not on the calendar");
+const notFollowing = (): ProblemError => conflict("not_following", "This event is a series in Google now: the meeting no longer follows it and is not changed from here");
 const calendarChanged = (): ProblemError =>
   conflict("calendar_changed", "The event was changed in Google Calendar and the meeting is catching up. Check it and try again");
 
@@ -293,7 +294,7 @@ export async function changeSchedule(input: ChangeScheduleInput): Promise<Change
       hostApp: true,
       hostEntityType: true,
       hostEntityId: true,
-      calendarEvent: { select: { timeZone: true, organiserEmail: true } },
+      calendarEvent: { select: { timeZone: true, organiserEmail: true, detachedAt: true } },
       participants: {
         select: { id: true, userId: true, externalName: true, externalOrganisation: true, email: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -303,6 +304,7 @@ export async function changeSchedule(input: ChangeScheduleInput): Promise<Change
   if (!row) throw meetingNotFound();
   if (row.status !== "draft") throw notDraft();
   if (!row.calendarEvent || row.plannedEndsAt === null) throw notScheduled();
+  if (row.calendarEvent.detachedAt !== null) throw notFollowing();
   const stored: StoredMeeting = {
     creatorUserId: row.creatorUserId,
     title: row.title,

@@ -489,6 +489,15 @@ describe("buildMeetingView: a scheduled meeting", () => {
     expect(scheduleEtag(v)).toEqual({ ETag: '"s4"' });
   });
 
+  it("a detached scheduled draft is not followed and cannot change its schedule, but can still be cancelled (T83)", () => {
+    const v = buildMeetingView(input(scheduledDraft({ calendarEvent: { ...event, detachedAt: at(-1000) } })), NOW);
+    expect(v.schedule?.following).toBe(false);
+    expect(v.can).toMatchObject({ editSchedule: false, cancel: true, deleteMeeting: true });
+    const live = buildMeetingView(input(scheduledDraft({ calendarEvent: { ...event, detachedAt: null } })), NOW);
+    expect(live.schedule?.following).toBe(true);
+    expect(live.can.editSchedule).toBe(true);
+  });
+
   it("an unscheduled meeting is not scheduled, has no schedule and no ETag", () => {
     const v = buildMeetingView(input(), NOW);
     expect(v.scheduled).toBe(false);

@@ -373,6 +373,23 @@ describe("non-draft meetings never change (AC-5.6)", () => {
   }
 });
 
+describe("a detached event is ignored whatever the item says (T83)", () => {
+  test("time, title, cancellation, answers and a recurring item all ignore", async () => {
+    const f = await fixture();
+    const state = { ...f.state, detached: true };
+    const items: CalendarEvent[] = [];
+    f.g.simulateEdit(ORG, ID, { summary: "T", start: T("15:00"), end: T("16:00") });
+    items.push(f.now());
+    f.g.simulateRespond(ORG, ID, BRUNO, "declined");
+    items.push(f.now());
+    f.g.makeRecurring(ORG, ID);
+    items.push(f.now());
+    f.g.simulateDelete(ORG, ID);
+    items.push(f.now());
+    for (const item of items) expect(mergeGoogleItem(state, item)).toEqual({ kind: "ignore", reason: "detached" });
+  });
+});
+
 describe("recurring is detached (A9)", () => {
   test("an event made recurring returns detach, whatever else changed", async () => {
     const f = await fixture();

@@ -85,6 +85,8 @@ export interface CalendarEventRecord {
   readonly timeZone: string;
   readonly organiserUserId: string;
   readonly lastSyncedAt: Date | null;
+  /** Set once when the event became a series in Google; the meeting is no longer followed. */
+  readonly detachedAt?: Date | null;
 }
 
 export interface HostView {
@@ -242,6 +244,7 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
   // A scheduled meeting is one that has a calendar event; while it is a `draft` the event follows it, and its title, planned
   // time, format, language and participants are changed through the schedule route alone (AC-4.5, `use_schedule`).
   const scheduled = input.calendarEvent !== null;
+  const detached = input.calendarEvent?.detachedAt != null;
   const scheduledDraft = scheduled && status === "draft";
 
   const live: CanFlags = {
@@ -263,7 +266,7 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
     summarise: entitled,
     ask: entitled,
     retryHostNotice: creatorControl && input.failedHostNotice !== null,
-    editSchedule: creatorControl && scheduledDraft,
+    editSchedule: creatorControl && scheduledDraft && !detached,
     cancel: creatorControl && scheduledDraft,
     addToCalendar: creatorControl && !scheduled && status === "draft" && hasHost,
   };
@@ -290,7 +293,7 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
           plannedEnd: (meeting.plannedEndsAt ?? meeting.startsAt).toISOString(),
           timeZone: input.calendarEvent.timeZone,
           organiser: person(input.calendarEvent.organiserUserId),
-          following: status === "draft",
+          following: status === "draft" && !detached,
           lastSyncedAt: input.calendarEvent.lastSyncedAt?.toISOString() ?? null,
         }
       : null,
@@ -371,7 +374,7 @@ export async function loadMeetingView(id: string, caller: ViewCaller, now: Date,
   const { role } = await openMeeting(id, caller, deps);
 
   const [row, sessions, chunks, participants, summaryCount, segmentCount, failedNotice] = await Promise.all([
-    db.meeting.findUniqueOrThrow({ where: { id }, include: { calendarEvent: { select: { timeZone: true, organiserUserId: true, lastSyncedAt: true } } } }),
+    db.meeting.findUniqueOrThrow({ where: { id }, include: { calendarEvent: { select: { timeZone: true, organiserUserId: true, lastSyncedAt: true, detachedAt: true } } } }),
     db.recordingSession.findFirst({ where: { meetingId: id }, orderBy: [{ startedAt: "desc" }, { id: "desc" }] }),
     db.recordingChunk.findMany({ where: { meetingId: id }, select: { sessionId: true, durationMs: true, storedAt: true } }),
     db.meetingParticipant.findMany({ where: { meetingId: id }, orderBy: { createdAt: "asc" } }),

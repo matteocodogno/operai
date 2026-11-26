@@ -147,7 +147,7 @@ async function applyItem(r: Resolved, meetingId: string, item: CalendarEvent): P
         hostApp: true,
         hostEntityType: true,
         hostEntityId: true,
-        calendarEvent: { select: { googleUpdatedAt: true, organiserEmail: true, ...LEASE_HOLDER_SELECT } },
+        calendarEvent: { select: { googleUpdatedAt: true, organiserEmail: true, detachedAt: true, ...LEASE_HOLDER_SELECT } },
         participants: { select: { id: true, email: true, answer: true } },
       },
     });
@@ -160,12 +160,14 @@ async function applyItem(r: Resolved, meetingId: string, item: CalendarEvent): P
         googleUpdatedAt: event.googleUpdatedAt,
         organiserEmail: event.organiserEmail,
         participants: row.participants,
+        detached: event.detachedAt !== null,
       },
       item,
     );
     if (merged.kind === "ignore") return none("ignored");
     if (merged.kind === "detach") {
       // The event is a series now: nothing of it is taken, and this is all that is said about it (A9).
+      await tx.$executeRaw`UPDATE "calendar_event" SET "detachedAt" = ${at} WHERE "meetingId" = ${meetingId} AND "detachedAt" IS NULL`;
       logLine("detached code=recurring_event");
       return none("detached");
     }
@@ -361,7 +363,7 @@ async function resync(r: Resolved, session: Session, channel: ChannelRow, tally:
     throw jobErrorOf(error);
   }
   const followed = await r.db.calendarEvent.findMany({
-    where: { organiserUserId: channel.organiserUserId, ...FOLLOWED },
+    where: { organiserUserId: channel.organiserUserId, detachedAt: null, ...FOLLOWED },
     select: { meetingId: true, googleEventId: true },
     orderBy: { createdAt: "asc" },
   });

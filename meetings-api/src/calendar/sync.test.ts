@@ -528,22 +528,46 @@ describe("an event made recurring in Google is no longer followed (A9)", () => {
     const lines = logged.filter((l) => l.includes("detached code="));
     expect(lines).toEqual(["[calendar] sync detached code=recurring_event"]);
     expect(await row(id)).toEqual(before.meeting);
-    expect(await eventRow(id)).toEqual(before.event);
+    // the one thing the sync writes: `detachedAt`, once (T83, plan amendment 7 d)
+    const detachedAt = (await eventRow(id)).detachedAt;
+    expect(detachedAt).toBeInstanceOf(Date);
+    expect(await eventRow(id)).toEqual({ ...before.event, detachedAt });
 
-    // a later edit of the series (title, time, a cancellation) is still not taken
+    // a later edit of the series (title, time, a cancellation) is still not taken; the second detach item does not move `detachedAt`
     kit.google.simulateEdit(ANN, gid, { summary: "The series, renamed" });
     kit.google.simulateRespond(ANN, gid, "bob@x.test", "accepted");
-    expect(await kit.sync(cid)).toMatchObject({ detached: 1, applied: 0 });
+    expect(await kit.sync(cid)).toMatchObject({ applied: 0, cancelled: 0 });
+    expect((await eventRow(id)).detachedAt).toEqual(detachedAt);
+    expect(logged.filter((l) => l.includes("detached code="))).toHaveLength(1);
     expect(await row(id)).toEqual(before.meeting);
     expect(await participants(id)).toEqual(before.participants);
     expect(noticeEvents()).toEqual(["linked"]);
     expect(await reminderJobs(id)).toHaveLength(2);
 
-    // The one thing that still applies: the series is DELETED. Its tombstone carries no recurrence markers (Google drops them), so it is
-    // an ordinary cancellation: the meeting is not happening any more, and is not left as a scheduled draft with a ghost event.
+    // Permanent: even the series being DELETED in Google is not taken (the meeting is cancelled from Operai alone).
     kit.google.simulateDelete(ANN, gid);
-    expect(await kit.sync(cid)).toMatchObject({ cancelled: 1, detached: 0 });
-    expect(await row(id)).toMatchObject({ status: "cancelled", cancelledVia: "google" });
+    expect(await kit.sync(cid)).toMatchObject({ cancelled: 0, applied: 0 });
+    expect(await row(id)).toEqual(before.meeting);
+  });
+
+  it("made non-recurring again, then moved, retitled and cancelled in Google: nothing changes in the meeting (T83)", async () => {
+    const { id, cid, gid } = await world();
+    const before = await row(id);
+    kit.google.makeRecurring(ANN, gid);
+    expect(await kit.sync(cid)).toMatchObject({ detached: 1 });
+    const detachedAt = (await eventRow(id)).detachedAt;
+    const base = googleEvent(gid);
+    const later = (n: number) => new Date(Date.parse(base.updated) + n * 1000).toISOString();
+    const { recurrence: _r, recurringEventId: _i, ...single } = base as CalendarEvent & { recurrence?: unknown; recurringEventId?: unknown };
+    scriptedPages([
+      [{ ...single, updated: later(1) }],
+      [{ ...single, updated: later(2), summary: "Moved and retitled", start: { dateTime: at(70) }, end: { dateTime: at(71) } }],
+      [{ ...single, updated: later(3), status: "cancelled" }],
+    ]);
+    for (let i = 0; i < 3; i++) expect(await kit.sync(cid)).toMatchObject({ applied: 0, cancelled: 0, detached: 0 });
+    expect(await row(id)).toEqual(before);
+    expect((await eventRow(id)).detachedAt).toEqual(detachedAt);
+    expect(logged.filter((l) => l.includes("detached code="))).toHaveLength(1);
   });
 
   it("an instance of the series (recurringEventId) detaches the same way", async () => {
@@ -592,6 +616,18 @@ describe("410 Gone: every followed meeting is read once, then a new token (plan:
     const next = await kit.sync(a.cid);
     expect(next).toMatchObject({ outcome: "synced", applied: 0, cancelled: 0, tokenSaved: true });
     expect(listCalls().at(-1)!.syncToken).toBe(after.syncToken ?? undefined);
+  });
+
+  it("a detached event is not read: no events.get for it (T83)", async () => {
+    const a = await world();
+    const b = await kit.scheduled({ title: "Second", plannedStart: at(50), plannedEnd: at(51) });
+    kit.google.makeRecurring(ANN, a.gid);
+    await kit.sync(a.cid);
+    kit.google.invalidateSyncTokens(ANN);
+    const calls = kit.google.calls.length;
+    await kit.sync(a.cid);
+    const gets = kit.google.calls.slice(calls).filter((m) => m.method === "getEvent");
+    expect(gets.map((m) => m.eventId)).toEqual([(await eventRow(b.id)).googleEventId]);
   });
 
   it("a change made in Google after the new token was minted is in the next list (the token is minted BEFORE the gets)", async () => {

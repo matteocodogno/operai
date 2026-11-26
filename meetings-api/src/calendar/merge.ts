@@ -6,6 +6,7 @@
  *
  * The rules, in the order they are checked (the order is part of the contract):
  *   1. the meeting is not `draft` (a cancelled meeting is not `draft` either) -> ignore, nothing in Google changes it (AC-5.6);
+ *   1b. the event was detached earlier (`detached`) -> ignore, whatever the item says (plan amendment 7 d);
  *   2. the item has a non-empty `recurrence` or a `recurringEventId` -> `detach` (spec A9): nothing is applied now, and
  *      nothing on any later item that still carries them (the function is stateless, so every such item detaches);
  *   3. the item's `updated` is not strictly after the stored `googleUpdatedAt` -> ignore (AC-5.9: a replay, an echo of our
@@ -59,9 +60,11 @@ export interface MergeState {
   /** The organiser's email: their own answer is never mapped. */
   readonly organiserEmail: string;
   readonly participants: readonly MergeParticipant[];
+  /** The event was detached earlier (`calendar_event.detachedAt` is set): it is never followed again. Optional so a caller that does not know reads as not detached. */
+  readonly detached?: boolean;
 }
 
-export type IgnoreReason = "not_draft" | "stale" | "unordered";
+export type IgnoreReason = "not_draft" | "stale" | "unordered" | "detached";
 
 export interface AnswerChange {
   readonly participantId: string;
@@ -129,6 +132,8 @@ function isRecurring(item: CalendarEvent): boolean {
 
 export function mergeGoogleItem(state: MergeState, item: CalendarEvent): MergeResult {
   if (state.meeting.status !== "draft") return { kind: "ignore", reason: "not_draft" };
+  // Permanent (plan amendment 7 d): once detached, nothing of any item is read, whatever it says.
+  if (state.detached === true) return { kind: "ignore", reason: "detached" };
   if (isRecurring(item)) return { kind: "detach" };
 
   const updated = updatedOf(item);
