@@ -1,0 +1,38 @@
+{
+  "kind": "calendar#freeBusy",
+  "timeMin": "2026-12-01T00:00:00.000Z",
+  "timeMax": "2026-12-02T00:00:00.000Z",
+  "calendars": {
+    "colleague@example.test": {
+      "busy": [
+        {
+          "start": "2026-12-01T09:00:00Z",
+          "end": "2026-12-01T10:00:00Z"
+        },
+        {
+          "start": "2026-12-01T13:00:00Z",
+          "end": "2026-12-01T14:30:00Z"
+        }
+      ]
+    },
+    "missing@example.test": {
+      "errors": [
+        {
+          "domain": "global",
+          "reason": "notFound",
+          "message": "Not found: missing@example.test"
+        }
+      ],
+      "busy": []
+    },
+    "odd@example.test": {
+      "errors": [
+        {
+          "domain": "calendar service",
+          "reason": "Cannot read calendar of odd@example.test"
+        }
+      ],
+      "busy": []
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "opdeadbeef0meeting1",
+  "etag": "\"3501000000000000\"",
+  "updated": "2026-11-26T09:00:01.234Z",
+  "status": "confirmed",
+  "conferenceData": {
+    "createRequest": {
+      "status": {
+        "statusCode": "pending"
+      }
+    }
+  }
+}

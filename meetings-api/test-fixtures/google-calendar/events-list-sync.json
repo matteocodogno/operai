@@ -1,0 +1,78 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p1\"",
+  "summary": "organiser@example.test",
+  "nextSyncToken": "SYNC-TOKEN-2",
+  "items": [
+    {
+      "id": "opdeadbeef0meeting1",
+      "etag": "\"3501000000000003\"",
+      "status": "confirmed",
+      "updated": "2026-11-26T09:10:00.000Z",
+      "summary": "Kick-off Example Srl (moved)",
+      "start": {
+        "dateTime": "2026-12-02T10:00:00+01:00",
+        "timeZone": "Europe/Rome"
+      },
+      "end": {
+        "dateTime": "2026-12-02T11:00:00+01:00"
+      },
+      "attendees": [
+        {
+          "email": "guest@example.test",
+          "responseStatus": "accepted"
+        },
+        {
+          "email": "extra@example.test",
+          "responseStatus": "weird"
+        }
+      ]
+    },
+    {
+      "id": "opdeadbeef0recurring",
+      "etag": "\"3501000000000004\"",
+      "status": "confirmed",
+      "updated": "2026-11-26T09:11:00.000Z",
+      "summary": "Weekly",
+      "start": {
+        "dateTime": "2026-12-03T10:00:00Z"
+      },
+      "end": {
+        "dateTime": "2026-12-03T11:00:00Z"
+      },
+      "recurrence": [
+        "RRULE:FREQ=WEEKLY"
+      ]
+    },
+    {
+      "id": "opdeadbeef0recurring_20261210T100000Z",
+      "etag": "\"3501000000000005\"",
+      "status": "tentative",
+      "updated": "2026-11-26T09:12:00.000Z",
+      "start": {
+        "dateTime": "2026-12-10T10:00:00Z"
+      },
+      "end": {
+        "dateTime": "2026-12-10T11:00:00Z"
+      },
+      "recurringEventId": "opdeadbeef0recurring"
+    },
+    {
+      "id": "opdeadbeef0cancelled1",
+      "status": "cancelled"
+    },
+    {
+      "id": "opdeadbeef0allday",
+      "etag": "\"3501000000000006\"",
+      "status": "confirmed",
+      "updated": "2026-11-26T09:13:00.000Z",
+      "summary": "Holiday",
+      "start": {
+        "date": "2026-12-08"
+      },
+      "end": {
+        "date": "2026-12-09"
+      }
+    }
+  ]
+}

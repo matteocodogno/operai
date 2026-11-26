@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": 500,
+    "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'",
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "backendError",
+        "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'"
+      }
+    ],
+    "status": "INTERNAL"
+  }
+}

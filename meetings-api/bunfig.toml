@@ -8,5 +8,5 @@ silent = true
 bun = true
 
 [test]
-preload = ["./src/test-support/testEnv.ts"]
+preload = ["./src/test-support/testEnv.ts", "./src/test-support/noGoogleNetwork.ts"]
 timeout = 10000

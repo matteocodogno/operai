@@ -1,0 +1,4 @@
+{
+  "kind": "calendar#events",
+  "nextPageToken": "PAGE-TOKEN-2"
+}

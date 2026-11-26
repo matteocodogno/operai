@@ -1,0 +1,13 @@
+{
+  "error": {
+    "code": 410,
+    "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'",
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "deleted",
+        "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'"
+      }
+    ]
+  }
+}

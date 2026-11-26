@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": 409,
+    "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'",
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "duplicate",
+        "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'"
+      }
+    ],
+    "status": "ALREADY_EXISTS"
+  }
+}

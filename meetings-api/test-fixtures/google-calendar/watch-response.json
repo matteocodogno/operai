@@ -1,0 +1,7 @@
+{
+  "kind": "api#channel",
+  "id": "4f2a9c1e-0d57-4a55-9b1d-6f6f2a5c0b11",
+  "resourceId": "fixture-resource-id",
+  "resourceUri": "https://www.googleapis.com/calendar/v3/calendars/organiser@example.test/events?alt=json",
+  "expiration": "1795600000000"
+}

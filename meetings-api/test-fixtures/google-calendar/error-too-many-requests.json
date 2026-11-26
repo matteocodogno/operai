@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": 429,
+    "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'",
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "rateLimitExceeded",
+        "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'"
+      }
+    ],
+    "status": "RESOURCE_EXHAUSTED"
+  }
+}

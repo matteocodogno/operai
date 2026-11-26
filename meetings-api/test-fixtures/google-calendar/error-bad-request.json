@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": 400,
+    "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'",
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "invalid",
+        "message": "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'"
+      }
+    ],
+    "status": "INVALID_ARGUMENT"
+  }
+}

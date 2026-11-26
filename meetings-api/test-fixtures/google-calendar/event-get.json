@@ -1,0 +1,33 @@
+{
+  "id": "opdeadbeef0meeting1",
+  "etag": "\"3501000000000002\"",
+  "status": "confirmed",
+  "updated": "2026-11-26T09:05:00.000Z",
+  "summary": "Kick-off Example Srl",
+  "start": {
+    "dateTime": "2026-12-01T10:00:00+01:00",
+    "timeZone": "Europe/Rome"
+  },
+  "end": {
+    "dateTime": "2026-12-01T11:00:00+01:00",
+    "timeZone": "Europe/Rome"
+  },
+  "attendees": [
+    {
+      "email": "organiser@example.test",
+      "organizer": true,
+      "self": true,
+      "responseStatus": "accepted"
+    },
+    {
+      "email": "guest@example.test",
+      "displayName": "Guest Example",
+      "responseStatus": "needsAction"
+    }
+  ],
+  "extendedProperties": {
+    "private": {
+      "operaiMeetingId": "cmeetingfixture01"
+    }
+  }
+}
