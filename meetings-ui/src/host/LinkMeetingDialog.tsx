@@ -30,7 +30,9 @@ export type LinkMeetingDialogProps = {
  * caller's own meetings that can be linked to this record (`GET /hosts/:app/:type/:id/linkable-meetings`:
  * created by them, not frozen, not already on it) and links the chosen one with
  * `PATCH /meetings/:id { host }`. The host resolves the record as the caller on that request, so a
- * record that cannot be checked is never linked (AC-11.6). A `Dialog` and not a `FormDialog`: Enter in
+ * record that cannot be checked is never linked (AC-11.6). A scheduled meeting is never offered
+ * (AC-4.8, G5): the server leaves it out of the linkable list (and of its total and pages), so this
+ * dialog shows what it returns and filters nothing itself. A `Dialog` and not a `FormDialog`: Enter in
  * the search field searches, it must never link.
  */
 export default function LinkMeetingDialog({

@@ -10,6 +10,7 @@ import {
   StatusBadge,
   buttonClassName,
   formatDate,
+  formatDateTime,
   listRowClassName,
   listRowMetaClassName,
   resolveLocale,
@@ -20,6 +21,7 @@ import { useResource } from '../hooks/useResource'
 import { errorMessage } from '../lib/errors'
 import { hostNames, hostNoticeFailed, suiteLinkProps, useHosts } from '../lib/hostLinks'
 import { listHostMeetings, retryHostNotice } from '../lib/meetingsApi'
+import ScheduledBadge from '../components/meeting/ScheduledBadge'
 import { MEETING_STATUS_MEANING } from '../lib/statusMeanings'
 import type { Meeting, MeetingRow } from '../lib/types'
 import { strings } from '../strings'
@@ -74,12 +76,25 @@ function Panel({ hostApp, entityType, entityId }: HostMeetingsProps) {
   }, [resource.status, resource.data])
 
   const entity = hostNames(hosts, hostApp, entityType).entity.toLocaleLowerCase(resolveLocale())
-  const startUrl = `/meetings/new?hostApp=${encodeURIComponent(hostApp)}&hostType=${encodeURIComponent(entityType)}&hostId=${encodeURIComponent(entityId)}`
+  const hostQuery = `hostApp=${encodeURIComponent(hostApp)}&hostType=${encodeURIComponent(entityType)}&hostId=${encodeURIComponent(entityId)}`
+  const startUrl = `/meetings/new?${hostQuery}`
+  const scheduleUrl = `/meetings/schedule?${hostQuery}`
   const startLink = (variant: 'primary' | 'secondary', size?: 'sm') => (
     <a className={buttonClassName({ variant, size })} {...suiteLinkProps(startUrl)} data-testid="meetings-host-start">
       {t.start}
     </a>
   )
+  const scheduleLink = (size?: 'sm') => (
+    <a
+      className={buttonClassName({ variant: 'secondary', size })}
+      {...suiteLinkProps(scheduleUrl)}
+      data-testid="meetings-host-schedule"
+    >
+      {t.schedule}
+    </a>
+  )
+  // The company panel lists only the company's own meetings, not those of its deals (AC-6.2).
+  const showCompanyHint = hostApp === 'crm' && entityType === 'company'
 
   const items = resource.data?.items ?? []
   const emptyAndLoaded = resource.status === 'ready' && items.length === 0
@@ -127,7 +142,14 @@ function Panel({ hostApp, entityType, entityId }: HostMeetingsProps) {
           title={t.empty.title}
           headingLevel={4}
           testId="meetings-host-empty"
-          action={canUseMeetings ? startLink('primary') : undefined}
+          action={
+            canUseMeetings ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                {startLink('primary')}
+                {scheduleLink()}
+              </div>
+            ) : undefined
+          }
         >
           {t.empty.body(entity)}
         </StatePanel>
@@ -145,10 +167,16 @@ function Panel({ hostApp, entityType, entityId }: HostMeetingsProps) {
             <span className="flex flex-col gap-1">
               <span>{row.title}</span>
               <span className={listRowMetaClassName}>
-                {t.row.meta(formatDate(row.startsAt), row.creator.name ?? t.row.unknownCreator)}
+                {t.row.meta(
+                  row.scheduled && row.plannedStart !== null
+                    ? formatDateTime(row.plannedStart)
+                    : formatDate(row.startsAt),
+                  row.creator.name ?? t.row.unknownCreator,
+                )}
               </span>
             </span>
-            <span className="flex items-center gap-3">
+            <span className="flex flex-wrap items-center gap-3">
+              {row.scheduled && <ScheduledBadge />}
               <StatusBadge status={MEETING_STATUS_MEANING[row.status]}>
                 {strings.common.status.meeting[row.status]}
               </StatusBadge>
@@ -172,7 +200,8 @@ function Panel({ hostApp, entityType, entityId }: HostMeetingsProps) {
           <div className="flex flex-wrap gap-2">
             {/* On an empty list the panel below carries Start meeting, so it is never offered twice. */}
             {!emptyAndLoaded && startLink('secondary', 'sm')}
-            <Button size="sm" variant="secondary" aria-haspopup="dialog" onClick={() => setLinkOpen(true)}>
+            {!emptyAndLoaded && scheduleLink('sm')}
+            <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setLinkOpen(true)}>
               {t.link}
             </Button>
           </div>
@@ -199,6 +228,11 @@ function Panel({ hostApp, entityType, entityId }: HostMeetingsProps) {
           </Banner>
         )}
         <div ref={listRef}>{content()}</div>
+        {showCompanyHint && resource.status === 'ready' && (
+          <p className="text-xs text-soft" data-testid="meetings-host-company-hint">
+            {t.companyHint}
+          </p>
+        )}
         {knownTotal > PAGE_SIZE && resource.status !== 'error' && (
           <Pagination
             page={page}

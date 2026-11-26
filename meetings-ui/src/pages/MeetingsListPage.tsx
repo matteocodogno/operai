@@ -24,6 +24,7 @@ import { createFolder, deleteFolder, fileMeeting, listFolders, listMeetings, ren
 import { errorMessage } from '../lib/errors'
 import { FolderNameDialog } from '../components/folders/FolderNameDialog'
 import { ManageFoldersDialog } from '../components/folders/ManageFoldersDialog'
+import ScheduledBadge from '../components/meeting/ScheduledBadge'
 import { MEETING_STATUS_MEANING } from '../lib/statusMeanings'
 import type { DerivedStatus, HostInfo, MeetingFolder, MeetingRow } from '../lib/types'
 import { strings } from '../strings'
@@ -37,7 +38,16 @@ const PAGE_SIZE = 25
 /** A pause in typing this long searches (design.md S1); Enter searches at once. */
 const SEARCH_DEBOUNCE_MS = 300
 
-const STATUSES: readonly DerivedStatus[] = ['draft', 'recording', 'interrupted', 'processing', 'ready', 'failed']
+// `cancelled` is a status of a scheduled meeting whose event was cancelled; the filter sends `status=cancelled` (AC-6.1, AC-10.2).
+const STATUSES: readonly DerivedStatus[] = [
+  'draft',
+  'recording',
+  'interrupted',
+  'processing',
+  'ready',
+  'failed',
+  'cancelled',
+]
 
 type Filters = {
   q: string
@@ -61,6 +71,21 @@ const hostAppOptions = (hosts: HostInfo[] | null) => {
     if (!seen.has(host.app)) seen.set(host.app, hostNames(hosts, host.app, host.entityType).app)
   }
   return Array.from(seen, ([value, label]) => ({ value, label }))
+}
+
+/**
+ * The Date column: a scheduled meeting shows its planned start and, under it, the `ScheduledBadge`
+ * (design.md S3); any other meeting keeps the date it started. A row flagged scheduled whose planned
+ * start is missing falls back to `startsAt` and still carries the badge.
+ */
+function DateCell({ row }: { row: MeetingRow }) {
+  if (!row.scheduled) return <>{formatDateTime(row.startsAt)}</>
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <span>{formatDateTime(row.plannedStart ?? row.startsAt)}</span>
+      <ScheduledBadge />
+    </div>
+  )
 }
 
 function HostCell({ row, hosts }: { row: MeetingRow; hosts: HostInfo[] | null }) {
@@ -224,7 +249,7 @@ export default function MeetingsListPage({ mine }: MeetingsListPageProps) {
         </Link>
       ),
     },
-    { id: 'date', header: t.table.date, render: (row) => formatDateTime(row.startsAt) },
+    { id: 'date', header: t.table.date, render: (row) => <DateCell row={row} /> },
     { id: 'format', header: t.table.format, render: (row) => t.format[row.format] },
     { id: 'host', header: t.table.host, render: (row) => <HostCell row={row} hosts={hosts} /> },
     {

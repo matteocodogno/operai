@@ -31,6 +31,7 @@ vi.mock('shell/session', () => ({
 
 import { apiFetch, navigateSuite } from 'shell/session'
 import { createAppRouter, createMyMeetingsRouter } from '../router'
+import { formatDateTime } from '@operai/ui'
 import { en } from '../strings'
 import { crmDealHost, fakeApi, hostView, meetingRow, page, problem } from '../test-support/fakeApi'
 
@@ -70,6 +71,93 @@ const listQueries = () =>
     .map((url) => Object.fromEntries(url.searchParams))
 
 const lastQuery = () => listQueries().at(-1)
+
+describe('scheduled and cancelled rows (AC-6.1, AC-10.2; design S3)', () => {
+  const PLANNED = '2026-12-01T09:00:00+01:00'
+
+  it('a scheduled row shows its planned start and the Scheduled badge, an unscheduled one neither', async () => {
+    serve({
+      'GET /meetings': () => ({
+        status: 200,
+        body: page([
+          meetingRow({
+            id: 's1',
+            title: 'Planned sync',
+            status: 'draft',
+            startsAt: '2026-11-03T09:30:00.000Z',
+            scheduled: true,
+            plannedStart: PLANNED,
+            plannedEnd: '2026-12-01T10:00:00+01:00',
+          }),
+          meetingRow({ id: 'u1', title: 'Ad hoc', startsAt: '2026-11-03T09:30:00.000Z' }),
+        ]),
+      }),
+    })
+    await renderList()
+    const table = await screen.findByRole('table', { name: en.list.table.caption })
+
+    const scheduled = within(table).getByRole('row', { name: /Planned sync/ })
+    expect(within(scheduled).getByText(formatDateTime(PLANNED))).not.toBeNull()
+    // not the creation date of the draft
+    expect(within(scheduled).queryByText(formatDateTime('2026-11-03T09:30:00.000Z'))).toBeNull()
+    expect(within(scheduled).getByText(en.meeting.scheduled)).not.toBeNull()
+
+    const plain = within(table).getByRole('row', { name: /Ad hoc/ })
+    expect(within(plain).getByText(formatDateTime('2026-11-03T09:30:00.000Z'))).not.toBeNull()
+    expect(within(plain).queryByText(en.meeting.scheduled)).toBeNull()
+  })
+
+  it('a flagged row without a planned start falls back to its date and keeps the badge', async () => {
+    serve({
+      'GET /meetings': () => ({
+        status: 200,
+        body: page([meetingRow({ title: 'Odd', scheduled: true, plannedStart: null, plannedEnd: null })]),
+      }),
+    })
+    await renderList()
+    const row = await screen.findByRole('row', { name: /Odd/ })
+    expect(within(row).getByText(formatDateTime('2026-11-03T09:30:00.000Z'))).not.toBeNull()
+    expect(within(row).getByText(en.meeting.scheduled)).not.toBeNull()
+  })
+
+  it('a cancelled row has the voided Cancelled badge, and its title stays a link', async () => {
+    serve({
+      'GET /meetings': () => ({
+        status: 200,
+        body: page([
+          meetingRow({
+            id: 'c1',
+            title: 'Called off',
+            status: 'cancelled',
+            scheduled: true,
+            plannedStart: PLANNED,
+            plannedEnd: '2026-12-01T10:00:00+01:00',
+          }),
+        ]),
+      }),
+    })
+    await renderList()
+    const row = await screen.findByRole('row', { name: /Called off/ })
+    const badge = within(row).getByText(en.common.status.meeting.cancelled).closest('.badge') as HTMLElement
+    // voided = the muted tone with a glyph (never colour alone)
+    expect(badge.className).toContain('badge-muted')
+    expect(badge.querySelector('svg')).not.toBeNull()
+    expect(within(row).getByRole('link', { name: 'Called off' }).getAttribute('href')).toContain('/m/c1')
+  })
+
+  it('the status filter offers Cancelled and sends status=cancelled', async () => {
+    serve({ 'GET /meetings': () => ({ status: 200, body: page([meetingRow()]) }) })
+    await renderList()
+    await screen.findByRole('table')
+
+    const select = screen.getByLabelText(en.list.filters.status)
+    const options = within(select).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toContain(en.common.status.meeting.cancelled)
+
+    await userEvent.selectOptions(select, 'cancelled')
+    await waitFor(() => expect(lastQuery()).toEqual({ status: 'cancelled', page: '1' }))
+  })
+})
 
 describe('the table (AC-10.2)', () => {
   it('shows title, date, format, host, status and role for each row', async () => {

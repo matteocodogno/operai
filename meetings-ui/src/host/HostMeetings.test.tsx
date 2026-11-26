@@ -21,12 +21,14 @@ vi.mock('shell/session', () => ({
 }))
 
 import { apiFetch, navigateSuite } from 'shell/session'
+import { formatDate, formatDateTime } from '@operai/ui'
 import { en } from '../strings'
 import { ADA, GONE, crmDealHost, fakeApi, hostView, meeting, meetingRow, page, problem } from '../test-support/fakeApi'
 import HostMeetings from './HostMeetings'
 
 const DEAL = { hostApp: 'crm', entityType: 'deal', entityId: 'd1' }
 const START_URL = '/meetings/new?hostApp=crm&hostType=deal&hostId=d1'
+const SCHEDULE_URL = '/meetings/schedule?hostApp=crm&hostType=deal&hostId=d1'
 
 beforeEach(() => {
   session.apps = ['meetings']
@@ -63,6 +65,7 @@ const requests = (method: string, pattern: RegExp) =>
     }))
 
 const startLink = () => screen.queryByRole('link', { name: en.host.panel.start })
+const scheduleLink = () => screen.queryByRole('link', { name: en.host.panel.schedule })
 const linkButton = () => screen.queryByRole('button', { name: en.host.panel.link })
 
 describe('the list (AC-11.2)', () => {
@@ -150,6 +153,7 @@ describe('Start meeting and Link an existing meeting (AC-1.4)', () => {
     await renderPanel()
     expect(await screen.findByRole('link', { name: /Kick-off/ })).not.toBeNull()
     expect(startLink()).toBeNull()
+    expect(scheduleLink()).toBeNull()
     expect(linkButton()).toBeNull()
   })
 
@@ -158,6 +162,105 @@ describe('Start meeting and Link an existing meeting (AC-1.4)', () => {
     await renderPanel()
     await screen.findByRole('link', { name: /Kick-off/ })
     expect(linkButton()!.getAttribute('aria-haspopup')).toBe('dialog')
+  })
+})
+
+describe('Schedule meeting (AC-1.1, AC-1.8)', () => {
+  it('a holder gets a real link to the schedule page with the host reference, through navigateSuite', async () => {
+    serve()
+    await renderPanel()
+    const schedule = await screen.findByRole('link', { name: en.host.panel.schedule })
+    expect(schedule.getAttribute('href')).toBe(SCHEDULE_URL)
+    // Start meeting stays, and the two link texts differ
+    expect(startLink()).not.toBeNull()
+
+    await userEvent.click(schedule)
+    expect(navigateSuite).toHaveBeenCalledWith(SCHEDULE_URL)
+  })
+
+  it('encodes the three props in the link', async () => {
+    serve()
+    render(<HostMeetings hostApp="crm" entityType="company" entityId="a b/1" />)
+    const schedule = await screen.findByRole('link', { name: en.host.panel.schedule })
+    expect(schedule.getAttribute('href')).toBe('/meetings/schedule?hostApp=crm&hostType=company&hostId=a%20b%2F1')
+  })
+
+  it('is absent without meetings:access, and absent on an empty list too', async () => {
+    session.apps = []
+    serve({ 'GET /hosts/:app/:type/:id/meetings': () => ({ status: 200, body: page([]) }) })
+    await renderPanel()
+    expect(await screen.findByRole('heading', { name: en.host.panel.empty.title })).not.toBeNull()
+    expect(scheduleLink()).toBeNull()
+  })
+})
+
+describe('rows of scheduled and cancelled meetings (AC-6.1, AC-10.2; design S3)', () => {
+  it('shows the planned start and the Scheduled badge, and Cancelled as a voided badge', async () => {
+    serve({
+      'GET /hosts/:app/:type/:id/meetings': () => ({
+        status: 200,
+        body: page([
+          meetingRow({
+            id: 'm1',
+            title: 'Planned sync',
+            status: 'draft',
+            scheduled: true,
+            plannedStart: '2026-12-01T09:00:00+01:00',
+            plannedEnd: '2026-12-01T10:00:00+01:00',
+          }),
+          meetingRow({
+            id: 'm2',
+            title: 'Called off',
+            status: 'cancelled',
+            scheduled: true,
+            plannedStart: '2026-12-02T09:00:00+01:00',
+            plannedEnd: '2026-12-02T10:00:00+01:00',
+          }),
+          meetingRow({ id: 'm3', title: 'Ad hoc', startsAt: '2026-11-03T09:30:00.000Z' }),
+        ]),
+      }),
+    })
+    await renderPanel()
+    const planned = await screen.findByRole('link', { name: /Planned sync/ })
+    expect(within(planned).getByText(new RegExp(`^${formatDateTime('2026-12-01T09:00:00+01:00')} · `))).not.toBeNull()
+    expect(within(planned).getByText(en.meeting.scheduled)).not.toBeNull()
+    expect(within(planned).getByText(en.common.status.meeting.draft)).not.toBeNull()
+
+    const cancelled = screen.getByRole('link', { name: /Called off/ })
+    expect(within(cancelled).getByText(en.meeting.scheduled)).not.toBeNull()
+    const badge = within(cancelled).getByText(en.common.status.meeting.cancelled).closest('.badge') as HTMLElement
+    expect(badge.className).toContain('badge-muted')
+    expect(badge.querySelector('svg')).not.toBeNull()
+
+    const plain = screen.getByRole('link', { name: /Ad hoc/ })
+    expect(within(plain).queryByText(en.meeting.scheduled)).toBeNull()
+    expect(within(plain).getByText(new RegExp(`^${formatDate('2026-11-03T09:30:00.000Z')} · `))).not.toBeNull()
+  })
+})
+
+describe('the company hint (AC-6.2)', () => {
+  const hint = () => screen.queryByText(en.host.panel.companyHint)
+
+  it('shows under the list for crm/company', async () => {
+    serve()
+    render(<HostMeetings hostApp="crm" entityType="company" entityId="c1" />)
+    await screen.findByRole('link', { name: /Kick-off/ })
+    expect(hint()).not.toBeNull()
+  })
+
+  it('shows under the empty text too, even for a non-holder', async () => {
+    session.apps = []
+    serve({ 'GET /hosts/:app/:type/:id/meetings': () => ({ status: 200, body: page([]) }) })
+    render(<HostMeetings hostApp="crm" entityType="company" entityId="c1" />)
+    await screen.findByRole('heading', { name: en.host.panel.empty.title })
+    expect(hint()).not.toBeNull()
+  })
+
+  it('does not show for a deal', async () => {
+    serve()
+    await renderPanel()
+    await screen.findByRole('link', { name: /Kick-off/ })
+    expect(hint()).toBeNull()
   })
 })
 
@@ -170,6 +273,9 @@ describe('empty (AC-11.2)', () => {
     expect(await screen.findByRole('heading', { name: en.host.panel.empty.title })).not.toBeNull()
     expect(screen.getByText(en.host.panel.empty.body('deal'))).not.toBeNull()
     expect(screen.getAllByRole('link', { name: en.host.panel.start })).toHaveLength(1)
+    // both actions sit in the empty state, each once (design S3)
+    expect(screen.getAllByRole('link', { name: en.host.panel.schedule })).toHaveLength(1)
+    expect(scheduleLink()!.getAttribute('href')).toBe(SCHEDULE_URL)
     expect(linkButton()).not.toBeNull()
   })
 
@@ -281,6 +387,16 @@ describe('Link an existing meeting (G2, F1b)', () => {
     expect(within(dialog).getByRole('radio', { name: /Closed deal call.*CRM · deal/ })).not.toBeNull()
     // the search field has the focus first
     expect(document.activeElement).toBe(within(dialog).getByRole('searchbox', { name: en.host.dialog.search }))
+  })
+
+  it('lists exactly what the server returns: scheduled meetings are excluded by the server, never filtered or added here (AC-4.8)', async () => {
+    const { api, dialog } = await open()
+    await within(dialog).findByRole('radio', { name: /Standalone sync/ })
+    const radios = within(dialog).getAllByRole('radio')
+    expect(radios).toHaveLength(LINKABLE.length)
+    // no scheduling-related parameter: the rule lives on the server (T10)
+    const call = api.mock.calls.find(([url]) => String(url).includes('/linkable-meetings'))!
+    expect(String(call[0])).not.toMatch(/schedul/i)
   })
 
   it('Link meeting is disabled until a meeting is chosen', async () => {
