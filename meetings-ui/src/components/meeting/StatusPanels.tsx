@@ -95,10 +95,14 @@ function Failed({ meeting, onChanged, onRefresh }: StatusPanelsProps) {
  * content is the tabs. What the caller may do comes from the meeting's `can` flags, never from a
  * role check: a participant, a frozen meeting or an unresolved capability all arrive with
  * `can.*` false and get the read-only panel. Capture controls (the recording panel, the upload
- * and text cards) appear only once the consent card has been satisfied (AC-2.1).
+ * and text cards) appear only once the consent card has been satisfied (AC-2.1). A `cancelled` meeting has none (AC-4.7).
  */
 export default function StatusPanels({ meeting, onChanged, onRefresh }: StatusPanelsProps) {
   const controls = meeting.can.capture || meeting.can.edit
+
+  // Nothing can be captured or retried on a cancelled meeting (AC-4.7): the page's banner is the state, so no panel,
+  // even if this tab somehow still holds a session for it. (Narrows `meeting.status` for the switch below.)
+  if (meeting.status === 'cancelled') return null
 
   // While THIS tab captures or is still saving the meeting, the recording panel stays up whatever the
   // server derives: after a long offline spell it says `interrupted`, and swapping the panel out would

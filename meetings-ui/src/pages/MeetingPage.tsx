@@ -6,7 +6,9 @@ import {
   PageHeader,
   StatusBadge,
   Tabs,
+  buttonClassName,
   formatDateTime,
+  formatDateTimeRange,
   tabPanelProps,
   useFocusOnMount,
 } from '@operai/ui'
@@ -18,12 +20,14 @@ import AgendaCard from '../components/agenda/AgendaCard'
 import AskPanel from '../components/ask/AskPanel'
 import NotesCard from '../components/notes/NotesCard'
 import { LoadFailure, Loading, Saved } from '../components/LoadState'
+import CancelMeetingDialog from '../components/meeting/CancelMeetingDialog'
 import DeleteMeetingDialog from '../components/meeting/DeleteMeetingDialog'
 import DeleteRecordingDialog from '../components/meeting/DeleteRecordingDialog'
 import DetailsCard, { HostText } from '../components/meeting/DetailsCard'
 import EditDetailsDialog from '../components/meeting/EditDetailsDialog'
 import HostNoticeBanner from '../components/meeting/HostNoticeBanner'
 import ParticipantsCard from '../components/meeting/ParticipantsCard'
+import ScheduledBadge from '../components/meeting/ScheduledBadge'
 import StatusPanels from '../components/meeting/StatusPanels'
 import SummariesPanel from '../components/summaries/SummariesPanel'
 import TranscriptView from '../components/transcript/TranscriptView'
@@ -31,6 +35,7 @@ import { usePolling } from '../hooks/usePolling'
 import { useResource } from '../hooks/useResource'
 import PermissionDenied from '../components/PermissionDenied'
 import { statusOf } from '../lib/errors'
+import { suiteLinkProps } from '../lib/hostLinks'
 import { getConversation, getMeeting, listHosts } from '../lib/meetingsApi'
 import type { HostInfo, Meeting } from '../lib/types'
 import { MEETING_STATUS_MEANING } from '../lib/statusMeanings'
@@ -200,21 +205,35 @@ type MeetingViewProps = {
   replace: (meeting: Meeting) => void
   listPath: MeetingPageProps['listPath']
   back: ReactNode
-  /** The page was reached by creating the meeting: confirm it where the person landed (F1). */
-  created: boolean
+  /** The page was reached by creating or scheduling the meeting: confirm it where the person landed (F1). */
+  arrival: Arrival
 }
 
-type Dialog = 'edit' | 'delete' | 'deleteRecording' | null
+/** How the person got here, from the history state the creating page set: `meetingCreated` (T-new) or `meetingScheduled` (T42). */
+type Arrival = 'created' | 'scheduled' | null
+
+type Dialog = 'edit' | 'delete' | 'deleteRecording' | 'cancel' | null
 
 /** The loaded page (S3): header, banners, the status panel, the cards and the tabs. */
-function MeetingView({ meeting, replace, listPath, back, created }: MeetingViewProps) {
+function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewProps) {
   const t = strings.meeting
   const navigate = useNavigate()
   const hostInfo = useHostInfo(meeting)
   const headingRef = useFocusOnMount<HTMLHeadingElement>()
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [saved, setSaved] = useState<string | null>(created ? t.saved.created : null)
+  const [saved, setSaved] = useState<string | null>(
+    arrival === 'scheduled' ? strings.schedule.saved.created : arrival === 'created' ? t.saved.created : null,
+  )
   const [refreshFailed, setRefreshFailed] = useState(false)
+  // A dialog that ends with its opener gone (cancelled, stale) hands focus to the heading, so it is never lost (S2).
+  const [headingFocus, setHeadingFocus] = useState(0)
+  useEffect(() => {
+    if (headingFocus > 0) headingRef.current?.focus()
+  }, [headingFocus, headingRef])
+  const latest = useRef(meeting)
+  useEffect(() => {
+    latest.current = meeting
+  })
 
   const replaceRef = useRef(replace)
   useEffect(() => {
@@ -254,28 +273,59 @@ function MeetingView({ meeting, replace, listPath, back, created }: MeetingViewP
   usePolling(watch, { ...POLL, enabled: isWatched(meeting), until: (next) => !isWatched(next) })
 
   const { can } = meeting
+  const cancelled = meeting.status === 'cancelled'
   const host = meeting.host !== null ? <HostText meeting={meeting} hostInfo={hostInfo} /> : null
+  // The planned range replaces the single date-time of a scheduled meeting (S2).
+  const when =
+    meeting.scheduled && meeting.plannedStart !== null && meeting.plannedEnd !== null
+      ? formatDateTimeRange(meeting.plannedStart, meeting.plannedEnd)
+      : formatDateTime(meeting.startsAt)
   const description = (
     <>
-      {t.format[meeting.format]} · {formatDateTime(meeting.startsAt)}
+      {t.format[meeting.format]} · {when}
       {host !== null && <> · {host}</>}
     </>
   )
-  const actions =
-    can.edit || can.deleteMeeting ? (
-      <>
-        {can.edit && (
-          <Button variant="secondary" aria-haspopup="dialog" onClick={() => setDialog('edit')}>
-            {t.actions.editDetails}
-          </Button>
-        )}
-        {can.deleteMeeting && (
-          <Button variant="danger" aria-haspopup="dialog" onClick={() => setDialog('delete')}>
-            {t.actions.deleteMeeting}
-          </Button>
-        )}
-      </>
-    ) : undefined
+  // Both entries (`/meetings` and `/my-meetings`) reach the one schedule page of the shell (`/meetings/m/$id/schedule`).
+  const scheduleUrl = `/meetings/m/${encodeURIComponent(meeting.id)}/schedule`
+  const hasActions = can.edit || can.editSchedule || can.cancel || can.addToCalendar || can.deleteMeeting
+  const actions = hasActions ? (
+    <>
+      {can.editSchedule && (
+        <a
+          className={buttonClassName({ variant: 'secondary' })}
+          {...suiteLinkProps(scheduleUrl)}
+          data-testid="meetings-edit-schedule"
+        >
+          {strings.schedule.heading.edit}
+        </a>
+      )}
+      {can.cancel && (
+        <Button variant="secondary" aria-haspopup="dialog" onClick={() => setDialog('cancel')}>
+          {t.cancel.action}
+        </Button>
+      )}
+      {can.edit && !can.editSchedule && (
+        <Button variant="secondary" aria-haspopup="dialog" onClick={() => setDialog('edit')}>
+          {t.actions.editDetails}
+        </Button>
+      )}
+      {can.addToCalendar && (
+        <a
+          className={buttonClassName({ variant: 'secondary' })}
+          {...suiteLinkProps(scheduleUrl)}
+          data-testid="meetings-add-to-calendar"
+        >
+          {strings.schedule.addToCalendar}
+        </a>
+      )}
+      {can.deleteMeeting && (
+        <Button variant="danger" aria-haspopup="dialog" onClick={() => setDialog('delete')}>
+          {t.actions.deleteMeeting}
+        </Button>
+      )}
+    </>
+  ) : undefined
 
   return (
     <section aria-labelledby={HEADING_ID} data-testid="meetings-meeting-page" data-list-path={listPath}>
@@ -285,9 +335,12 @@ function MeetingView({ meeting, replace, listPath, back, created }: MeetingViewP
         headingRef={headingRef}
         focusableHeading
         status={
-          <StatusBadge status={MEETING_STATUS_MEANING[meeting.status]}>
-            {strings.common.status.meeting[meeting.status]}
-          </StatusBadge>
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <StatusBadge status={MEETING_STATUS_MEANING[meeting.status]}>
+              {strings.common.status.meeting[meeting.status]}
+            </StatusBadge>
+            {meeting.scheduled && <ScheduledBadge />}
+          </span>
         }
         description={description}
         back={back}
@@ -336,18 +389,27 @@ function MeetingView({ meeting, replace, listPath, back, created }: MeetingViewP
             {t.banners.refreshFailed}
           </Banner>
         )}
+        {cancelled && (
+          <Banner tone="info" data-testid="meetings-cancelled-banner">
+            <span className="inline-flex items-center gap-2">
+              <Icon name="ban" />
+              {t.cancelledBanner}
+            </span>
+          </Banner>
+        )}
         {saved !== null && <Saved message={saved} onDismiss={() => setSaved(null)} />}
 
-        <StatusPanels meeting={meeting} onChanged={changed} onRefresh={() => void refresh()} />
+        {/* A cancelled meeting has no capture panel, no tabs and nothing to attach or note (AC-4.7): the banner is the state. */}
+        {!cancelled && <StatusPanels meeting={meeting} onChanged={changed} onRefresh={() => void refresh()} />}
 
         <AgendaCard meetingId={meeting.id} live={meeting.status === 'recording'} />
-        <AttachmentsCard meetingId={meeting.id} />
-        <NotesCard meetingId={meeting.id} />
+        {!cancelled && <AttachmentsCard meetingId={meeting.id} />}
+        {!cancelled && <NotesCard meetingId={meeting.id} />}
 
         <DetailsCard meeting={meeting} hostInfo={hostInfo} />
         <ParticipantsCard meeting={meeting} hostInfo={hostInfo} onChanged={changed} />
 
-        {meeting.status === 'ready' && (
+        {meeting.status === 'ready' && !cancelled && (
           <ContentTabs meeting={meeting} hostInfo={hostInfo} onChanged={changed} onRefresh={() => void refresh(true)} />
         )}
 
@@ -369,6 +431,24 @@ function MeetingView({ meeting, replace, listPath, back, created }: MeetingViewP
           onClose={() => setDialog(null)}
           // The dialog closes itself after a save; a reload it asks for (a lock that moved on) keeps it open.
           onChanged={(next) => changed(next, detailsChanged(meeting, next) ? t.saved.details : undefined)}
+        />
+      )}
+      {dialog === 'cancel' && (
+        <CancelMeetingDialog
+          meetingId={meeting.id}
+          onCancelled={(next) => {
+            // The meeting is read-only now and the button that opened this is gone: say so, and put focus on the heading.
+            changed(next, t.cancel.saved)
+            setDialog(null)
+            setHeadingFocus((count) => count + 1)
+          }}
+          // The meeting moved on (cancelled elsewhere, no longer a draft): read it again behind the dialog, which keeps the message.
+          onStale={() => void refresh(true)}
+          onClose={() => {
+            setDialog(null)
+            // "Keep meeting" returns to the Cancel button; when a refresh took it away, the heading.
+            if (!latest.current.can.cancel) setHeadingFocus((count) => count + 1)
+          }}
         />
       )}
       {dialog === 'delete' && (
@@ -404,8 +484,12 @@ export default function MeetingPage({ listPath }: MeetingPageProps) {
   const fetcher = useCallback((signal: AbortSignal) => getMeeting(id, { signal }), [id])
   const resource = useResource(fetcher)
   // NewMeetingPage navigates here with `meetingCreated` in the history state.
-  const created = useRouterState({
-    select: (state) => (state.location.state as { meetingCreated?: boolean } | undefined)?.meetingCreated === true,
+  // SchedulePage navigates here with `meetingScheduled`, NewMeetingPage with `meetingCreated`.
+  const arrival = useRouterState({
+    select: (state): Arrival => {
+      const flags = state.location.state as { meetingCreated?: boolean; meetingScheduled?: boolean } | undefined
+      return flags?.meetingScheduled === true ? 'scheduled' : flags?.meetingCreated === true ? 'created' : null
+    },
   })
 
   const back = (
@@ -421,7 +505,7 @@ export default function MeetingPage({ listPath }: MeetingPageProps) {
         replace={resource.replace}
         listPath={listPath}
         back={back}
-        created={created}
+        arrival={arrival}
       />
     )
   }

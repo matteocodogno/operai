@@ -2,9 +2,8 @@ import { Badge, Button, Field, FormDialog, Icon, PersonPicker } from '@operai/ui
 import type { PersonChoice, PersonLoadFailure } from '@operai/ui'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api'
-import { errorMessage } from '../../lib/errors'
 import { listDirectory, replaceParticipants } from '../../lib/meetingsApi'
-import type { ParticipantInput } from '../../lib/meetingsApi'
+import { scheduleErrorMessage } from '../../lib/scheduleErrors'
 import type { Meeting, Participant } from '../../lib/types'
 import { strings } from '../../strings'
 
@@ -19,10 +18,16 @@ const NAME_MAX = 100
 const ORGANISATION_MAX = 100
 /** What to wait when the directory says "later" without saying how long. */
 const DEFAULT_RETRY_SECONDS = 60
+const EMAIL_MAX = 254
+/** One `@`, no spaces, a dot in the domain: the server judges the address for real; this only catches a typo early. */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type Entry =
   | { key: string; kind: 'operai'; userId: string; name: string | null; deleted: boolean }
-  | { key: string; kind: 'external'; name: string; organisation: string | null }
+  | { key: string; kind: 'external'; name: string; organisation: string | null; email: string | null }
+
+/** What `PUT …/participants` takes: an external's address is optional on an unscheduled draft (AC-2.5). */
+type DialogInput = { userId: string } | { name: string; organisation?: string; email?: string }
 
 const toEntry = (participant: Participant): Entry =>
   participant.kind === 'operai'
@@ -33,14 +38,24 @@ const toEntry = (participant: Participant): Entry =>
         name: participant.person.name,
         deleted: participant.person.status === 'deleted',
       }
-    : { key: participant.id, kind: 'external', name: participant.name, organisation: participant.organisation }
+    : {
+        key: participant.id,
+        kind: 'external',
+        name: participant.name,
+        organisation: participant.organisation,
+        // Absent reads as none (a server that predates scheduling).
+        email: participant.email ?? null,
+      }
 
-const toInput = (entry: Entry): ParticipantInput =>
+/** An address already given is sent back as it is, so a save never drops one. */
+const toInput = (entry: Entry): DialogInput =>
   entry.kind === 'operai'
     ? { userId: entry.userId }
-    : entry.organisation !== null
-      ? { name: entry.name, organisation: entry.organisation }
-      : { name: entry.name }
+    : {
+        name: entry.name,
+        ...(entry.organisation !== null ? { organisation: entry.organisation } : {}),
+        ...(entry.email !== null ? { email: entry.email } : {}),
+      }
 
 const displayName = (entry: Entry): string => {
   const t = strings.participants.card
@@ -56,6 +71,20 @@ const classifyDirectoryError = (error: unknown): PersonLoadFailure => {
       return { kind: 'rate_limited', retryAfterSeconds: error.retryAfterSeconds ?? DEFAULT_RETRY_SECONDS }
   }
   return { kind: 'failed' }
+}
+
+/** The row a 422 `participants[i].email` names, with the code the server gave it. */
+const emailProblem = (failure: unknown): { index: number; code: string } | null => {
+  if (!(failure instanceof ApiError) || failure.status !== 422) return null
+  const errors = failure.extras['errors']
+  if (!Array.isArray(errors)) return null
+  for (const error of errors as unknown[]) {
+    if (typeof error !== 'object' || error === null) continue
+    const { field, code } = error as { field?: unknown; code?: unknown }
+    const match = typeof field === 'string' ? /^participants\[(\d+)\]\.email$/.exec(field) : null
+    if (match !== null) return { index: Number(match[1]), code: typeof code === 'string' ? code : 'invalid' }
+  }
+  return null
 }
 
 const loadDirectory = async (signal: AbortSignal) => (await listDirectory({ signal })).users
@@ -76,7 +105,8 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
   const [entries, setEntries] = useState<Entry[]>(() => meeting.participants.map(toEntry))
   const [name, setName] = useState('')
   const [organisation, setOrganisation] = useState('')
-  const [externalErrors, setExternalErrors] = useState<{ name?: string; organisation?: string }>({})
+  const [email, setEmail] = useState('')
+  const [externalErrors, setExternalErrors] = useState<{ name?: string; organisation?: string; email?: string }>({})
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -84,6 +114,7 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
   const nextKey = useRef(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
   const focusAfter = useRef<FocusTarget>(null)
 
   const atLimit = entries.length >= MAX_PARTICIPANTS
@@ -119,13 +150,19 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
     if (atLimit) return
     const trimmedName = name.trim()
     const trimmedOrganisation = organisation.trim()
-    const errors: { name?: string; organisation?: string } = {}
+    const trimmedEmail = email.trim()
+    const errors: { name?: string; organisation?: string; email?: string } = {}
     if (trimmedName === '') errors.name = t.errors.nameRequired
     else if (trimmedName.length > NAME_MAX) errors.name = t.errors.nameTooLong
     if (trimmedOrganisation.length > ORGANISATION_MAX) errors.organisation = t.errors.organisationTooLong
+    // Optional here; when given it must be an address (AC-2.4, AC-2.5).
+    if (trimmedEmail !== '' && (trimmedEmail.length > EMAIL_MAX || !EMAIL_SHAPE.test(trimmedEmail))) {
+      errors.email = strings.schedule.errors.email
+    }
     setExternalErrors(errors)
-    if (errors.name !== undefined || errors.organisation !== undefined) {
+    if (errors.name !== undefined || errors.organisation !== undefined || errors.email !== undefined) {
       if (errors.name !== undefined) nameRef.current?.focus()
+      else if (errors.email !== undefined) emailRef.current?.focus()
       return
     }
     setEntries((current) => [
@@ -135,10 +172,12 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
         kind: 'external',
         name: trimmedName,
         organisation: trimmedOrganisation === '' ? null : trimmedOrganisation,
+        email: trimmedEmail === '' ? null : trimmedEmail,
       },
     ])
     setName('')
     setOrganisation('')
+    setEmail('')
     nameRef.current?.focus()
   }
 
@@ -165,8 +204,15 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
       const index =
         failure instanceof ApiError && failure.code === 'participant_not_active' ? failure.extras['index'] : undefined
       const entry = typeof index === 'number' ? entries[index] : undefined
+      const problem = emailProblem(failure)
+      const addressed = problem !== null ? entries[problem.index] : undefined
       if (entry !== undefined) setRowErrors({ [entry.key]: t.notActive })
-      else setFormError(errorMessage(failure))
+      else if (problem !== null && addressed !== undefined) {
+        // The server judged an address (or found two equal): name the row and keep everything typed.
+        setRowErrors({
+          [addressed.key]: problem.code === 'duplicate' ? strings.schedule.errors.alreadyAdded : strings.schedule.errors.email,
+        })
+      } else setFormError(scheduleErrorMessage(failure, 'update'))
     } finally {
       setBusy(false)
     }
@@ -204,7 +250,7 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
 
         <div className="flex flex-col gap-2">
           <p className="field-label">{t.addExternal}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t.name} error={externalErrors.name}>
               {(control) => (
                 <input
@@ -229,6 +275,24 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
                   type="text"
                   value={organisation}
                   onChange={(event) => setOrganisation(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      addExternal()
+                    }
+                  }}
+                />
+              )}
+            </Field>
+            <Field label={strings.participants.email} error={externalErrors.email}>
+              {(control) => (
+                <input
+                  {...control}
+                  ref={emailRef}
+                  type="email"
+                  autoComplete="off"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault()
@@ -275,6 +339,12 @@ export default function EditParticipantsDialog({ meeting, onClose, onChanged }: 
                       <>
                         {entry.organisation !== null && <span className="text-xs text-soft">{entry.organisation}</span>}
                         <Badge>{t.external}</Badge>
+                        {entry.email !== null && (
+                          <span className="basis-full text-xs text-soft" data-testid="meetings-participants-row-email">
+                            <span className="sr-only">{strings.participants.email}: </span>
+                            {entry.email}
+                          </span>
+                        )}
                       </>
                     )}
                     {rowErrors[entry.key] !== undefined && (

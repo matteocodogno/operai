@@ -1,4 +1,4 @@
-import { Card, FactList, formatDate, formatDateTime, formatDuration } from '@operai/ui'
+import { Card, FactList, formatDate, formatDateTime, formatDateTimeRange, formatDuration } from '@operai/ui'
 import type { Fact } from '@operai/ui'
 import { describeHost, suiteLinkProps } from '../../lib/hostLinks'
 import type { HostInfo, Meeting, PersonRef } from '../../lib/types'
@@ -46,12 +46,39 @@ export function HostText({ meeting, hostInfo }: DetailsCardProps) {
  * source, creator (live name, "Deleted user" once deleted: AC-5.10), host, duration, audio
  * (AC-4.4), the consent attestation (who, when, which notice version: AC-4.3) and why the caller
  * can open it. A row with nothing to say is left out, not shown empty.
+ *
+ * A scheduled meeting (specs/20261126-meeting-scheduling S2) shows its *Planned time* range instead of the single
+ * date-time, and a *Calendar* fact: who organises the Google event, "The event no longer follows this meeting" once it
+ * has left `draft` (AC-4.6), or "Event cancelled".
  */
 export default function DetailsCard({ meeting, hostInfo }: DetailsCardProps) {
   const t = strings.meeting.details
   const host = hostDescription(meeting, hostInfo)
+  const { plannedStart, plannedEnd } = meeting
+  const planned = meeting.scheduled && plannedStart !== null && plannedEnd !== null
+  const cancelled = meeting.status === 'cancelled'
   const facts: Fact[] = [
-    { id: 'date', term: t.facts.date, value: formatDateTime(meeting.startsAt) },
+    planned
+      ? { id: 'date', term: t.plannedTime, value: formatDateTimeRange(plannedStart, plannedEnd) }
+      : { id: 'date', term: t.facts.date, value: formatDateTime(meeting.startsAt) },
+  ]
+  if (meeting.scheduled || cancelled) {
+    // The server sets `following` false once the meeting is not a draft; without a schedule object the status says the same.
+    const following = meeting.schedule?.following ?? meeting.status === 'draft'
+    facts.push({
+      id: 'calendar',
+      term: t.calendar,
+      value: cancelled ? (
+        t.eventCancelled
+      ) : (
+        <>
+          {t.calendarEvent(personName(meeting.schedule?.organiser ?? meeting.creator))}
+          {!following && <span className="block text-soft">{t.eventDetached}</span>}
+        </>
+      ),
+    })
+  }
+  facts.push(
     { id: 'format', term: t.facts.format, value: strings.meeting.format[meeting.format] },
     { id: 'language', term: t.facts.language, value: strings.meeting.language[meeting.language] },
     { id: 'source', term: t.facts.source, value: strings.meeting.source[meeting.source] },
@@ -61,7 +88,7 @@ export default function DetailsCard({ meeting, hostInfo }: DetailsCardProps) {
       term: t.facts.host,
       value: host === null ? t.host.standalone : <HostText meeting={meeting} hostInfo={hostInfo} />,
     },
-  ]
+  )
   if (meeting.durationMs !== null) {
     facts.push({
       id: 'duration',
