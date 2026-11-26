@@ -1,0 +1,214 @@
+{
+  "schema": "wellforge-run/v1",
+  "run_id": "2026-11-26T21-19-18Z-orchestrate-20261126-meeting-scheduling",
+  "command": "orchestrate",
+  "feature": "20261126-meeting-scheduling",
+  "rigor": "production",
+  "started": "2026-11-26T09:00:00Z",
+  "finished": "2026-11-26T21:19:18Z",
+  "agents": [
+    {
+      "agent": "product-owner",
+      "outcome": "spec approved (main loop + grill), amendments A1-A10"
+    },
+    {
+      "agent": "designer",
+      "outcome": "design.md draft"
+    },
+    {
+      "agent": "architect",
+      "outcome": "plan approved; amendments 1-7; tasks.md 85 tasks incl. re-syncs"
+    },
+    {
+      "agent": "backend-dev",
+      "tasks": [
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30",
+        "T32",
+        "T33",
+        "T34",
+        "T35",
+        "T36",
+        "T37",
+        "T65",
+        "T69",
+        "T70",
+        "T71",
+        "T73",
+        "T74",
+        "T75",
+        "T76",
+        "T77",
+        "T78",
+        "T79",
+        "T81",
+        "T82",
+        "T83",
+        "T84"
+      ],
+      "outcome": "completed",
+      "worktree": "wt/sched-<T> per task"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T38",
+        "T39",
+        "T40",
+        "T41",
+        "T42",
+        "T43",
+        "T44",
+        "T45",
+        "T46",
+        "T47",
+        "T48",
+        "T49",
+        "T50",
+        "T51",
+        "T52",
+        "T53",
+        "T54",
+        "T55",
+        "T66",
+        "T67",
+        "T68",
+        "T72",
+        "T80"
+      ],
+      "outcome": "completed",
+      "worktree": "wt/sched-<T> per task"
+    },
+    {
+      "agent": "devops",
+      "tasks": [
+        "T58",
+        "T59"
+      ],
+      "outcome": "completed"
+    },
+    {
+      "agent": "adr-writer",
+      "tasks": [
+        "T57"
+      ],
+      "outcome": "C2-C7 Proposed"
+    },
+    {
+      "agent": "general-purpose",
+      "tasks": [
+        "T56",
+        "T85"
+      ],
+      "outcome": "completed (product-owner/designer lacked Edit+Bash)"
+    },
+    {
+      "agent": "quality-engineer",
+      "tasks": [
+        "T31",
+        "T61"
+      ],
+      "outcome": "PASS (T31), --list only (T61)"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "tasks": [
+        "T62"
+      ],
+      "outcome": "PASS-WITH-FINDINGS; F1-F7 all closed by fix commits"
+    },
+    {
+      "agent": "quality-engineer",
+      "outcome": "round 1 FAIL (D1 regression, D2), round 2 PASS"
+    },
+    {
+      "agent": "evaluator",
+      "outcome": "FAIL",
+      "score": 70.4
+    }
+  ],
+  "drift_events": [
+    {
+      "agent": "orchestrator",
+      "artifact": "spec.md",
+      "summary": "design gaps G1-G10 -> A1-A5; plan PA-1..5 -> A6-A10",
+      "resolved": true
+    },
+    {
+      "agent": "architect",
+      "artifact": "plan.md",
+      "summary": "amend 1 schedule.version in body; 2 recurrence fields; 3 field errors codes-only; 4 listWindow (new T65); 5 request ownership by operaiRequestId (new T69); 6 owner OWASP/QE decisions (T73-T80); 7 eval round 1 behaviours (T83-T85)",
+      "resolved": true
+    },
+    {
+      "agent": "many",
+      "artifact": "tasks.md",
+      "summary": "touch-list re-syncs for T2,T8,T11,T12,T24,T32,T43,T47,T58,T73,T74,T83; runner.test.ts line per job filler; new T66-T72,T81,T82",
+      "resolved": true
+    }
+  ],
+  "collision_events": [],
+  "env_faults": [
+    {
+      "agent": "all batch-1 agents",
+      "class": "git refs / worktree base",
+      "detail": "isolation:worktree branched from main checkout and auto-removed idle worktrees",
+      "resolved_by": "orchestrator pre-created per-task worktrees from the feature tip"
+    },
+    {
+      "agent": "many",
+      "class": "test database",
+      "detail": "test preloads default to the shared :5435 Postgres and bun auto-loads env files",
+      "resolved_by": "dedicated container operai-sched-pg :5446, per-worktree DB names, explicit DATABASE_URL guard"
+    },
+    {
+      "agent": "T10",
+      "class": "test database",
+      "detail": "one command ran with DATABASE_URL unset, hit :5435, auth failed, nothing written",
+      "resolved_by": "port guard before every bun command"
+    },
+    {
+      "agent": "frontend-dev",
+      "class": "toolchain",
+      "detail": "default node v25 breaks shell tests; mise pins 24",
+      "resolved_by": "PATH to mise node 24"
+    }
+  ],
+  "verdicts": {
+    "qe": "PASS (round 2)",
+    "owasp": "PASS-WITH-FINDINGS, all closed",
+    "eval": "FAIL 70.4 (AC floor: Google-dependent ACs unverified live; owner-only T1/T60/T63/e2e)"
+  },
+  "result": "partial",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}
