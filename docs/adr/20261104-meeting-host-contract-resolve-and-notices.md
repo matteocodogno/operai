@@ -1,7 +1,7 @@
 # 20261104 — Meeting host contract: `resolve` with the caller's own JWT, and content-free, sequenced `notices` under a new `host-notices.send` service scope
 
 **Date:** 2026-11-04
-**Status:** Accepted (specs/20261104-meetings; plan approved by the user on 2026-11-04, D-2)
+**Status:** Accepted (specs/20261104-meetings; plan approved by the user on 2026-11-04, D-2); amended 2026-11-26 (meeting scheduling, see the last section; the amendment is Proposed until the owner accepts it)
 **Deciders:** wellD
 **Project:** Operai
 **Relates to:** [ADR 20260807-third-party-app-access-decision-endpoint-forwarded-jwt](20260807-third-party-app-access-decision-endpoint-forwarded-jwt.md), [ADR 20261006-scoped-service-jwt-fourth-notify-caller](20261006-scoped-service-jwt-fourth-notify-caller.md), [ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired](20261013-all-notify-callers-scoped-credentials-shared-token-retired.md), [ADR 20260716-refund-api-authorization-enforcing-resource-server](20260716-refund-api-authorization-enforcing-resource-server.md), [ADR 20261101-crm-tool-shape-and-authorization](20261101-crm-tool-shape-and-authorization.md), [ADR 20261104-meetings-tool-shape-visibility-by-participation](20261104-meetings-tool-shape-visibility-by-participation.md)
@@ -137,6 +137,46 @@ language rather than an entity word, so Italian articles and gender work; for th
 `noticeFailed` is exactly AC-14.8's text. The host contract v1 endpoints (`resolve` and
 `notices`), their bodies, credentials and delivery policies are unchanged. Source: plan.md
 § Amendments 2026-11-04 (design stage), G6 and G7.
+
+## Amended 2026-11-26 (meeting scheduling, ADR candidate C2) — Proposed
+
+Source: specs/20261126-meeting-scheduling, plan.md § Hosts and § API contracts. The contract stays `contract: 1`: every change is
+additive or optional, and a host that ignores them keeps working. Failure shape of the amendment: a *state change nobody pressed a button
+for* (a cancellation made in Google, a departed person's meetings) must still reach the host (the `unlinked`/`deleted` reasoning of rule 4,
+extended), and a notice must never say more than the host needs (rule 3's "less on delete", extended to `cancelled`). Mirror positions: the
+new `invitees` question is asked as the caller like `resolve` and fails closed; the new notice field is absent rather than false, so an old
+host cannot read a default as a statement.
+
+1. **A second CRM host entry: `crm/company`.** Production holds `crm/deal`, `crm/company` and, when its URL is set, `projects/project`
+   (`hosts/registry.ts`). The company host uses the same CRM endpoints: `resolve` answers `open` with the company's name and
+   `/crm/companies/<id>`, `hostVisible` is `deal:financials`, notices carry `entity.type: "company"`. The project host has `notices: false`:
+   the project page lists its meetings through `HostMeetings`, nothing is mirrored into its activities.
+2. **A new notice event `cancelled`**, for a scheduled meeting cancelled in Operai, in Google, or by a deactivation. Like `unlinked` and
+   `deleted` it carries `meeting.title = null` and `meeting.startsAt = null` (the input type has no field for them, so nothing with a title
+   is stored in its outbox row), and the CRM activity stays in the timeline marked cancelled (spec D12). `NoticeEventName` and the Postgres
+   `NoticeEvent` gain the value; a host that does not know it answers 422 and the row stays visible to an operator.
+3. **`meeting.scheduled`, an optional field on `linked` and `changed` only.** It is `true` when the meeting has a calendar event, and
+   **absent otherwise, never `false`**; every other event omits the key. The strict-body rule (any other key is a 422) is relaxed for this
+   one key only.
+4. **Until delivered also for changes not made by the creator.** `linked` and `changed` stay `manual` when the creator pressed the button;
+   a `changed` produced by a sync from Google or a deactivation (nobody to press "Try again") is written with policy `until_delivered`, as
+   `unlinked`, `cancelled` and `deleted` always are. Same retry schedule (1 m, 5 m, 30 m, 2 h, then every 6 h).
+5. **`was`: a `changed` notice is written only when something the host shows differs.** The caller passes the title and start the host was
+   last told; when both equal the new ones, no notice is written and no `seq` is spent. A time-or-title change in Google therefore notifies
+   the host once, an answer alone never does.
+6. **An optional capability `invitees`**, `POST {baseUrl}/meeting-host/v1/invitees`, body `{ entityType, id }`, with **the caller's JWT
+   forwarded verbatim** (the same model and the same 2 s timeout as `resolve`). Answer: `{ state: "ok", organisation, contacts[<=200]: { id,
+   name, email? } }`, or `{ state: "none" | "closed" | "missing" }`, or `{ state: "via", host: { app, entityType, entityId } }`. A registry
+   entry sets `invitees: boolean` (never served by `GET /hosts`); a host without it is `none` with no call.
+7. **At most one `via` hop, registry-driven.** On `via` the client asks the named host once, as the caller, and only if that host is
+   registered with `invitees: true` (else `none`). The target's `ok` is the answer; the target's `closed`, `missing` or `none` is **`none`**
+   (a person who cannot read the client company is offered nobody, spec A6); a second `via` is ignored and is `none`; the target's outage
+   is `unavailable`. A project answers `via` its client company. `GET /hosts/{app}/{type}/{id}/invitee-candidates` returns only contacts
+   with an address; `closed` and `missing` of the *asked* entity are the identical 422, and `unavailable` is 503 (fail closed: an outage
+   is never "no candidates"). Picking a contact copies it with no link (ADR 20261126-invitee-addresses-are-stored-…).
+
+Related: the origin-task line is not a host notice but its own outbox (ADR 20261126-origin-task-line-is-mirrored-…). Rule 4's retry
+mechanism is the durable runner's (ADR 20261104-durable-job-runner), now also used by the singleton jobs (ADR 20261126-periodic-duties-…).
 
 ---
 
