@@ -40,7 +40,7 @@ More groups (plan.md § Environment). A misconfiguration exits 1 naming the vari
 | Variable | Notes |
 |---|---|
 | `MEETINGS_S3_ENDPOINT` / `_REGION` / `_BUCKET` / `_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` | required; own EU bucket (MinIO locally). A non-AWS endpoint also needs `MEETINGS_S3_EU_ENDPOINT_HOSTS`. At start the bucket must carry one unfiltered lifecycle rule of at most 29 days and versioning must not be enabled (AC-4.4) |
-| `NOTIFY_INTERNAL_URL`, `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET` | all or none; required in production. Client `meetings-api` needs scopes `notifications.push host-notices.send` |
+| `NOTIFY_INTERNAL_URL`, `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET` | all or none; required in production. Client `meetings-api` needs exactly the scopes `notifications.push host-notices.send users.status.read task-meetings.write` (the last two for calendar scheduling: a deactivated creator's status, and the task line on activities-api; auth must know them before its `SERVICE_CLIENTS` entry is changed) |
 | `CRM_API_URL` | the CRM host; required in production (defaults to `http://localhost:8084` otherwise) |
 | `PROJECTS_API_URL` | the Projects host (a meeting linked to a project); unset in production leaves Projects out (defaults to `http://localhost:8086` otherwise) |
 | `SERVICE_AUDIENCE` | auth's `SERVICE_AUDIENCE`: the audience of the scoped service JWTs that `/system/*` accepts (specs/20261112-time-tracking, ADR 20261006-scoped-service-jwt-fourth-notify-caller, 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route). Must differ from `AUTH_AUDIENCE`. Optional on purpose, and **unset means every `/system/*` call answers 401** (fail closed), so set it wherever hours-api must read a meeting's deal; tools/env-doctor requires it in production |
@@ -68,6 +68,28 @@ above with `??=`. `DATABASE_URL` defaults to `postgresql://postgres:postgres@loc
 where the compose Postgres has other credentials, export `DATABASE_URL` for a migrated `meetings_test`
 database first (`bun run db:deploy`). DB-backed tests: `src/schema.test.ts`, `src/jobs/runner.test.ts`,
 `src/health/health.test.ts`.
+
+### Calendar scheduling (specs/20261126-meeting-scheduling)
+
+Scheduling a meeting in the organiser's Google Calendar ships **dark**: `MEETINGS_CALENDAR` defaults to `off` and the committed
+production template keeps it `off`. Only the owner turns it `on` on Railway, after the manual smoke against the real Workspace
+(plan § Deployment and owner steps). While the switch is `off` every variable below is optional; with `on`, the ones marked
+*required* must be set or the service exits 1 naming the variable, never its value.
+
+| Variable | Notes |
+|---|---|
+| `MEETINGS_CALENDAR` | `on` or `off` (default `off`) |
+| `MEETINGS_CALENDAR_PROVIDER` | `real` (default, required in production) or `fake` (development and e2e; **refused at startup in production**) |
+| `MEETINGS_CALENDAR_SA_KEY` | **secret.** Base64 of the JSON key of the calendar service account (a different account from the AI one; domain-wide delegation). Required with `on` and the `real` provider. Set on Railway only, never in a file or the committed template (`<set in Railway>`); never logged. Rotate every 90 days |
+| `MEETINGS_CALENDAR_SCOPES` | comma separated OAuth scopes, each one of the four the service knows (two events scopes, two free/busy scopes); with `on` it needs one of each. Unset = the default pair in `src/lib/env.ts` (the spike decides it, T60) |
+| `MEETINGS_CALENDAR_DOMAINS` | *required with `on`.* Workspace domains whose users may use the calendar (AC-1.9); production: `welld.ch,welld.it` |
+| `MEETINGS_CALENDAR_WEBHOOK_URL` | *required with `on`.* The public https address Google pushes to, no credentials, no port: `https://meetings-api.operai.welld.io/google/calendar/v1/notifications`. Its host must be listed in the next variable |
+| `MEETINGS_CALENDAR_WEBHOOK_HOSTS` | *required with `on`.* Comma separated exact host names the webhook URL may use (no wildcard): `meetings-api.operai.welld.io` |
+| `SUITE_PUBLIC_URL` | *required with `on`.* The suite's public origin (https in production, no path), used for the meeting link written in the Google event: `https://operai.welld.io` |
+| `ACTIVITIES_API_URL` | *required with `on`.* activities-api over private networking: verifies a meeting's origin task and takes the task line (scope `task-meetings.write`) |
+
+Locally none of this is needed: leave `MEETINGS_CALENDAR` unset, or use `on` with `MEETINGS_CALENDAR_PROVIDER=fake` for the
+e2e stack. Tests set their own placeholders.
 
 ## System routes (specs/20261112-time-tracking, ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route)
 

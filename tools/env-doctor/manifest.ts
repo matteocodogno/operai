@@ -263,7 +263,11 @@ export const SERVICE_CLIENT_LINKS: ReadonlyArray<{
   { ...LINK_BASE, caller: "notify-api", requiredScopes: ["users.contact"] },
   // specs/20261104-meetings: meetings-api pushes meeting notifications (notify-api) and posts host notices to
   // crm-api (ADR 20261104-meeting-host-contract-resolve-and-notices). No emails.send: an email notice, if ever wanted, is a deliberate widening.
-  { ...LINK_BASE, caller: "meetings-api", requiredScopes: ["notifications.push", "host-notices.send"] },
+  // specs/20261126-meeting-scheduling (T58, T32): two scopes more, `users.status.read` (auth's POST /system/users/status: is a meeting's
+  // creator deactivated, AC-10.1) and `task-meetings.write` (activities-api's /system/v1/task-meetings: the planned-meeting line on the
+  // origin task). A scope listed on one side only fails: auth's SERVICE_CLIENTS template carries the same four. Auth refuses to start with
+  // a scope it does not know, so the production variable is edited only AFTER the auth that knows both is live.
+  { ...LINK_BASE, caller: "meetings-api", requiredScopes: ["notifications.push", "host-notices.send", "users.status.read", "task-meetings.write"] },
   // specs/20261103-projects: projects-api reads CRM company names from crm-api as itself (ADR 20261103-projects-api-reads-crm-companies-with-scoped-service-credential); specs/20261103-projects-handoff adds
   // the won deals of the to-start queue (`crm.deals.read`, ADR 20261104-projects-handoff-live-reads-between-crm-and-projects-over-service-credentials), the contacts of a deal's company
   // for the referent (`crm.contacts.read`, held by this client only), a deal's estimate man-days from
@@ -358,7 +362,9 @@ export const INTERNAL_URL_VARS: ReadonlyArray<{
   // specs/20261104-meetings A18: meetings-api also asks Projects (a meeting linked to a project); optional there.
   { name: "PROJECTS_API_URL", services: ["activities-api", "meetings-api"], target: "projects-api" },
   // specs/20261110-activities (ADR 20261110-caller-chosen-ids-replace-cross-service-transactions): crm-api calls activities-api's user routes (as the caller) and /system/v1/* (as itself).
-  { name: "ACTIVITIES_API_URL", services: ["crm-api"], target: "activities-api" },
+  // specs/20261126-meeting-scheduling (T58): meetings-api verifies a meeting's origin task (as the caller) and writes the task line (as itself,
+  // `task-meetings.write`). Private networking, activities-api's own port; optional in its env.ts until MEETINGS_CALENDAR=on.
+  { name: "ACTIVITIES_API_URL", services: ["crm-api", "meetings-api"], target: "activities-api" },
   // specs/20261103-projects-handoff: projects-api reads a deal's estimate man-days from estimai-api with the same service
   // credential (ADR 20261104-estimai-api-first-system-route-estimate-man-days-for-a-service-credential). Its service-token provider is built only when CRM_INTERNAL_URL is set, so
   // the two go together.
@@ -593,7 +599,17 @@ export const PRODUCTION_REQUIRED_KEYS: Partial<Record<ServiceName, string[]>> = 
   // here for production: without it hours-api's deal-filtered reads are refused 503 and its by-deal
   // totals cannot name a meeting's deal. Equal across auth, notify-api, crm-api, estimai-api,
   // projects-api, activities-api, meetings-api and hours-api, and different from AUTH_AUDIENCE.
-  "meetings-api": ["SERVICE_AUDIENCE"],
+  //
+  // specs/20261126-meeting-scheduling (T58, AC-1.9, AC-5.8, AC-10.1): the calendar group is optional in env.ts (the switch defaults to `off`) but
+  // production states the switch, the provider and every variable `on` needs, so that turning it on is flipping one value and never an implicit
+  // default. MEETINGS_CALENDAR_SA_KEY is deliberately NOT listed: the owner sets it on Railway at the Workspace step (plan § Deployment and
+  // owner steps), after meetings-api is already deployed with the switch off, and it is not a line of the committed template. MEETINGS_CALENDAR_SCOPES
+  // is not listed either: unset means the default pair in env.ts, which the spike (T60) decides.
+  "meetings-api": [
+    "SERVICE_AUDIENCE",
+    "MEETINGS_CALENDAR", "MEETINGS_CALENDAR_PROVIDER", "MEETINGS_CALENDAR_DOMAINS", "MEETINGS_CALENDAR_WEBHOOK_URL", "MEETINGS_CALENDAR_WEBHOOK_HOSTS",
+    "SUITE_PUBLIC_URL", "ACTIVITIES_API_URL",
+  ],
 };
 
 /**
@@ -626,6 +642,7 @@ export const SECRET_VARS: ReadonlySet<string> = new Set([
   "LETTERHEAD_S3_ACCESS_KEY_ID",
   "LETTERHEAD_S3_SECRET_ACCESS_KEY",
   "MEETINGS_GCP_SERVICE_ACCOUNT_KEY", // base64 service-account JSON key, carries a private key (specs/20261104-meetings, G-6/G-7)
+  "MEETINGS_CALENDAR_SA_KEY", // base64 JSON key of the calendar service account (domain-wide delegation), a different account from the AI one (specs/20261126-meeting-scheduling, T58)
   // The retired provider credentials stay redacted: if one is found live it is flagged by name
   // (FORBIDDEN_VARS) and its value must still never be surfaced.
   "AZURE_SPEECH_KEY",
