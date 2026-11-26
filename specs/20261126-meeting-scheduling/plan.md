@@ -285,9 +285,10 @@ Google call (AC-4.4). If the transaction fails after Google cancelled, the next 
 
 ### Calendar page and availability (question 7; US-8)
 
-- `GET /calendar/v1/events?from&to` (≤ 8 days): `events.list(primary, timeMin, timeMax, singleEvents=true, orderBy=startTime,
-  maxAttendees=1, fields=items(id,status,summary,start,end,eventType,attendees(self,responseStatus)),nextPageToken)` as the caller,
-  at most 4 pages of 250. Declined = the `self` attendee's `declined` (A5). The Operai join is by event id against `calendar_event`
+- `GET /calendar/v1/events?from&to` (≤ 8 days): `CalendarClient.listWindow` (amendment 4 below), i.e. `events.list(primary,
+  timeMin, timeMax, singleEvents=true, orderBy=startTime, maxAttendees=1,
+  fields=items(id,status,summary,start,end,eventType,attendees(self,responseStatus)),nextPageToken)` as the caller, at most 4 pages
+  of 250; `eventType = workingLocation` dropped (A10). Declined = the `self` attendee's `declined` (A5). The Operai join is by event id against `calendar_event`
   (the id is the same on the organiser's and the invitees' copies), then `openMeeting` per match: openable → `operai: { meetingId,
   host }`; not openable → an ordinary event with no hint (AC-8.3). Nothing is stored or logged. The answer always also carries
   `operaiMeetings`: the caller's own scheduled meetings (creator or Operai participant) of the period, from the database, so Google
@@ -893,3 +894,47 @@ Drift reported by the development tasks; the plan text above is already updated.
    PA-4): the merge returns `detach` and applies nothing.
 3. **(T39) 422 field-error shape confirmed.** `{ code: "validation", errors: [{ field, code }] }` stays as specified; meetings-ui
    (T42) maps each `code` to its message.
+4. **(T4) A window read for the Calendar page.** `CalendarClient.listEvents` (T3) is the sync's read only: a `syncToken` walk, or,
+   without one, the token-only walk `fields=nextPageToken,nextSyncToken` (R7). It cannot return a window of items, so the Calendar
+   page (`GET /calendar/v1/events`, T29) gets its own method rather than a mode on `listEvents`: a separate method keeps the sync's
+   masks and the window's masks from ever being mixed, and the window's fixed parameters are not options a caller could change.
+
+   ```ts
+   interface ListWindowInput {
+     readonly timeMin: string;        // RFC 3339 instant; the route has already checked timeMax - timeMin <= 8 days
+     readonly timeMax: string;
+     readonly pageToken?: string;
+   }
+   interface WindowEvent {
+     readonly id: string;
+     readonly status: "confirmed" | "tentative";      // cancelled instances are not returned (showDeleted=false)
+     readonly summary?: string;                        // absent when Google gives none (shown as the UI's "(no title)")
+     readonly start: { readonly dateTime?: string; readonly date?: string };   // `date` = all-day
+     readonly end: { readonly dateTime?: string; readonly date?: string };
+     readonly eventType?: string;                      // "default" | "outOfOffice" | "focusTime" | "workingLocation" | …
+     readonly selfResponse?: ResponseStatus;           // the caller's own attendee entry, if any (A5 "Declined")
+   }
+   interface ListWindowResult { readonly items: readonly WindowEvent[]; readonly nextPageToken?: string }
+   // CalendarClient gains:  listWindow(subject: string, input: ListWindowInput): Promise<ListWindowResult>;
+   // CalendarMethod gains "listWindow" (failure injection, call log).
+   ```
+
+   - **Request** (fixed by the adapter, not by the caller): `GET calendars/primary/events?timeMin&timeMax&singleEvents=true&
+     orderBy=startTime&showDeleted=false&maxAttendees=1&maxResults=250[&pageToken]`, events scope set (the read is covered by the
+     events scope of § Google client). `maxAttendees=1` makes Google return only the caller's own attendee entry.
+   - **Field mask** `WINDOW_FIELDS = items(id,status,summary,start,end,eventType,attendees(self,responseStatus)),nextPageToken`.
+     The adapter maps `attendees[self=true].responseStatus` to `selfResponse` and drops the rest of `attendees`.
+     `extendedProperties` is deliberately **not** read: the Operai join is by event id (the same on the organiser's and the
+     invitees' copies, whereas private properties exist only on the organiser's copy), and a personal event's private properties
+     (another app's data) have no business reaching Operai. No `description`, `location`, `attendees(email)` or
+     `conferenceData`: the page shows title and time only (AC-8.2).
+   - **Errors**: the same closed set as every method. The route maps `not_available` → `google: "not_available"`; `unavailable`
+     → `google: "unavailable"`; `refused` (a bad window should not reach Google; logged with its status) → `google:
+     "unavailable"`; `changed` cannot occur. In every Google failure the answer is 200 with `events: []` and `operaiMeetings`
+     (AC-8.6). The route stops after 4 pages (1 000 items); a fifth `nextPageToken` is logged with a closed code and ignored.
+   - **Fake**: `FakeGoogleCalendar.listWindow` expands recurring events into instances in the window, orders by start, omits
+     cancelled ones, returns `selfResponse` of the subject's attendee entry and honours `maxResults`/`pageToken`; failure injection
+     as for the other methods.
+   - **Contract test**: the stubbed request carries exactly those parameters and the `WINDOW_FIELDS` mask, the path is
+     `calendars/primary/events`, the token's `sub` is the subject and its scope the events set; an all-day item maps to `date`;
+     `selfResponse` comes from the `self` entry; each row of the error table maps to its closed code.

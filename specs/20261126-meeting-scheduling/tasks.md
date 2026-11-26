@@ -55,7 +55,11 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/calendar/recordingNotice.ts`, `meetings-api/src/calendar/recordingNotice.test.ts`
   - done when: `cd meetings-api && bun test src/calendar/recordingNotice.test.ts` passes: the IT and EN texts equal the spec's O1 strings byte for byte; `describe({ language, meetingId })` equals exactly `notice + "\n\n" + link` for both languages; a test feeds a meeting with host title, deal value, agenda and notes and asserts none appears in the output
 
-- [ ] T7: [BE] meetings-api `CalendarAccess` — the only caller of the Google client: subject only from the verified JWT `email` (requests) or a stored `organiserEmail` (jobs), domain allowlist → `not_available` with no Google call, provider choice real/fake, per-subject semaphore (5 in flight), per-caller sliding windows, the directory email resolver (as the caller), and the static tests — refs: AC-1.9, AC-8.4, AC-8.5 — deps: T3, T4, T5
+- [ ] T65: [BE] meetings-api `CalendarClient.listWindow` (plan § Amendments during implementation, 4): the window read of the Calendar page — interface types `ListWindowInput` / `WindowEvent` / `ListWindowResult` and `"listWindow"` in `CalendarMethod`, the fake's implementation (instances of recurring events in the window, ordered by start, no cancelled, `selfResponse`, paging, failure injection), the real adapter's `events.list` with the fixed parameters (`singleEvents=true`, `orderBy=startTime`, `showDeleted=false`, `maxAttendees=1`, `maxResults=250`) and the `WINDOW_FIELDS` mask, and their tests — refs: AC-8.2, AC-8.4, AC-8.6 — deps: T3, T4
+  - touch: `meetings-api/src/calendar/calendarClient.ts`, `meetings-api/src/calendar/fakeGoogleCalendar.ts`, `meetings-api/src/calendar/fakeGoogleCalendar.test.ts`, `meetings-api/src/calendar/googleCalendar.ts`, `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `meetings-api/test-fixtures/google-calendar/list-window*.json`
+  - done when: `cd meetings-api && bun run typecheck && bun test src/calendar/fakeGoogleCalendar.test.ts src/calendar/googleCalendar.contract.test.ts` passes: the fake returns a weekly recurring event as one instance per week inside `[timeMin, timeMax)` and nothing outside it, ordered by start, never a cancelled event, `selfResponse` from the subject's own attendee entry (`declined` kept), `maxResults` + `pageToken` paging, and the injections `unavailable` / `refused` / `not_available` on `listWindow`; the adapter's stubbed request has path `calendars/primary/events`, exactly the fixed parameters plus `timeMin`/`timeMax`/`pageToken`, `fields` equal to `WINDOW_FIELDS = items(id,status,summary,start,end,eventType,attendees(self,responseStatus)),nextPageToken` (no `extendedProperties`, `description`, `location` or attendee `email`), the token's `sub` is the subject and its scope the events set; an all-day item maps to `start.date`; `selfResponse` is taken from the `self: true` entry and the other attendee data dropped; each error-table row maps to its closed code with no Google text; `listEvents` and its masks are unchanged (the existing T3/T4 tests still pass)
+
+- [ ] T7: [BE] meetings-api `CalendarAccess` — the only caller of the Google client: subject only from the verified JWT `email` (requests) or a stored `organiserEmail` (jobs), domain allowlist → `not_available` with no Google call, provider choice real/fake, per-subject semaphore (5 in flight), per-caller sliding windows, the directory email resolver (as the caller), and the static tests; it exposes every `CalendarClient` method, `listWindow` (T65) included — refs: AC-1.9, AC-8.4, AC-8.5 — deps: T3, T4, T5, T65
   - touch: `meetings-api/src/calendar/access.ts`, `meetings-api/src/calendar/access.test.ts`, `meetings-api/src/calendar/access.static.test.ts`, `meetings-api/src/calendar/rateLimit.ts`, `meetings-api/src/calendar/rateLimit.test.ts`, `meetings-api/src/calendar/directory.ts`, `meetings-api/src/calendar/directory.test.ts`
   - done when: `cd meetings-api && bun run typecheck && bun test src/calendar/access.test.ts src/calendar/access.static.test.ts src/calendar/rateLimit.test.ts src/calendar/directory.test.ts` passes: `access.static.test.ts` fails if any file under `src/` other than `access.ts` imports `googleCalendar.ts` or `google-auth-library`'s `JWT`, if any source builds a calendar id other than `primary`, or if any route module reads an email to impersonate from a body or query; an email outside `MEETINGS_CALENDAR_DOMAINS` → `not_available` and zero fake calls; the sixth concurrent call for one subject waits; the windows answer `retryAfter` past 20/min (availability) and 30/min (events); the directory resolver forwards the caller's Bearer, maps ids to lower-cased emails, returns `inactive` for an id outside the active roster and `identity_unavailable` when auth is down
 
@@ -145,9 +149,9 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/calendar/deactivation.ts`, `meetings-api/src/calendar/deactivation.test.ts`, `meetings-api/src/jobs/handlers/calendarDeactivation.ts`, `meetings-api/src/lib/userStatus.ts`, `meetings-api/src/lib/userStatus.test.ts`, `meetings-api/src/lib/serviceToken.ts`, `meetings-api/src/test-support/testAuth.ts`
   - done when: `cd meetings-api && bun test src/calendar/deactivation.test.ts src/lib/userStatus.test.ts` passes on `meetings_test`: the fake auth says `deleted` → each of that creator's future scheduled drafts becomes `cancelled` with `cancelledVia: deactivation`, the fake event deleted with `sendUpdates=all`, host and task `cancelled` notices, channel stopped; past or non-draft meetings untouched and still frozen (403 `frozen` on a write); fake Google `not_available` → still cancelled, no retry, one `[calendar] deactivation: event left to Google` admin line with the meeting id only; `unavailable` → left `draft` and done next run; auth down → nothing changes; reactivation (`active` again) → the cancelled meetings stay cancelled; cadence ≤ 20 min asserted; the service token asks exactly `users.status.read`
 
-- [ ] T29: [BE] meetings-api `GET /calendar/v1/events?from&to` (≤ 8 days): the caller's `primary` events (`singleEvents`, ≤ 4 pages, `eventType = workingLocation` dropped, `declined` from the `self` attendee), the Operai join by event id then `openMeeting` (no hint when not openable), `operaiMeetings` from the DB always, `google: ok|unavailable|not_available`; nothing stored or logged — refs: AC-8.2, AC-8.3, AC-8.4, AC-8.6, AC-8.7 — deps: T7, T8, T10
+- [ ] T29: [BE] meetings-api `GET /calendar/v1/events?from&to` (≤ 8 days): the caller's `primary` events through `CalendarAccess` → `listWindow` (T65; ≤ 4 pages, a fifth `nextPageToken` logged and ignored, `eventType = workingLocation` dropped, `declined` from the `self` attendee), the Operai join by event id then `openMeeting` (no hint when not openable), `operaiMeetings` from the DB always, `google: ok|unavailable|not_available` (`not_available` → not_available; `unavailable` and `refused` → unavailable, 200 with `events: []`); nothing stored or logged — refs: AC-8.2, AC-8.3, AC-8.4, AC-8.6, AC-8.7 — deps: T7, T8, T10, T65
   - touch: `meetings-api/src/calendar/routes/events.routes.ts`, `meetings-api/src/calendar/events.ts`, `meetings-api/src/calendar/events.test.ts`
-  - done when: `cd meetings-api && bun test src/calendar/events.test.ts` passes on `meetings_test`: the fake calendar's events come back with title and time; a self-declined event has `declined: true`; working-location entries are absent, out-of-office and focus time present; an event of a meeting the caller can open has `operai { meetingId, host }`, one they cannot open has `operai: null` and is otherwise identical; every fake call is `primary` of the caller's subject; fake unavailable → `google: "unavailable"` with `operaiMeetings` listing the caller's scheduled meetings of the period; an out-of-domain caller → `not_available` with no Google call; `to - from` > 8 days → 422; past 30/min → 429 + `Retry-After`
+  - done when: `cd meetings-api && bun test src/calendar/events.test.ts` passes on `meetings_test`: the fake calendar's events come back with title and time; a self-declined event has `declined: true`; working-location entries are absent, out-of-office and focus time present; an event of a meeting the caller can open has `operai { meetingId, host }`, one they cannot open has `operai: null` and is otherwise identical; every fake call is `primary` of the caller's subject; fake `listWindow` unavailable or refused → `google: "unavailable"`, `events: []`, with `operaiMeetings` listing the caller's scheduled meetings of the period; fake `not_available` → `google: "not_available"` with the same `operaiMeetings`; an all-day fake event comes back `allDay: true`; a fake with more than 4 pages yields the first 1 000 items and one closed-code log line; an out-of-domain caller → `not_available` with no Google call; `to - from` > 8 days → 422; past 30/min → 429 + `Retry-After`
 
 - [ ] T30: [BE] meetings-api `POST /calendar/v1/availability { from, to ≤ 50 h, whole days in the caller's time zone, userIds 1..31 }`: ids → emails through the directory as the caller, one `freebusy.query` as the caller, per user `known` with `[{start,end}]` only or `unknown` — refs: AC-8.4, AC-8.5 — deps: T7, T8
   - touch: `meetings-api/src/calendar/routes/availability.routes.ts`, `meetings-api/src/calendar/availability.ts`, `meetings-api/src/calendar/availability.test.ts`
@@ -270,7 +274,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/owner-steps.md`, `infra/README.md`
   - done when: `owner-steps.md` has one numbered checklist per deployment step with the exact variable and scope names of T58 and plan § Deployment and owner steps, a rollback line per step (`MEETINGS_CALENDAR=off`), and the M checklist pointer; `infra/README.md` links it under meetings-api; a grep of both files finds no secret value
 
-- [ ] T60: [QE] **OWNER-DEPENDENT** adopt the spike (release gate): T1's scrubbed recordings replace the hand-built contract fixtures, the default `MEETINGS_CALENDAR_SCOPES` is set to the pair the spike passed, and the plan note is linked from the runbook — refs: AC-1.7, AC-1.9, AC-8.4 — deps: T1, T4, T5, T59
+- [ ] T60: [QE] **OWNER-DEPENDENT** adopt the spike (release gate): T1's scrubbed recordings replace the hand-built contract fixtures, the default `MEETINGS_CALENDAR_SCOPES` is set to the pair the spike passed, and the plan note is linked from the runbook — refs: AC-1.7, AC-1.9, AC-8.4 — deps: T1, T4, T5, T59, T65
   - touch: `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `meetings-api/test-fixtures/google-calendar/*.json`, `meetings-api/test-fixtures/google-calendar/README.md`, `meetings-api/src/lib/env.ts`, `meetings-api/src/lib/env.test.ts`, `specs/20261126-meeting-scheduling/owner-steps.md`
   - done when: `cd meetings-api && bun test src/calendar/googleCalendar.contract.test.ts src/lib/env.test.ts` passes on the recorded fixtures (no hand-built fixture left, per the README); the default scope pair equals the plan note's; `owner-steps.md` names the same pair
 
@@ -305,7 +309,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
 ## Overlap check
 
 Computed over every pair of `touch:` lists, globs included (`*` within a path segment, `**` across). The effective
-order is `deps:` ∪ overlap. **43 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
+order is `deps:` ∪ overlap. **46 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
 Resolutions:
 
 **Merged (inseparable).** meetings-api's two migrations `20261126120000_scheduling_enums` and `20261126120100_meeting_scheduling`
@@ -328,7 +332,9 @@ and does not edit those registries again: T11, T13, T14, T16, T17, T18, T19, T20
 | `meetings-api/src/calendar/scheduleService.ts`, `routes/schedule.routes.ts` | T16 → T18 → T19 → T20 |
 | `meetings-api/src/test-support/calendarKit.ts` (created by T16) | T16 → T18 → T19 → T20 → T26 |
 | `meetings-api/src/lib/env.ts`, `env.test.ts` | T5 → T60 |
-| `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `test-fixtures/google-calendar/*` | T4 → T60 |
+| `meetings-api/src/calendar/calendarClient.ts`, `fakeGoogleCalendar.ts`, `fakeGoogleCalendar.test.ts` | T3 → T65 |
+| `meetings-api/src/calendar/googleCalendar.ts` | T4 → T65 |
+| `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `test-fixtures/google-calendar/*` | T4 → T65 → T60 |
 | `activities-api/src/activities/view.ts` | T33 → T34 |
 | `crm-api/src/test-support/world.ts` | T35 → T36 |
 | `meetings-ui/src/pages/SchedulePage.tsx` | T42 → T43 → T44 |
@@ -350,6 +356,9 @@ and does not edit those registries again: T11, T13, T14, T16, T17, T18, T19, T20
 
 Pairs (all ordered):
 - T2–T9: `meetings-api/src/meetings/derived.ts`
+- T3–T65: `meetings-api/src/calendar/calendarClient.ts`; `meetings-api/src/calendar/fakeGoogleCalendar.ts`; `meetings-api/src/calendar/fakeGoogleCalendar.test.ts`
+- T4–T65: `meetings-api/src/calendar/googleCalendar.ts`; `meetings-api/src/calendar/googleCalendar.contract.test.ts`; `meetings-api/test-fixtures/google-calendar/*.json ~ meetings-api/test-fixtures/google-calendar/list-window*.json`
+- T65–T60: `meetings-api/src/calendar/googleCalendar.contract.test.ts`; `meetings-api/test-fixtures/google-calendar/*.json ~ meetings-api/test-fixtures/google-calendar/list-window*.json`
 - T4–T60: `meetings-api/src/calendar/googleCalendar.contract.test.ts`; `meetings-api/test-fixtures/google-calendar/*.json`; `meetings-api/test-fixtures/google-calendar/README.md`
 - T5–T60: `meetings-api/src/lib/env.ts`; `meetings-api/src/lib/env.test.ts`
 - T8–T11: `meetings-api/src/hosts/inviteeCandidates.routes.ts`
@@ -450,11 +459,11 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-7.2 | T18, T44, T46 |
 | AC-7.3 | T10, T15, T18, T43, T44 |
 | AC-8.1 | T8, T38, T50, T51, T61 |
-| AC-8.2 | T29, T38, T49, T50, T63 |
+| AC-8.2 | T29, T38, T49, T50, T63, T65 |
 | AC-8.3 | T29, T49 |
-| AC-8.4 | T1, T4, T7, T29, T30, T31, T41, T43, T60, T62, T63 |
+| AC-8.4 | T1, T4, T7, T29, T30, T31, T41, T43, T60, T62, T63, T65 |
 | AC-8.5 | T3, T7, T30, T41, T43 |
-| AC-8.6 | T29, T50, T61 |
+| AC-8.6 | T29, T50, T61, T65 |
 | AC-8.7 | T29, T49, T50 |
 | AC-9.1 | T14 |
 | AC-9.2 | T14 |
