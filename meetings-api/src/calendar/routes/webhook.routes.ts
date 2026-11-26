@@ -5,7 +5,9 @@
  * (`calendarWebhook`: the switch, then a 1 KiB body limit) is T8's and stays; this file is the handler.
  *
  *   - the BODY is never read (not parsed, not logged, not stored);
- *   - rate limited first, before any database work: 120/minute per source, 600/minute overall, beyond which 429;
+ *   - rate limited in two steps (amendment 6 F1): the per-source window (120/minute) is consumed by EVERY request, first, before any
+ *     database work, and above it the answer is 429 and nothing else happens; the global window (600/minute) is consumed only by a
+ *     VERIFIED push, after verification, so unverified traffic from many addresses can never starve Google's real pushes;
  *   - verified only when ALL hold: `X-Goog-Channel-ID` is a lower-case UUID naming an `active` or `stopping` channel, the
  *     SHA-256 of `X-Goog-Channel-Token` equals the stored hash and `X-Goog-Resource-ID` equals the stored `resourceId`, both
  *     compared with `timingSafeEqual` (the token is stored only as a hash, the id is compared as digests so lengths leak nothing);
@@ -14,8 +16,8 @@
  *     pushes leaves one job, and a push while a sync is running queues the next one, so no change is missed);
  *   - 204 in EVERY other case, verified or not: no oracle tells a prober which check failed, and Google does not retry a 2xx
  *     (the reconcile job is the safety net for a push lost to an outage, AC-5.7);
- *   - an unverified or ignored push changes nothing and writes ONE log line carrying a closed reason, never a header value
- *     (not the token, not the channel id, not the resource id, not the address of the caller).
+ *   - an unverified or ignored push changes nothing and writes at most ONE log line per 10 s carrying a closed reason, never a header
+ *     value (not the token, not the channel id, not the resource id, not the address of the caller).
  */
 
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
@@ -37,11 +39,14 @@ const MAX_HEADER_CHARS = 256;
 const SYNC_MAX_ATTEMPTS = 3;
 /** One 429 log line per this long, so a flood cannot also flood the log. */
 const RATE_LOG_EVERY_MS = 60_000;
+/** One `ignored` line per this long, so a flood of unverified pushes cannot flood the log either. */
+const IGNORED_LOG_EVERY_MS = 10_000;
 
 let clock: () => number = Date.now;
 let perSource: RateWindow = createRateWindow({ limit: WEBHOOK_PER_SOURCE_PER_MINUTE, windowMs: WINDOW_MS });
 let overall: RateWindow = createRateWindow({ limit: WEBHOOK_GLOBAL_PER_MINUTE, windowMs: WINDOW_MS });
 let lastRateLogAt = Number.NEGATIVE_INFINITY;
+let lastIgnoredLogAt = Number.NEGATIVE_INFINITY;
 
 /** Tests only: fresh windows (on `now`, default the real clock). */
 export function resetWebhookLimitsForTests(now?: () => number): void {
@@ -49,6 +54,7 @@ export function resetWebhookLimitsForTests(now?: () => number): void {
   perSource = createRateWindow({ limit: WEBHOOK_PER_SOURCE_PER_MINUTE, windowMs: WINDOW_MS, now: clock });
   overall = createRateWindow({ limit: WEBHOOK_GLOBAL_PER_MINUTE, windowMs: WINDOW_MS, now: clock });
   lastRateLogAt = Number.NEGATIVE_INFINITY;
+  lastIgnoredLogAt = Number.NEGATIVE_INFINITY;
 }
 
 // ─── The token's hash ────────────────────────────────────────────────────────
@@ -70,7 +76,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 const IP_SHAPE = /^[0-9a-fA-F:.]{2,45}$/;
 
-const ignored = (reason: Reason): void => console.warn(`[calendar] webhook ignored reason=${reason}`);
+const logIgnored = (reason: Reason): void => console.warn(`[calendar] webhook ignored reason=${reason}`);
+
+/** The `ignored` line, at most one per 10 s (on the webhook's clock). The 429 line has its own throttle. */
+function ignored(reason: Reason): void {
+  const now = clock();
+  if (now - lastIgnoredLogAt < IGNORED_LOG_EVERY_MS) return;
+  lastIgnoredLogAt = now;
+  logIgnored(reason);
+}
 
 /** A header value, or null when absent, empty or longer than a legitimate one. Never logged. */
 function header(c: Context, name: string): string | null {
@@ -167,18 +181,19 @@ export const webhookRouter = new OpenAPIHono({ defaultHook: validationHook });
 webhookRouter.openapi(notifications, (async (c: Context) => {
   const noContent = c.body(null, 204);
 
-  // The limits come before anything that touches the database. The source window first, so one noisy source cannot spend the overall budget.
-  const source = perSource.consume(sourceKey(c));
-  const total = source.allowed ? overall.consume("all") : source;
-  if (!total.allowed) {
+  const tooMany = (retryAfter: number): Response => {
     if (clock() - lastRateLogAt >= RATE_LOG_EVERY_MS) {
       lastRateLogAt = clock();
-      ignored("rate_limited");
+      logIgnored("rate_limited");
     }
     const res = problem({ status: 429, detail: "Too many requests", code: "rate_limited" }, c.req.path);
-    res.headers.set("Retry-After", String(total.retryAfter));
+    res.headers.set("Retry-After", String(retryAfter));
     return res;
-  }
+  };
+
+  // (1) The source window first, by every request: above it, 429 and nothing else (no database read).
+  const source = perSource.consume(sourceKey(c));
+  if (!source.allowed) return tooMany(source.retryAfter);
 
   try {
     const verdict = await verify(c);
@@ -186,6 +201,9 @@ webhookRouter.openapi(notifications, (async (c: Context) => {
       ignored(verdict.reason);
       return noContent;
     }
+    // (4) Only a verified push spends the global window; the 20-minute reconcile covers a push refused here (Google redelivers).
+    const total = overall.consume("all");
+    if (!total.allowed) return tooMany(total.retryAfter);
     // `sync` is Google's handshake right after `watch`: it says nothing changed, and it is not a reason to queue work.
     if (verdict.state !== "exists" && verdict.state !== "not_exists") {
       if (verdict.state !== "sync") ignored("state_not_actionable");

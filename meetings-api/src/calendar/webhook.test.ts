@@ -344,17 +344,60 @@ describe("rate limits", () => {
     expect((await push(valid({ "X-Forwarded-For": "also not an ip" }))).status).toBe(429);
   });
 
-  it(`${WEBHOOK_GLOBAL_PER_MINUTE} a minute overall, whatever the sources, then 429`, async () => {
+  it("1 000 unverified pushes from many sources leave the global window untouched: a verified push right after is accepted and queues one sync", async () => {
+    await seedChannel();
+    const results = new Set<number>();
+    for (let i = 0; i < 1_000; i++) {
+      results.add((await push(valid({ "X-Goog-Channel-Token": FORGED, "X-Forwarded-For": `10.${i >> 8}.${i & 255}.1` }))).status);
+    }
+    expect([...results]).toEqual([204]);
+    const res = await push(valid({ "X-Forwarded-For": "192.0.2.77" }));
+    expect(res.status).toBe(204);
+    expect(await syncJobs()).toHaveLength(1);
+  }, 60_000);
+
+  it(`${WEBHOOK_GLOBAL_PER_MINUTE} verified pushes a minute overall, whatever the sources, then 429 with Retry-After`, async () => {
     await seedChannel();
     for (let i = 0; i < WEBHOOK_GLOBAL_PER_MINUTE; i++) {
-      const status = (await push(valid({ "X-Goog-Channel-Token": FORGED, "X-Forwarded-For": `10.${i >> 8}.${i & 255}.1` }))).status;
-      expect(status).toBe(204);
+      expect((await push(valid({ "X-Forwarded-For": `10.${i >> 8}.${i & 255}.1` }))).status).toBe(204);
     }
     const res = await push(valid({ "X-Forwarded-For": "192.0.2.77" }));
     expect(res.status).toBe(429);
-    expect(res.headers.get("retry-after")).not.toBeNull();
-    expect(await syncJobs()).toHaveLength(0);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    // An unverified push is still a plain 204: the global window is not consulted for it.
+    expect((await push(valid({ "X-Goog-Channel-Token": FORGED, "X-Forwarded-For": "192.0.2.78" }))).status).toBe(204);
+    clockNow += 61_000;
+    expect((await push(valid({ "X-Forwarded-For": "192.0.2.79" }))).status).toBe(204);
   }, 60_000);
+
+  it("one source beyond its window is a 429 before any database read", async () => {
+    await seedChannel();
+    for (let i = 0; i < WEBHOOK_PER_SOURCE_PER_MINUTE; i++) await push(valid({ "X-Goog-Channel-Token": FORGED }));
+    const reads = [spyOn(kit.db.calendarChannel, "findFirst"), spyOn(kit.db.calendarChannel, "findUnique"), spyOn(kit.db, "$transaction")];
+    try {
+      expect((await push(valid())).status).toBe(429);
+      for (const spy of reads) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of reads) spy.mockRestore();
+    }
+  });
+
+  it("100 unverified pushes in 10 s write one `ignored` line, and a new one after 10 s; responses stay byte-identical 204s", async () => {
+    await seedChannel();
+    const bodies = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      const res = await push(valid({ "X-Goog-Channel-Token": FORGED, "X-Forwarded-For": `10.0.0.${i + 1}` }));
+      expect(res.status).toBe(204);
+      bodies.add(`${[...res.headers.entries()].map(([k, v]) => `${k}=${v}`).sort().join(";")}|${await res.text()}`);
+      clockNow += 90;
+    }
+    expect(bodies.size).toBe(1);
+    expect(warnings()).toEqual(["[calendar] webhook ignored reason=token_mismatch"]);
+    clockNow += 10_000;
+    await push(valid({ "X-Goog-Channel-Token": FORGED }));
+    expect(warnings()).toHaveLength(2);
+    expectNoSecretsLogged();
+  });
 
   it("a flood logs its 429 once a minute, not once a request", async () => {
     await seedChannel();
