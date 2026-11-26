@@ -58,6 +58,20 @@ after approval. The body below is already updated.
   task without a parent offers no scheduling (AC-1.2); availability covers every day the planned
   time touches (AC-8.4); declined events are shown, marked (AC-8.2).
 
+2026-11-26, source: plan gate (plan.md § Proposed spec amendments PA-1 to PA-5), all five accepted
+by the owner the same day. The body below is already updated.
+
+- **A6 (AC-2.3, PA-1).** A project's client-company contacts are offered only to a person who can
+  read the CRM; others type addresses.
+- **A7 (AC-10.1, PA-2).** A creator whose Google account can no longer be acted on still has their
+  future scheduled meetings cancelled in Operai; the event is left to Google and the failure is
+  recorded for an administrator.
+- **A8 (AC-4.4, PA-3).** Deletion by a holder of `meeting:erase` follows the same rule as the
+  creator's: the event is cancelled first, and nothing is deleted if it cannot be.
+- **A9 (AC-5.1, AC-1.3, PA-4).** A planned time changed in Google is taken as it is; an event made
+  recurring in Google is no longer followed.
+- **A10 (AC-8.2, PA-5).** Working-location entries are not shown on the Calendar page.
+
 ## Problem
 
 Salespeople and project leads plan client meetings in Google Calendar and work the deal or the
@@ -171,7 +185,8 @@ that the right people get the invitation.
   external participant with that contact's name, organisation and email copied; no reference to
   the contact is kept (D11).
 - AC-2.3: Given a meeting whose host is a project that has a client company in the CRM, then the
-  form offers that company's contacts as in AC-2.2; given a project without one, it offers none.
+  form offers that company's contacts as in AC-2.2 to a person who can read the CRM; given a
+  project without one, or a person who cannot read the CRM, it offers none (A6).
 - AC-2.4: Given the form, then an external participant can also be added by typing a name (1-100
   characters) and an email address; an invalid address is named and nothing is created.
 - AC-2.5: Given a scheduled meeting, then every external participant has an email address and is
@@ -211,7 +226,8 @@ follow, so that I do not edit two places.
 - AC-4.4: Given a scheduled meeting in `draft` whose planned end is in the future, when its
   creator deletes it, then its calendar event is cancelled as in AC-4.3 before the meeting is
   deleted (specs/20261104-meetings AC-4.6); if the event cannot be cancelled, nothing is deleted
-  and the creator is told to try again (A3). Given one whose planned end has passed, or a meeting
+  and the creator is told to try again (A3). A holder of `meeting:erase` deleting such a meeting
+  follows the same rule (A8). Given one whose planned end has passed, or a meeting
   no longer in `draft`, when it is deleted, then its calendar event is left as it is.
 - AC-4.5: Given a scheduled meeting, then only its creator can change its title, planned time,
   format and participants, or cancel it; Operai participants can edit its agenda as today
@@ -232,7 +248,9 @@ cancelled in Operai too, so that Operai never shows a meeting that is not happen
 
 **Acceptance criteria:**
 - AC-5.1: Given a scheduled meeting in `draft`, when its calendar event's start or end is changed
-  in Google, then the meeting's planned time takes the new values within 5 minutes.
+  in Google, then the meeting's planned time takes the new values within 5 minutes,
+  as they are, even if in the past or longer than 3 hours (the rules of AC-1.3 apply to changes
+  made in Operai). An event made recurring in Google is no longer followed (A9).
 - AC-5.2: Given a scheduled meeting in `draft`, when its calendar event is cancelled or deleted in
   Google, then the meeting becomes `cancelled` within 5 minutes.
 - AC-5.3: Given a scheduled meeting in `draft`, when its event's title is changed in Google, then
@@ -303,7 +321,7 @@ switching to another tab.
   and by day, from the keyboard.
 - AC-8.2: Given the Calendar page, then it shows every event of the viewer's own primary Google
   calendar in the shown period, with its title and time as in Google; an event the viewer declined
-  is shown marked "Declined" (A5).
+  is shown marked "Declined" (A5). Working-location entries are not shown (A10).
 - AC-8.3: Given an event that is the calendar event of a scheduled meeting the viewer can open,
   then it is marked as an Operai meeting, shows its host ("Deal · <title>") and links to the
   meeting; an Operai meeting the viewer cannot open is shown as an ordinary Google event.
@@ -342,7 +360,10 @@ left with invitations nobody will attend.
 **Acceptance criteria:**
 - AC-10.1: Given a creator whose account is deactivated, then each of their scheduled meetings in
   `draft` whose planned start is in the future becomes `cancelled` and its calendar event is
-  cancelled with Google's cancellation to the invitees, within 1 hour of the deactivation.
+  cancelled with Google's cancellation to the invitees, within 1 hour of the deactivation. If the
+  creator's Google account can no longer be acted on (suspended or deleted in Google Workspace),
+  the meeting still becomes `cancelled`, its event is left to Google, and the failure is recorded
+  for an administrator (A7).
 - AC-10.2: Given those meetings, then their hosts and origin tasks show them as cancelled
   (AC-6.5, AC-6.6), and the creator's other meetings are frozen as today
   (specs/20261104-meetings AC-5.11).
