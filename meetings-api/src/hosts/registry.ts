@@ -79,7 +79,7 @@ export type ResolveResult =
   | { readonly state: "ok"; readonly entities: ReadonlyMap<string, HostEntity> }
   | { readonly state: "unavailable" };
 
-export type NoticeEventName = "linked" | "changed" | "unlinked" | "deleted";
+export type NoticeEventName = "linked" | "changed" | "unlinked" | "deleted" | "cancelled";
 
 /** The body of a host notice, exactly (the host answers 422 to any other key). */
 export interface HostNotice {

@@ -1,11 +1,16 @@
 import { db } from "../../lib/db";
 import { env } from "../../lib/env";
 import type { JobKind } from "../../lib/generated/prisma/client";
-import { createRunner, type JobHandler, type Runner } from "../runner";
+import { createRunner, PermanentJobError, type JobHandler, type Runner } from "../runner";
 import { deliverHostNotice } from "./deliverHostNotice";
 import { prepareAudio } from "./prepareAudio";
 import { summarize } from "./summarize";
 import { transcribe } from "./transcribe";
+
+/** Placeholder for a scheduling job kind whose handler a later task writes (T8 replaces these stubs). */
+const notImplemented: JobHandler = async () => {
+  throw new PermanentJobError("not_implemented");
+};
 
 /** One handler per job kind (ADR 20261104-durable-job-runner-work-queued-state-derived). A later task replaces a stub by editing its own file only. */
 export const handlers: Record<JobKind, JobHandler> = {
@@ -13,6 +18,13 @@ export const handlers: Record<JobKind, JobHandler> = {
   transcribe,
   summarize,
   deliver_host_notice: deliverHostNotice,
+  schedule_recovery: notImplemented,
+  calendar_sync: notImplemented,
+  calendar_reconcile: notImplemented,
+  calendar_channels: notImplemented,
+  calendar_deactivation: notImplemented,
+  meeting_reminder: notImplemented,
+  deliver_task_notice: notImplemented,
 };
 
 /**
