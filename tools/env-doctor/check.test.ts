@@ -566,7 +566,7 @@ describe("env-doctor checker — meetings (specs/20261104-meetings)", () => {
   const CLIENT_SECRET_MEET = "m".repeat(40);
   // A synthetic stand-in for the base64 service-account key; the tests assert it is never printed.
   const GCP_KEY = "eyJzeW50aGV0aWMta2V5LW5ldmVyLXByaW50ZWQi" + "Z".repeat(24);
-  const meetingsRegistry = (scope = "notifications.push host-notices.send", secret = CLIENT_SECRET_MEET) =>
+  const meetingsRegistry = (scope = "notifications.push host-notices.send users.status.read task-meetings.write", secret = CLIENT_SECRET_MEET) =>
     JSON.stringify({
       "inventory-api": { secret: CLIENT_SECRET, scope: "notifications.push emails.send" },
       "estimai-api": { secret: CLIENT_SECRET_EST, scope: "notifications.push estimate-notices.send" },
@@ -618,6 +618,13 @@ describe("env-doctor checker — meetings (specs/20261104-meetings)", () => {
       MEETINGS_GCP_SERVICE_ACCOUNT_KEY: GCP_KEY,
       MEETINGS_GCS_TRANSIENT_BUCKET: "synthetic-transient-bucket",
       MEETINGS_AI_PROVIDER: "real",
+      MEETINGS_CALENDAR: "off",
+      MEETINGS_CALENDAR_PROVIDER: "real",
+      MEETINGS_CALENDAR_DOMAINS: "welld.ch,welld.it",
+      MEETINGS_CALENDAR_WEBHOOK_URL: "https://meetings-api.operai.welld.io/google/calendar/v1/notifications",
+      MEETINGS_CALENDAR_WEBHOOK_HOSTS: "meetings-api.operai.welld.io",
+      SUITE_PUBLIC_URL: "https://operai.welld.io",
+      ACTIVITIES_API_URL: "http://activities-api.railway.internal:8087",
       PORT: "8085",
     };
     return s;
@@ -1832,7 +1839,7 @@ describe("env-doctor checker — hours-api (specs/20261112-time-tracking)", () =
     JSON.stringify({
       ...JSON.parse(projectsRegistry()),
       "activities-api": { secret: CLIENT_SECRET_ACT, scope: "notifications.push emails.send" },
-      "meetings-api": { secret: CLIENT_SECRET_MEET, scope: "notifications.push host-notices.send" },
+      "meetings-api": { secret: CLIENT_SECRET_MEET, scope: "notifications.push host-notices.send users.status.read task-meetings.write" },
       "hours-api": { secret: CLIENT_SECRET_HOURS, scope: hoursScope },
     });
 
@@ -1876,6 +1883,13 @@ describe("env-doctor checker — hours-api (specs/20261112-time-tracking)", () =
       MEETINGS_GCP_SERVICE_ACCOUNT_KEY: "eyJzeW50aGV0aWMta2V5LW5ldmVyLXByaW50ZWQi" + "Z".repeat(24),
       MEETINGS_GCS_TRANSIENT_BUCKET: "synthetic-transient-bucket",
       MEETINGS_AI_PROVIDER: "real",
+      MEETINGS_CALENDAR: "off",
+      MEETINGS_CALENDAR_PROVIDER: "real",
+      MEETINGS_CALENDAR_DOMAINS: "welld.ch,welld.it",
+      MEETINGS_CALENDAR_WEBHOOK_URL: "https://meetings-api.operai.welld.io/google/calendar/v1/notifications",
+      MEETINGS_CALENDAR_WEBHOOK_HOSTS: "meetings-api.operai.welld.io",
+      SUITE_PUBLIC_URL: "https://operai.welld.io",
+      ACTIVITIES_API_URL: "http://activities-api.railway.internal:8087",
       PORT: "8085",
     };
     s["hours-api"] = {
@@ -1929,7 +1943,7 @@ describe("env-doctor checker — hours-api (specs/20261112-time-tracking)", () =
         ...Object.keys(OWNER_URLS), "SERVICE_CLIENT_ID", "SERVICE_CLIENT_SECRET", "SERVICE_AUDIENCE", "PORT",
       ].sort(),
     );
-    expect(PRODUCTION_REQUIRED_KEYS["meetings-api"]).toEqual(["SERVICE_AUDIENCE"]);
+    expect(PRODUCTION_REQUIRED_KEYS["meetings-api"]).toEqual(["SERVICE_AUDIENCE", "MEETINGS_CALENDAR", "MEETINGS_CALENDAR_PROVIDER", "MEETINGS_CALENDAR_DOMAINS", "MEETINGS_CALENDAR_WEBHOOK_URL", "MEETINGS_CALENDAR_WEBHOOK_HOSTS", "SUITE_PUBLIC_URL", "ACTIVITIES_API_URL"]);
   });
 
   test("required keys: every variable hours-api's own env.ts requires, in production and locally", () => {
@@ -2065,7 +2079,7 @@ describe("env-doctor checker — hours-api (specs/20261112-time-tracking)", () =
     const s = hoursSuite();
     expect(errs(checkSuite(s, PROD))).toEqual([]);
     const registry = JSON.parse(hoursRegistry());
-    registry["meetings-api"].scope = "notifications.push host-notices.send meetings.hosts.read";
+    registry["meetings-api"].scope = "notifications.push host-notices.send users.status.read task-meetings.write meetings.hosts.read";
     s.auth!.SERVICE_CLIENTS = JSON.stringify(registry);
     expect(errText(checkSuite(s, PROD))).toContain('entry "meetings-api" holds the "meetings.hosts.read" scope, which meetings-api does not need');
   });
