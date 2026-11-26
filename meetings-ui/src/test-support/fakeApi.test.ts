@@ -117,7 +117,7 @@ describe('scheduling fixtures', () => {
   it('a scheduled draft is a draft with a calendar event: planned range, answers, host and the schedule actions', () => {
     const scheduled = scheduledMeeting()
     expect(scheduled.status).toBe('draft')
-    expect(scheduled.schedule).toMatchObject({ following: true, timeZone: 'Europe/Rome' })
+    expect(scheduled.schedule).toMatchObject({ version: 0, following: true, timeZone: 'Europe/Rome' })
     expect(scheduled.can).toEqual(CAN_CREATOR_SCHEDULED)
     expect(scheduled.can).toMatchObject({ editSchedule: true, cancel: true, link: false, edit: false })
     expect(scheduled.participants.map((participant) => participant.answer)).toEqual(['accepted', 'noAnswer'])
@@ -178,7 +178,8 @@ describe('scheduleRoutes (the contract rules a page test can rely on)', () => {
       status: 412,
       body: { code: 'stale' },
     })
-    expect((await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s0"' }, { title: 'Moved' })).body).toMatchObject({ title: 'Moved' })
+    const moved = await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s0"' }, { title: 'Moved' })
+    expect(moved.body).toMatchObject({ title: 'Moved', schedule: { version: 1 } })
     // The version moved on, so the same tag is now stale.
     expect((await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s0"' }, { title: 'again' })).status).toBe(412)
     expect((await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s1"' }, { title: 'again' })).status).toBe(200)
@@ -188,6 +189,9 @@ describe('scheduleRoutes (the contract rules a page test can rely on)', () => {
     const api = fakeApi(scheduleRoutes())
     const first = await api('http://x.test/meetings/m1/schedule-state')
     const tag = first.headers.get('ETag')!
+    // The tag is derivable from the body alone, which is how the client builds If-None-Match.
+    const body = (await first.json()) as { scheduleVersion: number; lastSyncedAt: string }
+    expect(tag).toBe(`"s${body.scheduleVersion}.${Date.parse(body.lastSyncedAt)}"`)
     const notModified = await api('http://x.test/meetings/m1/schedule-state', { headers: { 'If-None-Match': tag } })
     expect(notModified.status).toBe(304)
     await send(api, '/meetings/m1/schedule', 'PATCH', { 'If-Match': '"s0"' }, { title: 'x' })

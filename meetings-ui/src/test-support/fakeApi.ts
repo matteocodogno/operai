@@ -403,6 +403,7 @@ export const scheduledMeeting = (overrides: Partial<Meeting> = {}): Meeting =>
     plannedStart: PLANNED_START,
     plannedEnd: PLANNED_END,
     schedule: {
+      version: 0,
       plannedStart: PLANNED_START,
       plannedEnd: PLANNED_END,
       timeZone: 'Europe/Rome',
@@ -558,9 +559,15 @@ export function scheduleRoutes(options: { meeting?: Meeting } = {}): Record<stri
       const current = versions.get(id) ?? 0
       if (ifMatch !== `"s${current}"`) return { status: 412, body: problem(412, 'stale') }
       versions.set(id, current + 1)
+      const base = options.meeting ?? scheduledMeeting({ id })
       return {
         status: 200,
-        body: { ...(options.meeting ?? scheduledMeeting({ id })), ...(bodyOf(init) as object) },
+        // The answer carries the bumped `schedule.version`: the next change is built from it.
+        body: {
+          ...base,
+          ...(bodyOf(init) as object),
+          schedule: base.schedule === null ? null : { ...base.schedule, version: current + 1 },
+        },
         headers: { ETag: `"s${current + 1}"` },
       }
     },
@@ -570,10 +577,12 @@ export function scheduleRoutes(options: { meeting?: Meeting } = {}): Record<stri
     }),
     'GET /meetings/:id/schedule-state': (_url, init, params) => {
       const version = versions.get(params['id']!) ?? 0
-      const etag = `"s${version}.0"`
+      const state = scheduleState({ scheduleVersion: version })
+      // The tag is `"s<scheduleVersion>.<lastSyncedAt epoch ms>"`: the same the client rebuilds from the body.
+      const etag = `"s${version}.${Date.parse(state.lastSyncedAt!)}"`
       return headerOf(init, 'If-None-Match') === etag
         ? { status: 304, headers: { ETag: etag } }
-        : { status: 200, body: scheduleState({ scheduleVersion: version }), headers: { ETag: etag } }
+        : { status: 200, body: state, headers: { ETag: etag } }
     },
     'POST /meetings/lookup': (_url, init) => {
       const { ids } = bodyOf(init) as { ids: string[] }

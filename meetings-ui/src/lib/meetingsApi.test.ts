@@ -9,7 +9,7 @@ vi.mock('shell/session', () => ({
 import { apiFetch } from 'shell/session'
 import { ApiError } from './api'
 import * as api from './meetingsApi'
-import type { ScheduleFields, ScheduleInput } from './types'
+import type { ScheduleFields, ScheduleInput, ScheduleValidationProblem } from './types'
 
 beforeEach(() => {
   vi.mocked(apiFetch).mockReset()
@@ -475,7 +475,7 @@ describe('every exported function is covered by this table', () => {
     const exported = Object.keys(api).filter((key) => typeof api[key as keyof typeof api] === 'function')
     const withRows = ROWS.map((row) => row.name)
     // Not routes: the directory is tested below, and the two scheduling helpers are pure functions.
-    const notRoutes = ['listDirectory', 'scheduleEntityTag', 'newIdempotencyKey']
+    const notRoutes = ['listDirectory', 'scheduleEntityTag', 'scheduleStateEtag', 'newIdempotencyKey']
     expect(withRows.sort()).toEqual([...exported.filter((name) => !notRoutes.includes(name))].sort())
   })
 })
@@ -587,7 +587,7 @@ describe('scheduling requests (specs/20261126-meeting-scheduling)', () => {
     expect(a).not.toBe(b)
   })
 
-  it('a change carries If-Match "s<scheduleVersion>" (and 0 is a version)', async () => {
+  it('a change carries If-Match "s<schedule.version>" taken from the body, never from a header (and 0 is a version)', async () => {
     await api.updateSchedule('m1', 0, { title: 'x' })
     expect(headersOf()['If-Match']).toBe('"s0"')
   })
@@ -608,16 +608,32 @@ describe('scheduling requests (specs/20261126-meeting-scheduling)', () => {
     expect(error).toMatchObject({ status: 502, code: 'calendar_refused' })
   })
 
-  it('getScheduleState sends If-None-Match as a plain header record (apiFetch spreads it) and reads the state', async () => {
-    const state = { status: 'draft', scheduled: true, scheduleVersion: 4 }
+  it('the schedule-state tag is built from the BODY: "s<scheduleVersion>.<lastSyncedAt epoch ms>", .0 when never synced', () => {
+    const synced = '2026-11-26T08:00:00.000Z'
+    expect(api.scheduleStateEtag({ scheduleVersion: 4, lastSyncedAt: synced })).toBe(`"s4.${Date.parse(synced)}"`)
+    expect(api.scheduleStateEtag({ scheduleVersion: 0, lastSyncedAt: null })).toBe('"s0.0"')
+    // An answer update moves lastSyncedAt with the same version: the tag changes, so a 304 cannot hide it.
+    expect(api.scheduleStateEtag({ scheduleVersion: 4, lastSyncedAt: '2026-11-26T08:05:00.000Z' })).not.toBe(
+      api.scheduleStateEtag({ scheduleVersion: 4, lastSyncedAt: synced }),
+    )
+  })
+
+  it('getScheduleState sends If-None-Match built from the previous answer, as a plain header record, and reads the state', async () => {
+    const state = { status: 'draft', scheduled: true, scheduleVersion: 4, lastSyncedAt: null }
     vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify(state), { status: 200 }))
-    await expect(api.getScheduleState('m1', '"s4.1"', { headers: { 'X-Test': '1' } })).resolves.toEqual(state)
-    expect(headersOf()).toEqual({ 'x-test': '1', 'If-None-Match': '"s4.1"' })
+    const previous = { scheduleVersion: 3, lastSyncedAt: '2026-11-26T08:00:00.000Z' }
+    await expect(api.getScheduleState('m1', previous, { headers: { 'X-Test': '1' } })).resolves.toEqual(state)
+    expect(headersOf()).toEqual({ 'x-test': '1', 'If-None-Match': `"s3.${Date.parse(previous.lastSyncedAt)}"` })
+  })
+
+  it('the first read sends no If-None-Match', async () => {
+    await api.getScheduleState('m1')
+    expect(headersOf()).toEqual({})
   })
 
   it('a 304 from schedule-state is "nothing changed": null, not an error', async () => {
     vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 304 }))
-    await expect(api.getScheduleState('m1', '"s4.1"')).resolves.toBeNull()
+    await expect(api.getScheduleState('m1', { scheduleVersion: 4, lastSyncedAt: null })).resolves.toBeNull()
   })
 
   it('any other failure of schedule-state still throws (the polling hook counts it)', async () => {
@@ -631,5 +647,23 @@ describe('scheduling requests (specs/20261126-meeting-scheduling)', () => {
     const init = vi.mocked(apiFetch).mock.calls[0]![1] as RequestInit
     expect(init.signal).toBe(controller.signal)
     expect(init.method).toBe('POST')
+  })
+})
+
+describe('the 422 validation shape (plan § API contracts)', () => {
+  it('reaches the caller as errors: [{ field, code }] in ApiError.extras, one entry per invalid field', async () => {
+    const body: ScheduleValidationProblem & { status: number; title: string } = {
+      status: 422,
+      title: 'Unprocessable',
+      code: 'validation',
+      errors: [
+        { field: 'plannedStart', code: 'in_the_past' },
+        { field: 'participants[1].email', code: 'invalid' },
+      ],
+    }
+    vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }))
+    const error = (await api.scheduleMeeting(SCHEDULE_INPUT, 'k').catch((caught: unknown) => caught)) as ApiError
+    expect(error.code).toBe('validation')
+    expect(error.extras['errors']).toEqual(body.errors)
   })
 })

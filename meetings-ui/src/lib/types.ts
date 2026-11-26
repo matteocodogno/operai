@@ -134,6 +134,11 @@ export type Meeting = Omit<MeetingRow, 'role'> & {
 
 /** The calendar side of a scheduled meeting (plan § Meeting view additions). */
 export type MeetingSchedule = {
+  /**
+   * `scheduleVersion`: the precondition of a schedule change (`If-Match: "s<version>"`, built from this field because
+   * `requestJson` cannot read the `ETag` header). Bumped by Operai's changes and by Google's.
+   */
+  version: number
   plannedStart: string
   plannedEnd: string
   /** IANA zone the creator scheduled it in. */
@@ -357,6 +362,12 @@ export type CalendarPreflight = {
   /** The recording notice in both languages, from the server's one constant (AC-3.2): never written in the UI. */
   recordingNotice: { en: string; it: string }
 }
+
+/** One invalid field of a 422 `validation`: the UI maps each `code` to its own message (`participants[2].email`, …). */
+export type ScheduleFieldError = { field: string; code: string }
+
+/** The body of a 422 `{ code: "validation", errors: [{ field, code }] }` (it reaches the UI as `ApiError.extras.errors`). */
+export type ScheduleValidationProblem = { code: 'validation'; errors: ScheduleFieldError[] }
 
 /** A person invited to a scheduled meeting; the creator is never listed (the server refuses it). */
 export type ScheduleParticipantInput =

@@ -380,8 +380,8 @@ export const clearConversation = (id: string) => sendJson<void>(`${meetingPath(i
 export const getCalendarPreflight = (init?: Init) => getJson<CalendarPreflight>('/calendar/v1/preflight', init)
 
 /**
- * The entity tag a schedule change must carry (`If-Match: "s<n>"`, AC-4.1): `n` is the meeting's `scheduleVersion`, which
- * `GET …/schedule-state` returns in its body.
+ * The entity tag a schedule change must carry (`If-Match: "s<n>"`, AC-4.1): `n` is `schedule.version` of the meeting view
+ * (or `scheduleVersion` of schedule-state), read from the response BODY, never from the `ETag` header.
  */
 export const scheduleEntityTag = (scheduleVersion: number): string => {
   if (!Number.isInteger(scheduleVersion) || scheduleVersion < 0) throw new Error('scheduleVersion must be a non-negative integer')
@@ -414,13 +414,14 @@ export const addMeetingToCalendar = (id: string, fields: ScheduleFields, idempot
   postIdempotent<Meeting>(`${meetingPath(id)}/schedule`, fields, idempotencyKey)
 
 /**
- * Changes the schedule of a scheduled draft (AC-4.1, AC-4.2). Sends `If-Match: "s<scheduleVersion>"`: 428 when it is absent,
- * 412 `stale` or 409 `calendar_changed` when the meeting changed meanwhile, 502/503 with nothing changed.
+ * Changes the schedule of a scheduled draft (AC-4.1, AC-4.2). `version` is the meeting's `schedule.version`; it is sent as
+ * `If-Match: "s<version>"`: 428 when it is absent, 412 `stale` or 409 `calendar_changed` when the meeting changed
+ * meanwhile, 502/503 with nothing changed.
  */
-export const updateSchedule = (id: string, scheduleVersion: number, patch: SchedulePatch) =>
+export const updateSchedule = (id: string, version: number, patch: SchedulePatch) =>
   requestJson<Meeting>(getMeetingsApiBaseUrl(), `${meetingPath(id)}/schedule`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', 'If-Match': scheduleEntityTag(scheduleVersion) },
+    headers: { 'Content-Type': 'application/json', 'If-Match': scheduleEntityTag(version) },
     body: JSON.stringify(patch),
   })
 
@@ -428,13 +429,26 @@ export const updateSchedule = (id: string, scheduleVersion: number, patch: Sched
 export const cancelMeeting = (id: string) => sendJson<Meeting>(`${meetingPath(id)}/cancel`, 'POST')
 
 /**
- * The database's view of a scheduled meeting, for the 60 s poll (AC-5.4). With `ifNoneMatch` (the `ETag` of the previous
- * answer) a 304 resolves `null`: nothing changed.
+ * The entity tag the server gave a schedule-state answer, rebuilt from its body: `"s<scheduleVersion>.<lastSyncedAt epoch
+ * ms>"` (`.0` when never synced), so an answer update, which moves `lastSyncedAt`, still invalidates it.
  */
-export async function getScheduleState(id: string, ifNoneMatch?: string, init: Init = {}): Promise<ScheduleState | null> {
+export const scheduleStateEtag = (state: Pick<ScheduleState, 'scheduleVersion' | 'lastSyncedAt'>): string => {
+  const synced = state.lastSyncedAt === null ? Number.NaN : Date.parse(state.lastSyncedAt)
+  return `"s${state.scheduleVersion}.${Number.isNaN(synced) ? 0 : synced}"`
+}
+
+/**
+ * The database's view of a scheduled meeting, for the 60 s poll (AC-5.4). Pass the previous answer as `previous` and the
+ * request carries `If-None-Match` built from its body (never from a header): a 304 resolves `null`, nothing changed.
+ */
+export async function getScheduleState(
+  id: string,
+  previous?: Pick<ScheduleState, 'scheduleVersion' | 'lastSyncedAt'> | null,
+  init: Init = {},
+): Promise<ScheduleState | null> {
   // `apiFetch` spreads `init.headers` as a plain record, so a `Headers` instance would be lost: normalise to one.
   const headers: Record<string, string> = Object.fromEntries(new Headers(init.headers))
-  if (ifNoneMatch !== undefined) headers['If-None-Match'] = ifNoneMatch
+  if (previous) headers['If-None-Match'] = scheduleStateEtag(previous)
   try {
     return await getJson<ScheduleState>(`${meetingPath(id)}/schedule-state`, { ...init, headers })
   } catch (error) {
