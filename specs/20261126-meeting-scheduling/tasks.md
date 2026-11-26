@@ -302,6 +302,38 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `meetings-api/src/erase/erase.routes.ts`, `meetings-api/src/erase/*.test.ts`, `meetings-ui/src/lib/types.ts`, `meetings-ui/src/pages/ErasePage.tsx`, `meetings-ui/src/pages/ErasePage.test.tsx`, `meetings-ui/src/test-support/fakeApi.ts`
   - done when: meetings-api `bun test src/erase` and meetings-ui `pnpm lint && pnpm build && pnpm test` pass; an erase holder deleting a future scheduled draft sees the calendar line, a past or unscheduled one does not; the erase list rows expose no more than the three new fields
 
+- [ ] T73: [BE] OWASP F5 — external participants' `email` in the meeting view only for the `creator` and Operai `participant` roles; a `host_reader` gets `email: null` with name and organisation (plan § Amendments during implementation, 6) — refs: AC-2.5, AC-6.3 — deps: T9, T10
+  - touch: `meetings-api/src/meetings/view.ts`, `meetings-api/src/meetings/view.test.ts`
+  - done when: `cd meetings-api && bun run typecheck && bun test src/meetings/view.test.ts` passes on `meetings_test`: on a host-visible scheduled meeting with an external who has an address, `GET /meetings/{id}` returns the address to the creator and to an Operai participant and `email: null` (name and organisation present) to a host reader; the pure `buildMeetingView` table covers all three roles; no other view field changes (the existing view tests pass unchanged)
+
+- [ ] T74: [BE] OWASP F1 — webhook order: per-source window (120/min) on every request, then verification, then the global window (600/min) for VERIFIED pushes only; an unverified push → 204 without touching the global window, its `ignored` line throttled to one per 10 s like the 429 line (plan § Amendments during implementation, 6) — refs: AC-5.8 — deps: T23, T70
+  - touch: `meetings-api/src/calendar/routes/webhook.routes.ts`, `meetings-api/src/calendar/webhook.test.ts`
+  - done when: `cd meetings-api && bun test src/calendar/webhook.test.ts` passes on `meetings_test`: 1 000 unverified pushes in a minute from many source addresses (fake clock) leave the global window untouched, so a verified push right after is accepted (204 and one queued `calendar_sync`); a verified push beyond 600 in a minute → 429 + `Retry-After`; one source beyond 120/min → 429 before any database read (asserted by a query counter); 100 unverified pushes in 10 s write one `ignored` line; responses to unverified pushes stay byte-identical 204s
+
+- [ ] T75: [BE] OWASP F6 — availability bounds (`from` ≥ now − 24 h, `to` ≤ now + 366 days, on top of 50 h and ≤ 31 people; outside → 422 naming the field) and the per-caller daily budget of 1 000 person-lookups per UTC day in a new reusable `dailyCap.ts` (counts and distinct sets per key per UTC day, in-process); above it → 429 `availability_daily_limit` + `Retry-After` to the next UTC midnight + `retryAfterSeconds`; the first refusal of a day logs `[calendar] availability daily cap reached user=<id> count=<n>` once (plan § Amendments during implementation, 6) — refs: AC-8.4, AC-8.5 — deps: T30
+  - touch: `meetings-api/src/calendar/availability.ts`, `meetings-api/src/calendar/availability.test.ts`, `meetings-api/src/calendar/routes/availability.routes.ts`, `meetings-api/src/calendar/dailyCap.ts`, `meetings-api/src/calendar/dailyCap.test.ts`
+  - done when: `cd meetings-api && bun run typecheck && bun test src/calendar/availability.test.ts src/calendar/dailyCap.test.ts` passes on `meetings_test`: `from` 25 h ago → 422 `from`, `to` 367 days ahead → 422 `to`, a window 11 months ahead → 200; 32 calls of 31 people pass and the next one → 429 `availability_daily_limit` with `Retry-After` and `retryAfterSeconds` equal to the seconds to UTC midnight (fake clock) and zero Google calls; the counter resets at UTC midnight; the cap line is written once per caller per day with the user id and count only (no name, address or window); `dailyCap` counts a distinct set without double-counting a repeated member
+
+- [ ] T76: [BE] OWASP F3 — meetings-api Prisma client logs no query arguments: `log` is `["info", "warn", "error"]` only with `NODE_ENV=development`, `[]` otherwise (plan § Amendments during implementation, 6) — refs: AC-1.4 — deps: T31, T71
+  - touch: `meetings-api/src/lib/db.ts`, `meetings-api/src/logPrivacy.test.ts`
+  - done when: `cd meetings-api && bun run typecheck && bun test src/logPrivacy.test.ts` passes on `meetings_test`: the former `it.failing` (a failed `meetingParticipant.create` / `scheduleRequest` insert carrying an address prints nothing of its arguments) is a plain `it` and passes under `NODE_ENV=test` and `NODE_ENV=production`; a static assertion reads `db.ts` and finds no `log` level outside the development branch; full `bun test` green except the known summarize flake
+
+- [ ] T77: [BE] OWASP F7 — per-user write budget on `POST /meetings/schedule`, `POST /meetings/{id}/schedule`, `PATCH /meetings/{id}/schedule`, `POST /meetings/{id}/cancel` (together): 10/minute and 60/hour sliding windows plus 200 distinct newly invited external addresses per UTC day (T75's `dailyCap`), checked after validation and before any write or Google call; 429 Problem `code: "schedule_rate_limited"`, `retryAfterSeconds` + `Retry-After`; `DELETE` not limited (plan § Amendments during implementation, 6) — refs: AC-1.4, AC-4.1, AC-4.3 — deps: T16, T18, T19, T20, T75
+  - touch: `meetings-api/src/calendar/writeBudget.ts`, `meetings-api/src/calendar/writeBudget.test.ts`, `meetings-api/src/calendar/routes/schedule.routes.ts`, `meetings-api/src/calendar/routes/scheduleChange.routes.ts`, `meetings-api/src/calendar/routes/cancel.routes.ts`, `meetings-api/src/calendar/schedule.rateLimit.test.ts`
+  - done when: `cd meetings-api && bun run typecheck && bun test src/calendar/writeBudget.test.ts src/calendar/schedule.rateLimit.test.ts` passes on `meetings_test`: the 11th write in a minute across the four routes → 429 `schedule_rate_limited` with `Retry-After` and `retryAfterSeconds` equal, zero fake Google calls and no new row; the 61st in an hour likewise; a change inviting externals beyond 200 distinct new addresses that day → 429 while addresses already on the meeting do not count; another user is unaffected; `DELETE /meetings/{id}` is never refused by the budget; the existing schedule tests still pass
+
+- [ ] T78: [BE] QE D4 + OWASP F4 — every shared copy of `problem.ts` gains `412: "Precondition Failed"`, `501: "Not Implemented"`, `504: "Gateway Timeout"` in `TITLES` and exports `titleFor(status)` (`"Error"` when unlisted), identically; meetings-api `app.onError` uses `titleFor(status)` as the `title`, never `err.message` (plan § Amendments during implementation, 6) — refs: AC-4.1 — deps: T8
+  - touch: `crm-api/src/lib/problem.ts`, `meetings-api/src/lib/problem.ts`, `activities-api/src/lib/problem.ts`, `accounting-api/src/lib/problem.ts`, `hours-api/src/lib/problem.ts`, `meetings-api/src/index.ts`, `meetings-api/src/lib/problemTitles.test.ts`, `meetings-api/src/onError.test.ts`
+  - done when: `mise run shared:check` passes (the `problem` group in sync across the five copies); `bun run typecheck` passes in crm-api, meetings-api, activities-api, accounting-api and hours-api; `cd meetings-api && bun test src/lib/problemTitles.test.ts src/onError.test.ts` passes: a 412 `stale` answers `title: "Precondition Failed"`; a thrown error with `status: 418` and a message containing an address answers `title: "Error"` and the message appears nowhere in the body under `NODE_ENV=production`; a 503 thrown error answers `"Service Unavailable"`
+
+- [ ] T79: [BE] OWASP F2 follow-up — on every `schedule_request` insert, `pending` rows older than 24 h get `payload = null` (title, invitee names and addresses) while ids, `googleEventId`, `organiserEmail`, `creatorUserId`, `idempotencyKey`, `requestHash` and `state` are kept (plan § Amendments during implementation, 6) — refs: AC-1.5, AC-1.6 — deps: T16, T69, T71
+  - touch: `meetings-api/src/calendar/scheduleRequests.ts`, `meetings-api/src/calendar/schedule.idempotency.test.ts`
+  - done when: `cd meetings-api && bun run typecheck && bun test src/calendar/schedule.idempotency.test.ts src/calendar/scheduleRecovery.test.ts` passes on `meetings_test`: after an insert, a `pending` row 25 h old has `payload` null and every other column unchanged, a `pending` row 23 h old keeps its payload, a `done` row 25 h old is gone (T71 unchanged); the recovery job still removes the orphan of a payload-cleared pending row with `sendUpdates=all`
+
+- [ ] T80: [FE] meetings-ui maps `schedule_rate_limited` (429) to its own EN/IT sentence with `retryAfterSeconds` rounded up to minutes (EN "You've made many scheduling changes in a short time. Try again in {n} minutes." / IT "Hai fatto molte modifiche alla pianificazione in poco tempo. Riprova tra {n} minuti."), shown wherever `scheduleErrors` is used (schedule form, cancel dialog), never the server `detail` (plan § Amendments during implementation, 6) — refs: AC-1.5, AC-4.2 — deps: T39, T51, T66
+  - touch: `meetings-ui/src/lib/scheduleErrors.ts`, `meetings-ui/src/lib/scheduleErrors.test.ts`, `meetings-ui/src/strings/schedule.ts`, `meetings-ui/src/strings.test.ts`
+  - done when: `cd meetings-ui && pnpm lint && pnpm build && pnpm test` pass: `scheduleErrors` maps a 429 `schedule_rate_limited` with `retryAfterSeconds: 61` to the sentence with `2` minutes in EN and IT; the parity test covers the new key; an unknown 429 code still maps to the generic failure; `noHardcodedStrings` passes
+
 - [ ] T60: [QE] **OWNER-DEPENDENT** adopt the spike (release gate): T1's scrubbed recordings replace the hand-built contract fixtures, the default `MEETINGS_CALENDAR_SCOPES` is set to the pair the spike passed, and the plan note is linked from the runbook — refs: AC-1.7, AC-1.9, AC-8.4 — deps: T1, T4, T5, T59, T65
   - touch: `meetings-api/src/calendar/googleCalendar.contract.test.ts`, `meetings-api/test-fixtures/google-calendar/*.json`, `meetings-api/test-fixtures/google-calendar/README.md`, `meetings-api/src/lib/env.ts`, `meetings-api/src/lib/env.test.ts`, `specs/20261126-meeting-scheduling/owner-steps.md`
   - done when: `cd meetings-api && bun test src/calendar/googleCalendar.contract.test.ts src/lib/env.test.ts` passes on the recorded fixtures (no hand-built fixture left, per the README); the default scope pair equals the plan note's; `owner-steps.md` names the same pair
@@ -312,7 +344,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - owner step: the e2e stack cannot run unattended (shared Postgres :5435, 1Password secrets)
   - touch: unknown — where the e2e stack sets meetings-api's `MEETINGS_CALENDAR=on` / `MEETINGS_CALENDAR_PROVIDER=fake` (direnv / 1Password, protected files): a person sets them; the agent edits nothing outside the list above
 
-- [ ] T62: [QE] owasp-reviewer pass at the **frontier tier** (plan § Security, surfaces 1–8: delegated identity, webhook, scheduling routes, availability, Calendar page, disclosure routes incl. `invitees` and `lookup`, new service credentials, data at rest and logs), in parallel with QE; findings fixed or accepted by the owner — refs: AC-1.9, AC-2.3, AC-5.8, AC-6.6, AC-8.4 — deps: T31, T32, T34, T35, T36, T37, T54, T55
+- [ ] T62: [QE] owasp-reviewer pass at the **frontier tier** (plan § Security, surfaces 1–8: delegated identity, webhook, scheduling routes, availability, Calendar page, disclosure routes incl. `invitees` and `lookup`, new service credentials, data at rest and logs), in parallel with QE; findings fixed or accepted by the owner — refs: AC-1.9, AC-2.3, AC-5.8, AC-6.6, AC-8.4 — deps: T31, T32, T34, T35, T36, T37, T54, T55, T73, T74, T75, T76, T77, T78, T79, T80
   - touch: `specs/20261126-meeting-scheduling/owasp-report.md`
   - done when: `owasp-report.md` verdict PASS (or each finding closed by a named fix commit or an owner acceptance line), covering every one of the eight surfaces
 
@@ -320,7 +352,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/qe-manual.md`
   - done when: `qe-manual.md` records, dated, a pass for every M item with the observed push latency (≤ 5 min) and the granted scopes, and the owner's go for `MEETINGS_CALENDAR=on`
 
-- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72
+- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80
   - touch: `specs/20261126-meeting-scheduling/qe-report.md`, `specs/20261126-meeting-scheduling/eval-report.md`, `specs/20261126-meeting-scheduling/spec.md`
   - done when: `/wellforge:done 20261126-meeting-scheduling` accepts the transition
 
@@ -337,7 +369,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
 ## Overlap check
 
 Computed over every pair of `touch:` lists, globs included (`*` within a path segment, `**` across). The effective
-order is `deps:` ∪ overlap. **53 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
+order is `deps:` ∪ overlap. **71 overlapping pairs; every one is ordered by a `deps:` path; no unordered overlap remains.**
 Resolutions:
 
 **Merged (inseparable).** meetings-api's two migrations `20261126120000_scheduling_enums` and `20261126120100_meeting_scheduling`
@@ -359,6 +391,14 @@ and does not edit those registries again: T11, T13, T14, T16, T17, T18, T19, T20
 | `meetings-api/src/lib/serviceToken.ts` (one scope each) | T13 → … → T28 |
 | `meetings-api/src/calendar/scheduleService.ts`, `routes/schedule.routes.ts` | T16 → T18 → T69 → T19 → T20 (T69: `scheduleService.ts` only) |
 | `meetings-api/src/calendar/scheduleRequests.ts`, `schedule.create.test.ts` | T16 → T69 |
+| `meetings-api/src/meetings/view.ts`, `view.test.ts` (fix round 2) | T9 → T10 → T73 |
+| `meetings-api/src/calendar/routes/webhook.routes.ts`, `webhook.test.ts` | T23 → T70 → T74 |
+| `meetings-api/src/calendar/availability.ts`, `availability.test.ts`, `routes/availability.routes.ts` | T30 → T75 |
+| `meetings-api/src/logPrivacy.test.ts` | T31 → T71 → T76 |
+| `meetings-api/src/calendar/routes/schedule.routes.ts`, `scheduleChange.routes.ts`, `cancel.routes.ts` | T16 → T18 → T19 → T20 → T77 |
+| `meetings-api/src/index.ts` | T8 → T78 |
+| `meetings-api/src/calendar/scheduleRequests.ts`, `schedule.idempotency.test.ts` | T16 → T69 → T71 → T79 |
+| `meetings-ui/src/lib/scheduleErrors.ts`, `strings/schedule.ts`, `strings.test.ts` | T39 → T51 → T66 → T80 |
 | `meetings-api/src/jobs/handlers/scheduleRecovery.ts`, `calendar/scheduleRecovery.test.ts` | T8 → T17 → T69 (T8: the handler stub only) |
 | `meetings-api/src/calendar/schedule.addToCalendar.test.ts` | T18 → T69 |
 | `meetings-api/src/test-support/calendarKit.ts` (created by T16) | T16 → T18 → T69 → T19 → T20 → T26 |
@@ -429,6 +469,24 @@ Pairs (all ordered):
 - T69–T19: `meetings-api/src/calendar/scheduleService.ts`; `meetings-api/src/test-support/calendarKit.ts`
 - T69–T20: `meetings-api/src/calendar/scheduleService.ts`; `meetings-api/src/test-support/calendarKit.ts`
 - T69–T26: `meetings-api/src/test-support/calendarKit.ts`
+- T9–T73: `meetings-api/src/meetings/view.ts`; `meetings-api/src/meetings/view.test.ts`
+- T10–T73: `meetings-api/src/meetings/view.ts`; `meetings-api/src/meetings/view.test.ts`
+- T23–T74: `meetings-api/src/calendar/routes/webhook.routes.ts`; `meetings-api/src/calendar/webhook.test.ts`
+- T70–T74: `meetings-api/src/calendar/routes/webhook.routes.ts`
+- T30–T75: `meetings-api/src/calendar/availability.ts`; `meetings-api/src/calendar/availability.test.ts`; `meetings-api/src/calendar/routes/availability.routes.ts`
+- T31–T76: `meetings-api/src/logPrivacy.test.ts`
+- T71–T76: `meetings-api/src/logPrivacy.test.ts`
+- T16–T77: `meetings-api/src/calendar/routes/schedule.routes.ts`
+- T18–T77: `meetings-api/src/calendar/routes/schedule.routes.ts`
+- T19–T77: `meetings-api/src/calendar/routes/scheduleChange.routes.ts`
+- T20–T77: `meetings-api/src/calendar/routes/cancel.routes.ts`
+- T8–T78: `meetings-api/src/index.ts`
+- T16–T79: `meetings-api/src/calendar/scheduleRequests.ts`; `meetings-api/src/calendar/schedule.idempotency.test.ts`
+- T69–T79: `meetings-api/src/calendar/scheduleRequests.ts`
+- T71–T79: `meetings-api/src/calendar/scheduleRequests.ts`; `meetings-api/src/calendar/schedule.idempotency.test.ts`
+- T39–T80: `meetings-ui/src/lib/scheduleErrors.ts`; `meetings-ui/src/lib/scheduleErrors.test.ts`; `meetings-ui/src/strings/* ~ meetings-ui/src/strings/schedule.ts`; `meetings-ui/src/strings.test.ts`
+- T51–T80: `meetings-ui/src/strings.test.ts`
+- T66–T80: `meetings-ui/src/lib/scheduleErrors.ts`; `meetings-ui/src/lib/scheduleErrors.test.ts`; `meetings-ui/src/strings/schedule.ts`; `meetings-ui/src/strings.test.ts`
 - T33–T34: `activities-api/src/activities/view.ts`
 - T35–T36: `crm-api/src/test-support/world.ts`
 - T42–T43: `meetings-ui/src/pages/SchedulePage.tsx`
@@ -452,9 +510,9 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-1.1 | T11, T40, T42, T48, T61 |
 | AC-1.2 | T13, T16, T42, T54, T55, T61 |
 | AC-1.3 | T15, T16, T38, T42, T56 |
-| AC-1.4 | T1, T2, T4, T16, T63 |
-| AC-1.5 | T3, T16, T17, T39, T42, T57, T69 |
-| AC-1.6 | T2, T3, T16, T17, T42, T57, T69 |
+| AC-1.4 | T1, T2, T4, T16, T63, T76, T77 |
+| AC-1.5 | T3, T16, T17, T39, T42, T57, T69, T79, T80 |
+| AC-1.6 | T2, T3, T16, T17, T42, T57, T69, T79 |
 | AC-1.7 | T1, T4, T16, T19, T42, T60, T63 |
 | AC-1.8 | T8, T16, T42, T48, T54, T55 |
 | AC-1.9 | T1, T4, T5, T7, T16, T21, T39, T42, T50, T58, T59, T60, T62 |
@@ -462,15 +520,15 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-2.2 | T11, T16, T36, T43 |
 | AC-2.3 | T11, T36, T37, T43, T62 |
 | AC-2.4 | T15, T16, T43 |
-| AC-2.5 | T2, T10, T15, T16, T31, T46, T56 |
+| AC-2.5 | T2, T10, T15, T16, T31, T46, T56, T73 |
 | AC-2.6 | T2, T16, T36 |
 | AC-3.1 | T6, T16, T19, T63 |
 | AC-3.2 | T6, T21, T42 |
 | AC-3.3 | T6, T16 |
 | AC-3.4 | T16 |
-| AC-4.1 | T19, T44 |
-| AC-4.2 | T19, T44 |
-| AC-4.3 | T2, T20, T45, T61, T63 |
+| AC-4.1 | T19, T44, T77, T78 |
+| AC-4.2 | T19, T44, T80 |
+| AC-4.3 | T2, T20, T45, T61, T63, T77 |
 | AC-4.4 | T20, T45, T61 |
 | AC-4.5 | T10, T19, T44, T46 |
 | AC-4.6 | T10, T19, T44, T46 |
@@ -483,11 +541,11 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-5.5 | T19, T25, T26, T46 |
 | AC-5.6 | T25, T26 |
 | AC-5.7 | T1, T3, T24, T27, T57 |
-| AC-5.8 | T5, T8, T23, T31, T58, T62 |
+| AC-5.8 | T5, T8, T23, T31, T58, T62, T74 |
 | AC-5.9 | T2, T3, T12, T25, T26 |
 | AC-6.1 | T10, T39, T48, T61 |
 | AC-6.2 | T11, T35, T48, T52, T56, T61 |
-| AC-6.3 | T11, T35 |
+| AC-6.3 | T11, T35, T73 |
 | AC-6.4 | T12, T16, T26, T33, T35, T53, T56, T57, T61 |
 | AC-6.5 | T12, T20, T33, T35, T53, T56 |
 | AC-6.6 | T2, T13, T20, T22, T32, T34, T38, T54, T55, T56, T57, T61, T62 |
@@ -499,8 +557,8 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-8.1 | T8, T38, T50, T51, T61 |
 | AC-8.2 | T29, T38, T49, T50, T63, T65 |
 | AC-8.3 | T29, T49 |
-| AC-8.4 | T1, T4, T7, T29, T30, T31, T41, T43, T60, T62, T63, T65 |
-| AC-8.5 | T3, T7, T30, T41, T43 |
+| AC-8.4 | T1, T4, T7, T29, T30, T31, T41, T43, T60, T62, T63, T65, T75 |
+| AC-8.5 | T3, T7, T30, T41, T43, T75 |
 | AC-8.6 | T29, T50, T61, T65 |
 | AC-8.7 | T29, T49, T50 |
 | AC-9.1 | T14 |

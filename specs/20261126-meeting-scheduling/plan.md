@@ -619,7 +619,8 @@ body { from: string; to: string /* <= 50h */; userIds: string[] /* 1..31, caller
 timeZone, organiser: PersonRef, following: boolean /* false once not draft: "The event no longer follows this meeting" */,
 lastSyncedAt: string | null } | null`;
 `status` includes `"cancelled"`; `cancelled: { at, via: "creator" | "google" | "deactivation" } | null`; participants gain
-`email` (externals only; Operai participants' addresses are never returned) and `answer: "accepted" | "declined" | "tentative" |
+`email` (externals only, and only to the creator and Operai participants: a host reader gets `email: null`, amendment 6 F5;
+Operai participants' addresses are never returned) and `answer: "accepted" | "declined" | "tentative" |
 "noAnswer" | null` (null when unscheduled); `ETag: "s<scheduleVersion>"` on GET, kept alongside `schedule.version` (the UI's
 `requestJson` cannot read response headers, so it builds `If-Match` from the body). `can` gains `editSchedule`, `cancel`,
 `addToCalendar`; for `cancelled` every `can.*` is false except `deleteMeeting` for the creator (AC-4.7). For a scheduled meeting
@@ -800,8 +801,8 @@ Surfaces to review:
    stored organiser row; `primary` only; scopes per call; domain allowlist; key loading and non-logging; token cache keyed by
    (subject, scopes); error mapping drops Google text.
 2. **Webhook** `POST /google/calendar/v1/notifications`: channel id + per-channel token (hashed at rest, constant-time compare) +
-   resource id; uniform 204; body ignored and size-capped; rate limit 120/minute per source address and 600/minute global
-   (in-process), beyond → 429; no header value logged; only enqueues a sync of a known channel (no user-controlled data reaches the
+   resource id; uniform 204; body ignored and size-capped; rate limit 120/minute per source address first, then 600/minute
+   global counted only for VERIFIED pushes (amendment 6 F1; in-process, per replica), beyond → 429; no header value logged; only enqueues a sync of a known channel (no user-controlled data reaches the
    database or Google); replay is harmless (sync is idempotent, AC-5.9).
 3. **Scheduling routes** `POST /meetings/schedule`, `POST /meetings/{id}/schedule`, `PATCH /meetings/{id}/schedule`,
    `POST /meetings/{id}/cancel`, `DELETE /meetings/{id}`: creator control, host and origin-task verification as the caller (fail
@@ -809,7 +810,8 @@ Surfaces to review:
    through JSON, but lengths and shapes are checked), body limit 64 KiB, the identical 404.
 4. **Availability** `POST /calendar/v1/availability`: busy intervals only; any `meetings:access` holder can ask for any active
    colleague (inherent to the form; Workspace sharing still applies because the query runs as the caller); per-caller rate limit;
-   window ≤ 50 h; ≤ 31 people.
+   window ≤ 50 h; ≤ 31 people; `from` ≥ now − 1 day, `to` ≤ now + 366 days; 1 000 person-lookups per caller per UTC day
+   (amendment 6 F6). Scheduling routes 3. also carry the per-user write budget of amendment 6 F7.
 5. **Calendar page** `GET /calendar/v1/events`: caller's own calendar only; Operai join through `openMeeting` (no hint for
    non-openable meetings); window ≤ 8 days; no storage.
 6. **Disclosure routes** `POST /meetings/lookup` (title only to openers, A1) and `GET /hosts/.../invitee-candidates` with the host
@@ -960,3 +962,55 @@ Drift reported by the development tasks; the plan text above is already updated.
      would then be kept because the first key committed).
    - Rows written before this change exist only in development (the feature ships dark); an event lacking `operaiRequestId` is left
      alone and the closed line is logged.
+6. **(QE/OWASP fix round 2) Owner decisions of 2026-11-26** (via the orchestrator): F1, F3, F4, F5, F6, F7 and D4 are fixed, the
+   F2 follow-up is done, D3 and D5 are ratified as built, and ADRs C1–C7 are approved: each is refreshed against the code and set
+   to `Accepted` at close (T64). Contracts:
+   - **F5: external addresses only to parties of the invitation.** In the meeting view an external participant's `email` is
+     returned to the `creator` and Operai `participant` roles only; a `host_reader` gets `email: null` with name and organisation
+     (the view already knows the role). The schedule form (creator only) is unaffected. Rows, lookup, schedule-state and the
+     Calendar page carry no participant address (unchanged).
+   - **F1: the webhook's global budget counts only verified pushes.** Order: (1) the per-source window (120/min per source
+     address) is consumed first, by every request; above it → 429 `rate_limited` + `Retry-After`, nothing else done. (2) The
+     request is verified (channel id, token hash, resource id). (3) Unverified → 204, nothing changed, and it never touches the
+     global window; its `ignored` log line is throttled like the 429 line (one per 10 s). (4) Verified → it consumes the global
+     window (600/min); above it → 429 + `Retry-After` (Google redelivers; the 20-minute reconcile covers a loss). Both windows are
+     per process: with N replicas the effective caps are N times larger (accepted).
+   - **F6: availability bounds and a daily cap.** `from` ≥ now − 24 h and `to` ≤ now + 366 days (scheduling up to a year ahead),
+     on top of the existing 50 h window and ≤ 31 people; outside → 422 `validation` naming `from` / `to`. A per-caller daily
+     budget of **1 000 person-lookups** (each call costs its number of `userIds`; UTC day; in-process) — about 32 full 31-person
+     calls, far beyond a day of real scheduling. Above it → 429 `availability_daily_limit` + `Retry-After` (seconds to the next
+     UTC midnight) and `retryAfterSeconds` in the body; the form's Availability card shows its existing "can't read availability"
+     state and scheduling stays possible (AC-8.5). The first refusal of a day writes one line `[calendar] availability daily cap
+     reached user=<auth user id> count=<n>` (an opaque id, no name or address; the one sanctioned id in a calendar log line,
+     allowlisted in the log-privacy test) so abuse is visible.
+   - **F7: a per-user write budget on create, add to calendar, change and cancel** (`POST /meetings/schedule`,
+     `POST /meetings/{id}/schedule`, `PATCH /meetings/{id}/schedule`, `POST /meetings/{id}/cancel`; `DELETE` stays unlimited:
+     removing your own data never depends on a budget). Per caller (auth user id, in-process, sliding windows): **10 per minute
+     and 60 per hour**, all four routes together; and **200 distinct external addresses per UTC day** newly invited (create, add,
+     or added by a change; an address already on the meeting does not count). Checked after validation and before any database
+     write or Google call; a refused call changes nothing. Answer: `429` Problem `{ type, title: "Too Many Requests", status: 429,
+     code: "schedule_rate_limited", detail: "Too many scheduling changes; try again later", retryAfterSeconds: <n> }` with header
+     `Retry-After: <n>` (the body field because meetings-ui's `requestJson` cannot read headers, amendment 1). A replay of a
+     key counts like any call (the per-minute allowance absorbs double clicks and timeouts). meetings-ui maps the code to its own
+     EN/IT sentence with the minutes rounded up.
+   - **F3: the Prisma client logs no query arguments.** meetings-api `lib/db.ts`: `log` is `["info", "warn", "error"]` only with
+     `NODE_ENV=development` and `[]` otherwise, so a failed call is never printed by the client; errors still surface as thrown
+     exceptions, which the handlers log by name and code only. The `it.failing` in `logPrivacy.test.ts` becomes a plain test.
+   - **F4: `app.onError` never echoes `err.message`.** meetings-api `index.ts`: the response `title` is the fixed title of the
+     status from `problem.ts` (`titleFor(status)`, `"Error"` for an unlisted one), `detail` stays the generic sentence outside
+     development; `err.message` never reaches a body outside development.
+   - **D4: `problem.ts` TITLES completed in every shared copy.** Adds `412: "Precondition Failed"`, `501: "Not Implemented"` and
+     `504: "Gateway Timeout"` (the statuses the suite answers that were missing) and exports `titleFor(status)`, identically in all
+     five copies of the `problem` group of `scripts/check-shared-copies.ts`: `crm-api`, `meetings-api`, `activities-api`,
+     `accounting-api`, `hours-api` (`src/lib/problem.ts`). `mise run shared:check` stays green.
+   - **F2 follow-up: a stale pending request keeps its trace, not its personal data.** On every insert, besides pruning `done`
+     rows older than 24 h (T71), `pending` rows older than 24 h have `payload` set to `null` (the validated body: title,
+     invitee names and addresses); `id`, `meetingId`, `googleEventId`, `organiserEmail`, `creatorUserId`, `idempotencyKey`,
+     `requestHash` and `state` are kept for the recovery and the operator (the give-up line already names the request id). A same
+     key arriving after 24 h is a new request (unchanged rule); recovery never reads `payload`.
+   - **D3 ratified:** in Add to calendar mode the planned start and end start empty (AC-7.1 "asks for the planned time"); the new
+     mode keeps the next-full-hour default. design.md F4's "(default offered …)" is superseded (the designer's file; noted for
+     its refresh).
+   - **D5 ratified:** after a schedule create, add to calendar or change commits, the newly added Operai colleagues get the
+     existing `participant_added` notification (best effort, after commit, as `POST /meetings` and the participants route do);
+     externals are never notified by Operai (AC-2.5); the actor is never notified.
