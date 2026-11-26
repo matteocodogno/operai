@@ -1,6 +1,12 @@
-import { PermanentJobError, type JobHandler } from "../runner";
+import { maintainChannels } from "../../calendar/channels";
+import { singletonHandler } from "../singletons";
 
-/** STUB (specs/20261126-meeting-scheduling T8): T24 replaces this file's handler. Until then a job of this kind fails permanently, as `not_implemented`. */
-export const calendarChannels: JobHandler = async () => {
-  throw new PermanentJobError("not_implemented");
-};
+/**
+ * `calendar_channels` (specs/20261126-meeting-scheduling T24; plan.md § Sync from Google): a singleton, hourly and woken on demand.
+ * One pass keeps the push channels right: opens the missing ones, renews those with less than 24 h left (new first, then the old is
+ * stopped), stops those of organisers with no followed meeting, and retries what failed before (`calendar/channels.ts`). Whatever
+ * the pass does, the job puts itself back in the queue (`jobs/singletons.ts`).
+ */
+export const calendarChannels = singletonHandler("calendar_channels", async () => {
+  await maintainChannels();
+});
