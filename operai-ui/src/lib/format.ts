@@ -8,6 +8,10 @@ import type { Locale } from './i18n'
  *
  *   formatDate('2026-10-31')            31.10.2026   (both languages)
  *   formatDateTime('2026-10-31T14:05Z') 31.10.2026 15:05
+ *   formatTime('2026-10-31T14:05Z')     15:05        (24-hour, both languages)
+ *   formatDateTimeRange(start, end)     27.11.2026 10:00–11:00   (one day: the date once)
+ *                                       27.11.2026 23:00–28.11.2026 01:00   (across midnight: both in full)
+ *   formatWeekday('2026-11-26')         Thursday / giovedì
  *   formatDateLong('2026-10-31')        31 October 2026 / 31 ottobre 2026
  *   formatMonth('2026-03')              March 2026 / marzo 2026
  *   formatRelative(date)                3 hours ago / 3 ore fa (a week or older: formatDate)
@@ -46,6 +50,39 @@ export function formatDate(value: string | Date): string {
 export function formatDateTime(value: string | Date): string {
   const date = toDate(value)
   return `${formatDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+const validDate = (name: string, value: string | Date): Date => {
+  const date = toDate(value)
+  if (Number.isNaN(date.getTime())) throw new TypeError(`${name}: expected an ISO date or a Date, got ${String(value)}`)
+  return date
+}
+
+const clock = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`
+
+/**
+ * The time of day on its own, 24-hour, in the viewer's time zone: "15:05", the same in both
+ * languages. An invalid value throws a TypeError, so a bad value never shows as "NaN:NaN".
+ */
+export function formatTime(value: string | Date): string {
+  return clock(validDate('formatTime', value))
+}
+
+/**
+ * A planned time span: "27.11.2026 10:00–11:00" when it starts and ends on the same calendar day
+ * (in the viewer's time zone), otherwise both ends in full, "27.11.2026 23:00–28.11.2026 01:00".
+ * The separator is an en dash with no spaces. An invalid value throws a TypeError.
+ */
+export function formatDateTimeRange(start: string | Date, end: string | Date): string {
+  const from = validDate('formatDateTimeRange', start)
+  const to = validDate('formatDateTimeRange', end)
+  const sameDay = formatDate(from) === formatDate(to)
+  return `${formatDateTime(from)}–${sameDay ? clock(to) : formatDateTime(to)}`
+}
+
+/** The day of the week in the language: "Thursday" / "giovedì". An invalid value throws a TypeError. */
+export function formatWeekday(value: string | Date, locale: Locale = resolveLocale()): string {
+  return new Intl.DateTimeFormat(NUMBER_LOCALE[locale], { weekday: 'long' }).format(validDate('formatWeekday', value))
 }
 
 export function formatDateLong(value: string | Date, locale: Locale = resolveLocale()): string {

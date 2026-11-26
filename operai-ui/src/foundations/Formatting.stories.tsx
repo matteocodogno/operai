@@ -4,11 +4,14 @@ import {
   formatDate,
   formatDateLong,
   formatDateTime,
+  formatDateTimeRange,
   formatDuration,
   formatMoney,
   formatMonth,
   formatNumber,
   formatRelative,
+  formatTime,
+  formatWeekday,
 } from '../lib/format'
 
 /**
@@ -43,6 +46,29 @@ const ROWS: Row[] = [
     en: formatDateTime('2026-10-31T14:05'),
     it: formatDateTime('2026-10-31T14:05'),
     note: 'Local time, 24-hour',
+  },
+  {
+    call: "formatTime('2026-11-27T10:00')",
+    en: formatTime('2026-11-27T10:00'),
+    it: formatTime('2026-11-27T10:00'),
+    note: '24-hour, in the viewer\'s time zone; same in both languages',
+  },
+  {
+    call: "formatDateTimeRange('2026-11-27T10:00', '2026-11-27T11:00')",
+    en: formatDateTimeRange('2026-11-27T10:00', '2026-11-27T11:00'),
+    it: formatDateTimeRange('2026-11-27T10:00', '2026-11-27T11:00'),
+    note: 'Same day: the date once',
+  },
+  {
+    call: "formatDateTimeRange('2026-11-27T23:00', '2026-11-28T01:00')",
+    en: formatDateTimeRange('2026-11-27T23:00', '2026-11-28T01:00'),
+    it: formatDateTimeRange('2026-11-27T23:00', '2026-11-28T01:00'),
+    note: 'Across midnight: both ends in full',
+  },
+  {
+    call: "formatWeekday('2026-11-26')",
+    en: formatWeekday('2026-11-26', 'en'),
+    it: formatWeekday('2026-11-26', 'it'),
   },
   {
     call: "formatDateLong('2026-10-31')",

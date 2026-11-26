@@ -133,11 +133,14 @@ export {
   formatDate,
   formatDateLong,
   formatDateTime,
+  formatDateTimeRange,
   formatDuration,
   formatMoney,
   formatMonth,
   formatNumber,
   formatRelative,
+  formatTime,
+  formatWeekday,
 } from './lib/format'
 export type { DurationStyle } from './lib/format'
 export { useFocusOnMount } from './lib/useFocusOnMount'

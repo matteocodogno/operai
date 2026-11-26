@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
@@ -10,11 +10,14 @@ import {
   formatDate,
   formatDateLong,
   formatDateTime,
+  formatDateTimeRange,
   formatDuration,
   formatMoney,
   formatMonth,
   formatNumber,
   formatRelative,
+  formatTime,
+  formatWeekday,
 } from './format'
 import { catalogGaps, resolveLocale, selectStrings } from './i18n'
 
@@ -252,5 +255,94 @@ describe('Tabs', () => {
     expect(screen.getByRole('tabpanel', { name: 'Parameters' })).toBeInTheDocument()
     await user.keyboard('{ArrowRight}')
     expect(screen.getByRole('tab', { name: 'Activities' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+describe('time, range and weekday (specs/20261126-meeting-scheduling: AC-1.3, AC-6.6, AC-8.1, AC-8.2)', () => {
+  // The formatters show the viewer's local time, so the zone is pinned: Europe/Rome has a DST change in
+  // March (clocks 02:00 -> 03:00 on 2026-03-29) and October.
+  const previousTz = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'Europe/Rome'
+    // fail loudly (not with a wrong expectation) if this runtime ignores a TZ set at run time
+    expect(new Date(2026, 6, 1, 12).getTimezoneOffset()).toBe(-120)
+    expect(new Date(2026, 0, 1, 12).getTimezoneOffset()).toBe(-60)
+  })
+  afterAll(() => {
+    if (previousTz === undefined) delete process.env.TZ
+    else process.env.TZ = previousTz
+  })
+
+  it.each(['en', 'it'] as const)('writes a time of day as 24-hour hh:mm in %s, in the viewer time zone', (lang) => {
+    document.documentElement.setAttribute('lang', lang)
+    expect(formatTime(new Date(2026, 10, 27, 9, 5))).toBe('09:05')
+    expect(formatTime(new Date(2026, 10, 27, 0, 0))).toBe('00:00')
+    expect(formatTime(new Date(2026, 10, 27, 23, 59))).toBe('23:59')
+    // an ISO instant is shown in the local zone: 14:05Z is 15:05 in Rome in November (UTC+1)
+    expect(formatTime('2026-11-27T14:05:00Z')).toBe('15:05')
+    expect(formatTime('2026-07-27T14:05:00Z')).toBe('16:05')
+  })
+
+  it.each(['en', 'it'] as const)('writes a same-day range with the date once in %s', (lang) => {
+    document.documentElement.setAttribute('lang', lang)
+    expect(formatDateTimeRange('2026-11-27T10:00:00+01:00', '2026-11-27T11:00:00+01:00')).toBe('27.11.2026 10:00–11:00')
+    expect(formatDateTimeRange(new Date(2026, 10, 27, 0, 0), new Date(2026, 10, 27, 23, 59))).toBe(
+      '27.11.2026 00:00–23:59',
+    )
+  })
+
+  it.each(['en', 'it'] as const)('writes both ends in full for a range across midnight in %s', (lang) => {
+    document.documentElement.setAttribute('lang', lang)
+    expect(formatDateTimeRange(new Date(2026, 10, 27, 23, 0), new Date(2026, 10, 28, 1, 0))).toBe(
+      '27.11.2026 23:00–28.11.2026 01:00',
+    )
+    // ending exactly at midnight is the next day
+    expect(formatDateTimeRange(new Date(2026, 10, 30, 22, 0), new Date(2026, 11, 1, 0, 0))).toBe(
+      '30.11.2026 22:00–01.12.2026 00:00',
+    )
+    // the day is the viewer's, not UTC's: 23:30 and 00:30 Rome are 22:30Z and 23:30Z, the same UTC day
+    expect(formatDateTimeRange('2026-11-27T22:30:00Z', '2026-11-27T23:30:00Z')).toBe('27.11.2026 23:30–28.11.2026 00:30')
+  })
+
+  it('reads the local clock across a DST change day (2026-03-29 in Rome, 02:00 -> 03:00)', () => {
+    const before = new Date('2026-03-29T00:30:00Z') // 01:30 CET
+    const after = new Date('2026-03-29T01:30:00Z') // 03:30 CEST, one hour later
+    expect(formatTime(before)).toBe('01:30')
+    expect(formatTime(after)).toBe('03:30')
+    expect(formatDateTimeRange(before, after)).toBe('29.03.2026 01:30–03:30')
+    // a 12:00 meeting on the 25-hour autumn day (2026-10-25) still reads 12:00 to 13:00
+    expect(formatDateTimeRange(new Date(2026, 9, 25, 12, 0), new Date(2026, 9, 25, 13, 0))).toBe(
+      '25.10.2026 12:00–13:00',
+    )
+    // across midnight into the DST day: the end is on a different date
+    expect(formatDateTimeRange('2026-03-28T22:00:00Z', '2026-03-29T01:00:00Z')).toBe(
+      '28.03.2026 23:00–29.03.2026 03:00',
+    )
+  })
+
+  it('writes the weekday in the language', () => {
+    expect(formatWeekday('2026-11-26', 'en')).toBe('Thursday')
+    expect(formatWeekday('2026-11-26', 'it')).toBe('giovedì')
+    expect(formatWeekday(new Date(2026, 10, 29, 23, 59), 'en')).toBe('Sunday')
+    expect(formatWeekday(new Date(2026, 10, 30, 0, 0), 'it')).toBe('lunedì')
+    // a date-only value is the calendar day, never shifted by the time zone
+    expect(formatWeekday('2026-11-27', 'it')).toBe('venerdì')
+    // an instant is placed in the viewer's zone: 23:30Z on Thursday is already Friday 00:30 in Rome
+    expect(formatWeekday('2026-11-26T23:30:00Z', 'en')).toBe('Friday')
+  })
+
+  it('follows <html lang> for the weekday when no language is given', () => {
+    document.documentElement.setAttribute('lang', 'it')
+    expect(formatWeekday('2026-11-26')).toBe('giovedì')
+    document.documentElement.setAttribute('lang', 'en')
+    expect(formatWeekday('2026-11-26')).toBe('Thursday')
+  })
+
+  it('refuses a value that is not a date instead of showing NaN', () => {
+    expect(() => formatTime('not a time')).toThrow(TypeError)
+    expect(() => formatTime(new Date(Number.NaN))).toThrow(TypeError)
+    expect(() => formatDateTimeRange('2026-11-27T10:00', '')).toThrow(TypeError)
+    expect(() => formatDateTimeRange('x', '2026-11-27T10:00')).toThrow(TypeError)
+    expect(() => formatWeekday('', 'en')).toThrow(TypeError)
   })
 })
