@@ -166,16 +166,20 @@ const MirrorBody = z
   .object({
     noticeId: z.string().uuid(),
     seq: z.number().int().min(0).max(MAX_SEQ),
-    event: z.enum(["linked", "changed", "unlinked", "deleted"]),
+    event: z.enum(["linked", "changed", "cancelled", "unlinked", "deleted"]),
     meeting: z
       .object({
         id: Id,
         title: z.string().min(1).max(200).refine(noNul, NUL_MESSAGE).nullable(),
         startsAt: z.string().datetime({ offset: true }).nullable(),
         creatorId: Id,
+        // Planned in Operai (specs/20261126-meeting-scheduling AC-6.4): only `linked` and `changed` carry it.
+        scheduled: z.boolean().optional(),
       })
       .strict(),
-    deal: z.object({ id: Id, companyId: Id.optional() }).strict(),
+    // The host: a deal (with its company, for `linked`) or, for a company-hosted meeting, the company alone (AC-6.4).
+    deal: z.object({ id: Id, companyId: Id.optional() }).strict().optional(),
+    company: z.object({ id: Id }).strict().optional(),
   })
   .strict()
   .superRefine((notice, ctx) => {
@@ -188,7 +192,17 @@ const MirrorBody = z
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["meeting", field], message: `${field} must be null for ${notice.event}` });
       }
     }
-    if (notice.event === "linked" && notice.deal.companyId === undefined) {
+    if (!carries && notice.meeting.scheduled !== undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["meeting", "scheduled"], message: `scheduled must be absent for ${notice.event}` });
+    }
+    // A host is named exactly once where it places or scopes the row (`linked`, `unlinked`); the other events find the row by its
+    // meeting, so they may carry one (as before) but never both.
+    const hosts = Number(notice.deal !== undefined) + Number(notice.company !== undefined);
+    const needsHost = notice.event === "linked" || notice.event === "unlinked";
+    if (hosts > 1 || (needsHost && hosts === 0)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["deal"], message: `${notice.event} names exactly one of deal and company` });
+    }
+    if (notice.event === "linked" && notice.deal !== undefined && notice.deal.companyId === undefined) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["deal", "companyId"], message: "companyId is required for linked" });
     }
   });
@@ -197,7 +211,7 @@ const mirrorRoute = createRoute({
   method: "post",
   path: "/system/v1/meeting-mirror",
   tags: ["System"],
-  summary: "A meeting was linked, changed, unlinked or deleted (crm-api forwards meetings-api's notice)",
+  summary: "A meeting was linked, changed, cancelled, unlinked or deleted (crm-api forwards meetings-api's notice)",
   middleware: guard,
   request: { body: { content: { "application/json": { schema: MirrorBody } }, required: true } },
   responses: {

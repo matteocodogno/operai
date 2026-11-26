@@ -15,6 +15,7 @@ beforeEach(async () => {
   await db.taskBlocker.deleteMany();
   await db.activityParticipant.deleteMany();
   await db.activity.deleteMany();
+  await db.taskMeetingState.deleteMany();
 });
 
 const date = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -148,6 +149,57 @@ describe("activity_meeting_id_only_on_meetings", () => {
         await make(crmData({ type: "meeting", meetingId: "m1" }));
       })(),
     ).rejects.toMatchObject({ code: "P2002" });
+  });
+});
+
+describe("meetingScheduled and meetingCancelled (specs/20261126-meeting-scheduling AC-6.4, AC-6.5)", () => {
+  const RULE = "activity_meeting_id_only_on_meetings";
+
+  it("accepts both flags on a meeting activity, and they default to false", async () => {
+    expect(await make(crmData({ type: "meeting", meetingId: "m0" }))).toMatchObject({ meetingScheduled: false, meetingCancelled: false });
+    expect(await make(crmData({ type: "meeting", meetingId: "m1", meetingScheduled: true, meetingCancelled: true }))).toMatchObject({
+      meetingScheduled: true,
+      meetingCancelled: true,
+    });
+  });
+
+  it("refuses either flag on any other type, on either host", async () => {
+    for (const type of ["note", "call", "email", "task"] as const) {
+      await refusedBy(RULE, make(crmData({ type, meetingScheduled: true })));
+      await refusedBy(RULE, make(crmData({ type, meetingCancelled: true })));
+    }
+    await refusedBy(RULE, make(projectData({ meetingScheduled: true })));
+    await refusedBy(RULE, make(projectData({ meetingCancelled: true })));
+  });
+
+  it("accepts false on every type", async () => {
+    for (const type of ["note", "call", "email", "task"] as const) {
+      expect(await make(crmData({ type, meetingScheduled: false, meetingCancelled: false }))).toMatchObject({ type });
+    }
+  });
+});
+
+describe("a company-hosted meeting (AC-6.4): activity_host_shape", () => {
+  it("accepts a crm meeting with no deal, and still refuses a meeting on a project", async () => {
+    expect((await make(crmData({ type: "meeting", meetingId: "m-co", dealId: null }))).dealId).toBeNull();
+    await refusedBy("activity_host_shape", make(projectData({ type: "meeting", meetingId: "m-pr" })));
+  });
+});
+
+describe("task_scheduled_meeting and task_meeting_state", () => {
+  it("a line goes with its task (cascade) and a state row stands alone", async () => {
+    const task = await make(crmData({ type: "task" }));
+    await db.taskScheduledMeeting.create({ data: { meetingId: "tm1", taskId: task.id, plannedStart: at } });
+    await db.taskMeetingState.create({ data: { meetingId: "tm1", lastSeq: 1 } });
+    await expect(
+      (async () => {
+        await db.taskScheduledMeeting.create({ data: { meetingId: "tm2", taskId: "no-such-task", plannedStart: at } });
+      })(),
+    ).rejects.toMatchObject({ code: "P2003" });
+    await db.activity.delete({ where: { id: task.id } });
+    expect(await db.taskScheduledMeeting.count()).toBe(0);
+    expect(await db.taskMeetingState.count()).toBe(1);
+    await db.taskMeetingState.deleteMany();
   });
 });
 

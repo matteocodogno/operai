@@ -21,7 +21,7 @@ datasource db {
 //             activity_task_fields_only_on_tasks   due date, assignee and completion only on a task
 //             activity_due_reminder_only_on_tasks  dueReminderSentFor only on a task (20261126120000)
 //             activity_completion_pair        completedAt and completedByUserId are both or neither
-//             activity_meeting_id_only_on_meetings meetingId only on a meeting activity
+//             activity_meeting_id_only_on_meetings meetingId, meetingScheduled and meetingCancelled only on a meeting activity
 //             activity_description_only_on_tasks  a description only on a task
 //             activity_description_doc        a description is a document (`type: "doc"`)
 //             activity_description_size       at most 128 KiB of JSON
@@ -99,6 +99,10 @@ model Activity {
   /// The Meetings meeting this activity mirrors (specs/20261104-meetings US-14, ADR 20261104-meeting-host-contract-resolve-and-notices): at most one
   /// activity per meeting (UNIQUE), and only a `meeting` activity can carry it (CHECK).
   meetingId         String?      @unique
+  /// specs/20261126-meeting-scheduling AC-6.4, AC-6.5: a meeting activity of a PLANNED meeting (shows "Scheduled by ... for ...") and one
+  /// that was cancelled (the row stays, shows "Cancelled"). Both only on a `meeting` activity (CHECKs), false elsewhere.
+  meetingScheduled  Boolean      @default(false)
+  meetingCancelled  Boolean      @default(false)
   /// US-9: crm only (CHECK activity_details_visibility_crm_only); chosen and changed by the author.
   detailsVisibility DetailsVisibility @default(everyone)
   createdAt         DateTime     @default(now())
@@ -111,6 +115,8 @@ model Activity {
   participants ActivityParticipant[]
   /// Images and attachments of a task (its description's images and the list under it).
   files        ActivityFile[]
+  /// The meetings planned from this task (specs/20261126-meeting-scheduling AC-6.6), mirrored by meetings-api; tasks only (application rule).
+  scheduledMeetings TaskScheduledMeeting[]
 
   @@index([hostApp, hostType, hostId, occurredAt])
   @@index([contactId])
@@ -159,6 +165,32 @@ model MeetingMirrorState {
   updatedAt DateTime @updatedAt
 
   @@map("meeting_mirror_state")
+}
+
+/// A meeting planned from a task (specs/20261126-meeting-scheduling AC-6.6, plan § Data model): the line a task shows, no title (it is
+/// withheld server-side, A1). Written by meetings-api's `PUT /system/v1/task-meetings/{meetingId}`. That `taskId` names a `type = task` row
+/// is an application rule under the advisory lock; deleting the task removes the line.
+model TaskScheduledMeeting {
+  meetingId    String   @id
+  taskId       String
+  task         Activity @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  plannedStart DateTime
+  cancelled    Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
+
+  @@index([taskId, plannedStart])
+  @@map("task_scheduled_meeting")
+}
+
+/// Ordering guard and tombstone of the task lines, as `meeting_mirror_state` is for the mirror: a seq <= lastSeq is a no-op, and a deleted
+/// meeting cannot be brought back by a late lower-seq PUT.
+model TaskMeetingState {
+  meetingId String   @id
+  lastSeq   Int
+  deleted   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@map("task_meeting_state")
 }
 
 /// A contact crm-api has erased (AC-8.4, ADR 20261110-caller-chosen-ids-replace-cross-service-transactions): the id and NOTHING else. The erase handler

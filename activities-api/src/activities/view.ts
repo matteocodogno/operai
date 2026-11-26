@@ -41,7 +41,7 @@ export const ActivitySchema = z.object({
   /** The wellD colleagues who took part, besides the author and the assignee (US-8, specs/20261110-activities US-5). */
   participants: z.array(PersonRefSchema),
   /** The Meetings meeting this activity mirrors (specs/20261104-meetings US-14), or null. */
-  meeting: z.object({ id: z.string(), href: z.string() }).nullable(),
+  meeting: z.object({ id: z.string(), href: z.string(), scheduled: z.boolean(), cancelled: z.boolean() }).nullable(),
   task: z
     .object({
       dueDate: z.string().nullable(),
@@ -145,7 +145,11 @@ export async function toViews(c: Caller, rows: readonly ActivityRow[], session: 
       deal: row.dealId ? { id: row.dealId, title: deal?.label ?? null } : null,
       author: person(row.authorUserId),
       participants: row.participants.map((participant) => person(participant.userId)),
-      meeting: row.meetingId === null ? null : { id: row.meetingId, href: `/my-meetings/m/${row.meetingId}` },
+      // `scheduled`: planned in Operai ("Scheduled by ... for ..."); `cancelled`: the row stays and shows "Cancelled" (specs/20261126-meeting-scheduling AC-6.4, AC-6.5).
+      meeting:
+        row.meetingId === null
+          ? null
+          : { id: row.meetingId, href: `/my-meetings/m/${row.meetingId}`, scheduled: row.meetingScheduled, cancelled: row.meetingCancelled },
       task:
         row.type === "task"
           ? {

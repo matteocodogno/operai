@@ -544,7 +544,7 @@ describe("POST /system/v1/activities/{id}/completion — only a newer seq applie
 
 describe("POST /system/v1/meeting-mirror — the meeting activity of a deal (AC-1.4)", () => {
   type Over = Record<string, unknown>;
-  const notice = (event: "linked" | "changed" | "unlinked" | "deleted", seq: number, over: Over = {}) => {
+  const notice = (event: "linked" | "changed" | "cancelled" | "unlinked" | "deleted", seq: number, over: Over = {}) => {
     const carries = event === "linked" || event === "changed";
     return {
       noticeId: crypto.randomUUID(),
@@ -694,6 +694,167 @@ describe("POST /system/v1/meeting-mirror — the meeting activity of a deal (AC-
     expect(await db.activity.count()).toBe(0);
     expect(await db.meetingMirrorState.count()).toBe(0);
     expect((await send(notice("linked", 1))).json).toEqual({ applied: true });
+  });
+});
+
+describe("POST /system/v1/meeting-mirror — scheduled, cancelled and a company host (AC-6.4, AC-6.5, AC-10.2)", () => {
+  type Over = Record<string, unknown>;
+  const notice = (event: "linked" | "changed" | "cancelled" | "unlinked" | "deleted", seq: number, over: Over = {}) => {
+    const carries = event === "linked" || event === "changed";
+    const body: Record<string, unknown> = {
+      noticeId: crypto.randomUUID(),
+      seq,
+      event,
+      meeting: {
+        id: "m-1",
+        title: carries ? "Site visit" : null,
+        startsAt: carries ? "2026-12-03T14:00:00.000Z" : null,
+        creatorId: "user-consultant",
+        ...((over["meeting"] as Over) ?? {}),
+      },
+    };
+    if (over["deal"] !== null) body["deal"] = over["deal"] ?? undefined;
+    if (over["company"] !== undefined) body["company"] = over["company"];
+    return body;
+  };
+  const companyNotice = (event: "linked" | "changed" | "cancelled" | "unlinked" | "deleted", seq: number, over: Over = {}) =>
+    notice(event, seq, { ...over, company: { id: "co-1" } });
+  const dealNotice = (event: "linked" | "changed" | "cancelled" | "unlinked" | "deleted", seq: number, over: Over = {}) =>
+    notice(event, seq, { deal: { id: "dl-1", ...(event === "linked" ? { companyId: "co-1" } : {}) }, ...over });
+  const send = (body: unknown) => sys("POST", "/system/v1/meeting-mirror", { body });
+  const row = () => db.activity.findUnique({ where: { meetingId: "m-1" } });
+
+  it("linked with a company and no deal files the meeting on that company, dealId null, occurred-at the planned start", async () => {
+    expect((await send(companyNotice("linked", 1, { meeting: { scheduled: true } }))).json).toEqual({ applied: true });
+    const created = await row();
+    expect(created).toMatchObject({
+      kind: "pre_sales",
+      type: "meeting",
+      hostApp: "crm",
+      hostType: "company",
+      hostId: "co-1",
+      dealId: null,
+      subject: "Site visit",
+      authorUserId: "user-consultant",
+      meetingScheduled: true,
+      meetingCancelled: false,
+    });
+    expect(created!.occurredAt.toISOString()).toBe("2026-12-03T14:00:00.000Z");
+  });
+
+  it("a deal host still files on the deal's company with the deal, and `scheduled` defaults to false", async () => {
+    await send(dealNotice("linked", 1));
+    expect(await row()).toMatchObject({ hostId: "co-1", dealId: "dl-1", meetingScheduled: false, meetingCancelled: false });
+  });
+
+  it("changed moves title and occurred-at, and sets `scheduled` only when it is sent", async () => {
+    await send(companyNotice("linked", 1, { meeting: { scheduled: true } }));
+    await send(companyNotice("changed", 2, { meeting: { title: "Site visit, moved", startsAt: "2026-12-04T09:00:00.000Z" } }));
+    const moved = await row();
+    expect(moved).toMatchObject({ subject: "Site visit, moved", dealId: null, meetingScheduled: true });
+    expect(moved!.occurredAt.toISOString()).toBe("2026-12-04T09:00:00.000Z");
+    await send(companyNotice("changed", 3, { meeting: { scheduled: false } }));
+    expect(await row()).toMatchObject({ meetingScheduled: false });
+  });
+
+  it("cancelled keeps the row, sets meetingCancelled and leaves title, time and scheduled alone", async () => {
+    await send(companyNotice("linked", 1, { meeting: { scheduled: true } }));
+    const before = await row();
+    expect((await send(companyNotice("cancelled", 2))).json).toEqual({ applied: true });
+    const after = await row();
+    expect(after).toMatchObject({ id: before!.id, subject: "Site visit", meetingScheduled: true, meetingCancelled: true });
+    expect(after!.occurredAt.toISOString()).toBe(before!.occurredAt.toISOString());
+  });
+
+  it("cancelled works for a deal host too, and never creates a row that is not there", async () => {
+    await send(dealNotice("linked", 1));
+    await send(dealNotice("cancelled", 2));
+    expect(await row()).toMatchObject({ dealId: "dl-1", meetingCancelled: true });
+    await db.activity.deleteMany({ where: { meetingId: "m-1" } });
+    expect((await send(dealNotice("cancelled", 3))).json).toEqual({ applied: true });
+    expect(await row()).toBeNull();
+  });
+
+  it("the ordering guard drops a stale cancelled and a stale linked after it", async () => {
+    await send(companyNotice("linked", 1));
+    await send(companyNotice("changed", 4, { meeting: { title: "Latest" } }));
+    expect((await send(companyNotice("cancelled", 3))).json).toEqual({ applied: false });
+    expect(await row()).toMatchObject({ subject: "Latest", meetingCancelled: false });
+    await send(companyNotice("cancelled", 5));
+    expect((await send(companyNotice("linked", 2))).json).toEqual({ applied: false });
+    expect((await send(companyNotice("cancelled", 5))).json).toEqual({ applied: false });
+    expect(await row()).toMatchObject({ subject: "Latest", meetingCancelled: true });
+  });
+
+  it("deleted removes a cancelled row, and a late lower-seq linked cannot bring it back", async () => {
+    await send(companyNotice("linked", 1));
+    await send(companyNotice("cancelled", 2));
+    await send(companyNotice("deleted", 3));
+    expect(await row()).toBeNull();
+    expect((await send(companyNotice("linked", 2))).json).toEqual({ applied: false });
+    expect(await row()).toBeNull();
+  });
+
+  it("unlinked removes a company-hosted row only on that company, and a deal-hosted one only on that deal", async () => {
+    await send(companyNotice("linked", 1));
+    await send(notice("unlinked", 2, { company: { id: "co-other" } }));
+    expect(await row()).not.toBeNull();
+    await send(notice("unlinked", 3, { deal: { id: "dl-1" } }));
+    expect(await row()).not.toBeNull();
+    await send(notice("unlinked", 4, { company: { id: "co-1" } }));
+    expect(await row()).toBeNull();
+    // and a deal-hosted row is not removed by a company unlink
+    await send(dealNotice("linked", 1, { meeting: { id: "m-2" } }));
+    await send(notice("unlinked", 2, { meeting: { id: "m-2" }, company: { id: "co-1" } }));
+    expect(await db.activity.findUnique({ where: { meetingId: "m-2" } })).not.toBeNull();
+  });
+
+  it("relinking moves the row between a deal and a company host, and drops a contact of another company", async () => {
+    await send(dealNotice("linked", 1));
+    const before = (await row())!;
+    await db.activity.update({ where: { id: before.id }, data: { contactId: "ct-1" } });
+    await send(companyNotice("linked", 2));
+    expect(await row()).toMatchObject({ id: before.id, hostId: "co-1", dealId: null, contactId: "ct-1" });
+    await send(notice("linked", 3, { company: { id: "co-9" } }));
+    expect(await row()).toMatchObject({ id: before.id, hostId: "co-9", dealId: null, contactId: null });
+    await send(dealNotice("linked", 4));
+    expect(await row()).toMatchObject({ id: before.id, hostId: "co-1", dealId: "dl-1" });
+  });
+
+  it.each([
+    ["linked with both a deal and a company", () => notice("linked", 1, { deal: { id: "dl-1", companyId: "co-1" }, company: { id: "co-1" } })],
+    ["linked with no host", () => notice("linked", 1, { deal: null })],
+    ["unlinked with no host", () => notice("unlinked", 1, { deal: null })],
+    ["a deal-hosted linked without the company", () => notice("linked", 1, { deal: { id: "dl-1" } })],
+    ["cancelled carrying a title", () => companyNotice("cancelled", 1, { meeting: { title: "Site visit" } })],
+    ["cancelled carrying a start", () => companyNotice("cancelled", 1, { meeting: { startsAt: "2026-12-03T14:00:00.000Z" } })],
+    ["cancelled with both hosts", () => notice("cancelled", 1, { deal: { id: "dl-1" }, company: { id: "co-1" } })],
+    ["scheduled on a cancelled", () => companyNotice("cancelled", 1, { meeting: { scheduled: true } })],
+    ["scheduled on a deleted", () => companyNotice("deleted", 1, { meeting: { scheduled: false } })],
+    ["scheduled that is not a boolean", () => companyNotice("linked", 1, { meeting: { scheduled: "yes" } })],
+    ["a company with extra keys", () => notice("linked", 1, { company: { id: "co-1", name: "Acme" } })],
+  ])("refuses %s with 422 and records nothing", async (_label, make) => {
+    const res = await send(make());
+    expect(res.status).toBe(422);
+    expect(await db.activity.count()).toBe(0);
+    expect(await db.meetingMirrorState.count()).toBe(0);
+  });
+
+  it("the activity view exposes meeting.scheduled and meeting.cancelled", async () => {
+    const company = makeCompany();
+    const body = (event: "linked" | "cancelled", seq: number, over: Over = {}) => ({
+      ...notice(event, seq, { ...over, company: { id: company.id } }),
+    });
+    await send(body("linked", 1, { meeting: { scheduled: true } }));
+    const shown = async () => {
+      const res = await call("GET", `/activities?companyId=${company.id}`, { as: "consultant" });
+      expect(res.status).toBe(200);
+      expect(res.json.items).toHaveLength(1);
+      return res.json.items[0].meeting;
+    };
+    expect(await shown()).toEqual({ id: "m-1", href: "/my-meetings/m/m-1", scheduled: true, cancelled: false });
+    await send(body("cancelled", 2));
+    expect(await shown()).toEqual({ id: "m-1", href: "/my-meetings/m/m-1", scheduled: true, cancelled: true });
   });
 });
 
