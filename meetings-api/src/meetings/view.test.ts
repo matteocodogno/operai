@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bu
 import {
   buildMeetingView,
   loadMeetingView,
+  scheduleEtag,
   type MeetingRecord,
   type ViewCaller,
   type ViewInput,
@@ -45,6 +46,8 @@ const record = (over: Partial<MeetingRecord> = {}): MeetingRecord => ({
   transcriptVersion: 2,
   cancelledAt: null,
   cancelledVia: null,
+  plannedEndsAt: null,
+  scheduleVersion: 0,
   ...over,
 });
 
@@ -58,6 +61,7 @@ const input = (over: Partial<ViewInput> = {}): ViewInput => ({
   frozen: false,
   people: people("creator", "pat", "consenter"),
   participants: [],
+  calendarEvent: null,
   latestSession: null,
   storedMs: 0,
   latestSessionStoredMs: 0,
@@ -73,6 +77,7 @@ const input = (over: Partial<ViewInput> = {}): ViewInput => ({
 const FLAGS = [
   "edit", "changeSource", "changeLanguage", "manageParticipants", "link", "setVisibility", "capture",
   "editTranscript", "retryProcessing", "deleteAudio", "deleteMeeting", "summarise", "ask", "retryHostNotice",
+  "editSchedule", "cancel", "addToCalendar",
 ] as const;
 const allFalse = Object.fromEntries(FLAGS.map((f) => [f, false])) as Record<(typeof FLAGS)[number], boolean>;
 const can = (over: Partial<ViewInput> = {}) => buildMeetingView(input(over), NOW).can;
@@ -133,18 +138,18 @@ describe("buildMeetingView: plain fields", () => {
       input({
         meeting: record({ consentUserId: "consenter", consentAt: at(-1000), consentNoticeVersion: "v1" }),
         participants: [
-          { id: "p1", userId: "pat", externalName: null, externalOrganisation: null },
-          { id: "p2", userId: null, externalName: "Eve", externalOrganisation: "ACME" },
-          { id: "p3", userId: "ghost", externalName: null, externalOrganisation: null },
+          { id: "p1", userId: "pat", externalName: null, externalOrganisation: null, email: null, answer: null },
+          { id: "p2", userId: null, externalName: "Eve", externalOrganisation: "ACME", email: null, answer: null },
+          { id: "p3", userId: "ghost", externalName: null, externalOrganisation: null, email: null, answer: null },
         ],
       }),
       NOW,
     );
     expect(v.consent).toEqual({ by: { id: "consenter", name: "Name of consenter", status: "active" }, at: at(-1000).toISOString(), noticeVersion: "v1" });
     expect(v.participants).toEqual([
-      { id: "p1", kind: "operai", person: { id: "pat", name: "Name of pat", status: "active" } },
-      { id: "p2", kind: "external", name: "Eve", organisation: "ACME" },
-      { id: "p3", kind: "operai", person: { id: "ghost", name: null, status: "unknown" } },
+      { id: "p1", kind: "operai", person: { id: "pat", name: "Name of pat", status: "active" }, answer: null },
+      { id: "p2", kind: "external", name: "Eve", organisation: "ACME", email: null, answer: null },
+      { id: "p3", kind: "operai", person: { id: "ghost", name: null, status: "unknown" }, answer: null },
     ]);
   });
 
@@ -455,6 +460,113 @@ describe("buildMeetingView: a cancelled meeting", () => {
   });
 });
 
+// ─── scheduled meetings (specs/20261126-meeting-scheduling AC-2.5, AC-4.5, AC-4.6, AC-4.8, AC-6.1) ───────────────────
+
+describe("buildMeetingView: a scheduled meeting", () => {
+  const event = { timeZone: "Europe/Rome", organiserUserId: "creator", lastSyncedAt: null };
+  const hosted = { hostApp: "crm", hostEntityType: "deal", hostEntityId: "d1" };
+  const scheduledDraft = (over: Partial<ViewInput> = {}, meeting: Partial<MeetingRecord> = {}): Partial<ViewInput> => ({
+    meeting: record({ status: "draft", startsAt: at(DAY), plannedEndsAt: at(DAY + 3600_000), scheduleVersion: 4, durationMs: null, audioCreatedAt: null, processingStartedAt: null, ...hosted, ...meeting }),
+    calendarEvent: event,
+    hasContent: false,
+    ...over,
+  });
+  const caller = { holdsAccess: true, holdsErase: false, capabilities: "resolved" as const };
+
+  it("carries `scheduled`, the schedule with its version in the body, and the planned times (AC-6.1)", () => {
+    const v = buildMeetingView(input(scheduledDraft({ calendarEvent: { ...event, lastSyncedAt: at(-60_000) } })), NOW);
+    expect(v.scheduled).toBe(true);
+    expect(v.status).toBe("draft");
+    expect(v.schedule).toEqual({
+      version: 4,
+      plannedStart: at(DAY).toISOString(),
+      plannedEnd: at(DAY + 3600_000).toISOString(),
+      timeZone: "Europe/Rome",
+      organiser: { id: "creator", name: "Name of creator", status: "active" },
+      following: true,
+      lastSyncedAt: at(-60_000).toISOString(),
+    });
+    expect(scheduleEtag(v)).toEqual({ ETag: '"s4"' });
+  });
+
+  it("an unscheduled meeting is not scheduled, has no schedule and no ETag", () => {
+    const v = buildMeetingView(input(), NOW);
+    expect(v.scheduled).toBe(false);
+    expect(v.schedule).toBeNull();
+    expect(scheduleEtag(v)).toEqual({});
+  });
+
+  it("the creator of a scheduled draft edits through the schedule: editSchedule and cancel on, the plain edit controls and the link off (AC-4.5, AC-4.8)", () => {
+    expect(can(scheduledDraft())).toEqual({
+      ...allFalse,
+      editSchedule: true,
+      cancel: true,
+      changeSource: true,
+      capture: true,
+      setVisibility: false,
+      deleteMeeting: true,
+    });
+  });
+
+  it("a participant, a host reader, a frozen or unknown creator and one without the grant get no schedule control", () => {
+    const off = { editSchedule: false, cancel: false, addToCalendar: false };
+    for (const role of ["participant", "host_reader"] as const) expect(can(scheduledDraft({ role }))).toMatchObject(off);
+    expect(can(scheduledDraft({ frozen: true }))).toMatchObject(off);
+    expect(can(scheduledDraft({ frozen: null }))).toMatchObject(off);
+    expect(can(scheduledDraft({ caller: { ...caller, holdsAccess: false } }))).toMatchObject(off);
+  });
+
+  it("once it left draft the title is still editable but the schedule is closed and the event no longer follows (AC-4.6)", () => {
+    for (const status of ["recording", "processing", "ready", "failed"] as const) {
+      const v = buildMeetingView(input(scheduledDraft({}, { status })), NOW);
+      expect(v.can).toMatchObject({ editSchedule: false, cancel: false, addToCalendar: false, link: false, edit: true });
+      expect(v.schedule?.following).toBe(false);
+    }
+  });
+
+  it("a cancelled meeting keeps its schedule for reading and every flag but the delete is off (AC-4.7)", () => {
+    const v = buildMeetingView(input(scheduledDraft({}, { status: "cancelled", cancelledAt: NOW, cancelledVia: "creator" })), NOW);
+    expect(v.status).toBe("cancelled");
+    expect(v.scheduled).toBe(true);
+    expect(v.schedule).toMatchObject({ following: false, version: 4 });
+    expect(v.can).toEqual({ ...allFalse, deleteMeeting: true });
+  });
+
+  it("a hosted unscheduled draft can be added to the calendar by its creator alone; a standalone one cannot (AC-7.1)", () => {
+    const draft = { meeting: record({ status: "draft", ...hosted }), hasContent: false };
+    expect(can(draft)).toMatchObject({ addToCalendar: true, editSchedule: false, cancel: false, link: true, edit: true });
+    expect(can({ ...draft, role: "participant" }).addToCalendar).toBe(false);
+    expect(can({ ...draft, frozen: true }).addToCalendar).toBe(false);
+    expect(can({ meeting: record({ status: "draft" }), hasContent: false }).addToCalendar).toBe(false);
+    expect(can({ meeting: record({ status: "ready", ...hosted }) }).addToCalendar).toBe(false);
+  });
+
+  it("an external participant shows its address and answer; an Operai participant's address is never in the view (AC-2.5)", () => {
+    const v = buildMeetingView(
+      input(
+        scheduledDraft({
+          participants: [
+            { id: "p1", userId: "pat", externalName: null, externalOrganisation: null, email: "pat.secret@welld.ch", answer: "accepted" },
+            { id: "p2", userId: null, externalName: "Eve", externalOrganisation: "ACME", email: "eve@acme.test", answer: "no_answer" },
+            { id: "p3", userId: null, externalName: "Ann", externalOrganisation: null, email: "ann@x.test", answer: "tentative" },
+            { id: "p4", userId: null, externalName: "Bob", externalOrganisation: null, email: "bob@x.test", answer: "declined" },
+            { id: "p5", userId: null, externalName: "Cy", externalOrganisation: null, email: null, answer: null },
+          ],
+        }),
+      ),
+      NOW,
+    );
+    expect(v.participants).toEqual([
+      { id: "p1", kind: "operai", person: { id: "pat", name: "Name of pat", status: "active" }, answer: "accepted" },
+      { id: "p2", kind: "external", name: "Eve", organisation: "ACME", email: "eve@acme.test", answer: "noAnswer" },
+      { id: "p3", kind: "external", name: "Ann", organisation: null, email: "ann@x.test", answer: "tentative" },
+      { id: "p4", kind: "external", name: "Bob", organisation: null, email: "bob@x.test", answer: "declined" },
+      { id: "p5", kind: "external", name: "Cy", organisation: null, email: null, answer: null },
+    ]);
+    expect(JSON.stringify(v)).not.toContain("pat.secret");
+  });
+});
+
 // ─── loadMeetingView: the database, identities and the host ──────────────────
 
 describe("loadMeetingView", () => {
@@ -523,6 +635,52 @@ describe("loadMeetingView", () => {
     const rec = await loadMeetingView(id, caller("creator"), at(1000), deps);
     expect(rec.status).toBe("recording");
     expect(rec.recording?.live).toBe(true);
+  });
+
+  async function seedScheduled(over: Record<string, unknown> = {}, event: Record<string, unknown> = {}) {
+    const id = await seed({ status: "draft", startsAt: at(DAY), plannedEndsAt: at(DAY + 3600_000), scheduleVersion: 7, hostApp: "testhost", hostEntityType: "widget", hostEntityId: "w1", ...over });
+    await db.calendarEvent.create({
+      data: { meetingId: id, googleEventId: `ev-${id}`, organiserUserId: "creator", organiserEmail: "creator@welld.ch", timeZone: "Europe/Rome", conference: true, etag: '"1"', googleUpdatedAt: NOW, ...event },
+    });
+    return id;
+  }
+
+  it("reads a scheduled meeting's schedule from its calendar event row, and `schedule.version` is the scheduleVersion (AC-6.1)", async () => {
+    const id = await seedScheduled({
+      participants: {
+        create: [
+          { userId: "pat", addedBy: "creator", email: "pat@welld.ch", answer: "accepted" },
+          { externalName: "Eve", externalOrganisation: "ACME", email: "eve@acme.test", answer: "no_answer", addedBy: "creator" },
+        ],
+      },
+    });
+    const v = await loadMeetingView(id, caller("creator"), NOW, deps);
+    expect(v.scheduled).toBe(true);
+    expect(v.schedule).toEqual({
+      version: 7,
+      plannedStart: at(DAY).toISOString(),
+      plannedEnd: at(DAY + 3600_000).toISOString(),
+      timeZone: "Europe/Rome",
+      organiser: { id: "creator", name: "N creator", status: "active" },
+      following: true,
+      lastSyncedAt: null,
+    });
+    expect(v.can).toMatchObject({ editSchedule: true, cancel: true, addToCalendar: false, link: false, edit: false });
+    expect(v.participants).toEqual([
+      { id: expect.any(String), kind: "operai", person: { id: "pat", name: "N pat", status: "active" }, answer: "accepted" },
+      { id: expect.any(String), kind: "external", name: "Eve", organisation: "ACME", email: "eve@acme.test", answer: "noAnswer" },
+    ]);
+    expect(JSON.stringify(v)).not.toContain("pat@welld.ch");
+    expect(scheduleEtag(v)).toEqual({ ETag: '"s7"' });
+  });
+
+  it("a participant and a host reader read the same schedule and may not act on it", async () => {
+    const id = await seedScheduled({ hostVisible: true, participants: { create: [{ userId: "pat", addedBy: "creator" }] } });
+    for (const who of [caller("pat"), caller("reader")]) {
+      const v = await loadMeetingView(id, who, NOW, deps);
+      expect(v.schedule?.version).toBe(7);
+      expect(v.can).toMatchObject({ editSchedule: false, cancel: false, addToCalendar: false, link: false });
+    }
   });
 
   it("a stored chunk locks the source, and unconfirmed chunks do not count as stored duration", async () => {

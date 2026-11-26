@@ -30,6 +30,11 @@ export interface MeetingRow {
   role: MeetingRole;
   summaryCount: number;
   creator: PersonRef;
+  /** Has a calendar event (specs/20261126-meeting-scheduling AC-6.1); the list shows a "Scheduled" mark. */
+  scheduled: boolean;
+  /** The planned start and end of a scheduled meeting (`startsAt` is the planned start); null otherwise. */
+  plannedStart: string | null;
+  plannedEnd: string | null;
 }
 
 /** The `meeting` columns a row is built from (a Prisma row satisfies it). */
@@ -43,6 +48,9 @@ export interface RowSource {
   readonly hostApp: string | null;
   readonly hostEntityType: string | null;
   readonly hostEntityId: string | null;
+  readonly plannedEndsAt: Date | null;
+  /** Present exactly when the meeting is scheduled. */
+  readonly calendarEvent: { readonly meetingId: string } | null;
 }
 
 export const hostKey = (app: string, entityType: string, entityId: string): string => `${app}\u0000${entityType}\u0000${entityId}`;
@@ -127,6 +135,9 @@ export async function buildMeetingRows(rows: readonly RowSource[], options: RowO
     role: options.roleOf(row),
     summaryCount: summaryCount.get(row.id) ?? 0,
     creator: toPersonRef(people.get(row.creatorUserId) ?? { id: row.creatorUserId, name: null, status: "unknown" }),
+    scheduled: row.calendarEvent !== null,
+    plannedStart: row.calendarEvent !== null ? row.startsAt.toISOString() : null,
+    plannedEnd: row.calendarEvent !== null ? (row.plannedEndsAt ?? row.startsAt).toISOString() : null,
     };
   });
 }
@@ -142,4 +153,6 @@ export const ROW_SELECT = {
   hostApp: true,
   hostEntityType: true,
   hostEntityId: true,
+  plannedEndsAt: true,
+  calendarEvent: { select: { meetingId: true } },
 } as const;

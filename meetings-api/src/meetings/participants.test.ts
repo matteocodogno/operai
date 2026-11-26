@@ -30,9 +30,9 @@ describe("PUT /meetings/:id/participants", () => {
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(body["participants"]).toEqual([
-      { id: expect.any(String), kind: "operai", person: { id: "pat", name: "Name pat", status: "active" } },
-      { id: expect.any(String), kind: "external", name: "Dana Outsider", organisation: "Acme" },
-      { id: expect.any(String), kind: "external", name: "Eli", organisation: null },
+      { id: expect.any(String), kind: "operai", person: { id: "pat", name: "Name pat", status: "active" }, answer: null },
+      { id: expect.any(String), kind: "external", name: "Dana Outsider", organisation: "Acme", email: null, answer: null },
+      { id: expect.any(String), kind: "external", name: "Eli", organisation: null, email: null, answer: null },
     ]);
     expect((await rows(m.id)).map((r) => r.addedBy)).toEqual(["creator", "creator", "creator"]);
 
@@ -132,6 +132,99 @@ describe("PUT /meetings/:id/participants", () => {
     const noAccess = await put(m.id, []);
     expect([noAccess.status, (await json(noAccess))["code"]]).toEqual([403, "meetings_access_required"]);
     expect(await rows(m.id)).toHaveLength(1);
+  });
+});
+
+describe("an external's email (specs/20261126-meeting-scheduling AC-2.4, AC-2.5, AC-7.3)", () => {
+  const errorsOf = async (res: Response) => ((await json(res))["errors"] as { field: string; code: string }[]);
+
+  it("is optional, stored trimmed and lower-case, and shown back on the external only", async () => {
+    const m = await seed();
+    const res = await put(m.id, [{ userId: "pat" }, { name: "Dana", email: "  Dana.Outsider@ACME.Test " }, { name: "Eli" }, { name: "Fay", email: "" }, { name: "Gus", email: null }]);
+    expect(res.status).toBe(200);
+    expect((await json(res))["participants"].map((p: Record<string, unknown>) => [p["kind"], p["email"]])).toEqual([
+      ["operai", undefined],
+      ["external", "dana.outsider@acme.test"],
+      ["external", null],
+      ["external", null],
+      ["external", null],
+    ]);
+    expect((await rows(m.id)).map((r) => r.email)).toEqual([null, "dana.outsider@acme.test", null, null, null]);
+  });
+
+  it("an invalid address is 422 `validation` naming participants[i].email, and nothing changes", async () => {
+    const m = await seed({ participants: { create: [{ userId: "pat", addedBy: "creator" }] } });
+    for (const email of ["nope", "a@b", "a b@c.test", "@c.test", "a@@c.test", `${"x".repeat(250)}@c.test`, 42, true, {}, ["a@b.test"]]) {
+      const res = await put(m.id, [{ userId: "pat" }, { name: "Dana", email }]);
+      expect(res.status).toBe(422);
+      const body = await json(res);
+      expect(body).toMatchObject({ code: "validation", field: "participants[1].email" });
+      expect(body["errors"]).toHaveLength(1);
+      expect(body["errors"][0]["field"]).toBe("participants[1].email");
+    }
+    expect((await rows(m.id)).map((r) => r.userId)).toEqual(["pat"]);
+  });
+
+  it("names every bad address at once, by position among all the entries, with its code", async () => {
+    const m = await seed();
+    const res = await put(m.id, [{ name: "A", email: "bad" }, { userId: "pat" }, { name: "B", email: "ok@x.test" }, { name: "C", email: "OK@x.test" }, { name: "D", email: `${"x".repeat(250)}@c.test` }]);
+    expect(res.status).toBe(422);
+    expect(await errorsOf(res)).toEqual([
+      { field: "participants[0].email", code: "invalid" },
+      { field: "participants[3].email", code: "duplicate" },
+      { field: "participants[4].email", code: "too_long" },
+    ]);
+    expect(await rows(m.id)).toHaveLength(0);
+  });
+
+  it("an Operai user has no email to give (the directory's is taken when the invitation is sent)", async () => {
+    const m = await seed();
+    const res = await put(m.id, [{ userId: "pat", email: "pat@welld.ch" }]);
+    expect(res.status).toBe(422);
+    expect((await json(res))["field"]).toBe("participants.0.email");
+    expect(await rows(m.id)).toHaveLength(0);
+  });
+
+  it("a re-save keeps the row, and a corrected address keeps it too (its speaker labels survive)", async () => {
+    const m = await seed({ participants: { create: [{ externalName: "Dana", externalOrganisation: "Acme", email: "dana@acme.tset", addedBy: "creator" }] } });
+    const [dana] = await rows(m.id);
+    await kit.db.speakerLabel.create({ data: { meetingId: m.id, speakerKey: "s1", participantId: dana!.id } });
+    expect((await put(m.id, [{ name: "Dana", organisation: "Acme", email: "dana@acme.tset" }])).status).toBe(200);
+    expect((await rows(m.id)).map((r) => r.id)).toEqual([dana!.id]);
+    expect((await put(m.id, [{ name: "Dana", organisation: "Acme", email: "dana@acme.test" }])).status).toBe(200);
+    const after = await rows(m.id);
+    expect(after.map((r) => [r.id, r.email])).toEqual([[dana!.id, "dana@acme.test"]]);
+    expect((await kit.db.speakerLabel.findFirstOrThrow({ where: { meetingId: m.id } })).participantId).toBe(dana!.id);
+    // and an address can be removed
+    expect((await put(m.id, [{ name: "Dana", organisation: "Acme" }])).status).toBe(200);
+    expect((await rows(m.id)).map((r) => [r.id, r.email])).toEqual([[dana!.id, null]]);
+  });
+
+  it("two externals can swap addresses in one save", async () => {
+    const m = await seed({
+      participants: { create: [{ externalName: "Ann", email: "one@x.test", addedBy: "creator" }, { externalName: "Bob", email: "two@x.test", addedBy: "creator" }] },
+    });
+    const res = await put(m.id, [{ name: "Ann", email: "two@x.test" }, { name: "Bob", email: "one@x.test" }]);
+    expect(res.status).toBe(200);
+    expect((await rows(m.id)).map((r) => [r.externalName, r.email])).toEqual([["Ann", "two@x.test"], ["Bob", "one@x.test"]]);
+  });
+
+  it("an address already held by an Operai participant's invitation snapshot is a 422 duplicate, not a server error", async () => {
+    const m = await seed({ participants: { create: [{ userId: "pat", addedBy: "creator", email: "pat@welld.ch" }] } });
+    const res = await put(m.id, [{ userId: "pat" }, { name: "Dana", email: "PAT@welld.ch" }]);
+    expect(res.status).toBe(422);
+    expect(await json(res)).toMatchObject({ code: "validation", errors: [{ field: "participants[1].email", code: "duplicate" }] });
+    expect((await rows(m.id)).map((r) => [r.userId, r.email])).toEqual([["pat", "pat@welld.ch"]]);
+  });
+
+  it("30 entries are fine and a 31st is too_many_participants, with or without addresses", async () => {
+    const m = await seed();
+    const thirty = Array.from({ length: 30 }, (_, i) => ({ name: `Guest ${i}`, email: `g${i}@x.test` }));
+    expect((await put(m.id, thirty)).status).toBe(200);
+    const res = await put(m.id, [...thirty, { name: "One too many", email: "more@x.test" }]);
+    expect(res.status).toBe(422);
+    expect((await json(res))["code"]).toBe("too_many_participants");
+    expect(await rows(m.id)).toHaveLength(30);
   });
 });
 

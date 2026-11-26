@@ -111,7 +111,7 @@ describe("GET /hosts/:app/:type/:id/meetings", () => {
     expect(titles(body)).toEqual(["Invited", "Shared by bob", "Mine"]);
     expect(body["items"].map((i: { role: string }) => i.role)).toEqual(["participant", "host_reader", "creator"]);
     expect(body).toMatchObject({ total: 3, page: 1, pageSize: 25, hostReadersUnavailable: false });
-    expect(Object.keys(body["items"][0]).sort()).toEqual(["creator", "format", "host", "id", "role", "startsAt", "status", "summaryCount", "title"]);
+    expect(Object.keys(body["items"][0]).sort()).toEqual(["creator", "format", "host", "id", "plannedEnd", "plannedStart", "role", "scheduled", "startsAt", "status", "summaryCount", "title"]);
     expect(body["items"][0]).toMatchObject({
       status: "draft",
       summaryCount: 0,
@@ -120,6 +120,28 @@ describe("GET /hosts/:app/:type/:id/meetings", () => {
     });
     // the entity is resolved once for the whole page
     expect(kit.fake.resolves).toHaveLength(1);
+  });
+
+  it("a scheduled meeting is a row with its planned start and end and the scheduled mark, under the same visibility (AC-6.1)", async () => {
+    const shared = await kit.seedScheduled({ creatorUserId: "bob", title: "Scheduled and shared", hostVisible: true });
+    await kit.seedScheduled({ creatorUserId: "bob", title: "Scheduled and private" });
+    const mine = await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled by me", startsAt: new Date(Date.now() + 2 * 24 * 3_600_000), plannedEndsAt: new Date(Date.now() + 2 * 24 * 3_600_000 + 1_800_000) });
+    await seed({ ...onW1, title: "Recorded" });
+
+    const body = await json(await kit.call("alice", "GET", "/hosts/testhost/widget/w1/meetings"));
+    const byTitle = Object.fromEntries(body["items"].map((i: { title: string }) => [i.title, i]));
+    expect(Object.keys(byTitle).sort()).toEqual(["Recorded", "Scheduled and shared", "Scheduled by me"]);
+    expect(byTitle["Scheduled by me"]).toMatchObject({ scheduled: true, status: "draft", role: "creator", plannedStart: mine.startsAt.toISOString(), plannedEnd: mine.plannedEndsAt!.toISOString() });
+    expect(byTitle["Scheduled and shared"]).toMatchObject({ scheduled: true, role: "host_reader", plannedStart: shared.startsAt.toISOString(), plannedEnd: shared.plannedEndsAt!.toISOString() });
+    expect(byTitle["Recorded"]).toMatchObject({ scheduled: false, plannedStart: null, plannedEnd: null });
+
+    // a caller who cannot read through the host (no meetings:access) and is no participant sees nothing, scheduled or not
+    const outsider = await json(await kit.call("outsider", "GET", "/hosts/testhost/widget/w1/meetings"));
+    expect(outsider).toMatchObject({ items: [], total: 0 });
+    // a cancelled scheduled meeting stays a row and says so
+    await kit.db.meeting.update({ where: { id: mine.id }, data: { status: "cancelled", cancelledAt: new Date(), cancelledVia: "creator" } });
+    const after = await json(await kit.call("alice", "GET", "/hosts/testhost/widget/w1/meetings"));
+    expect(after["items"].find((i: { title: string }) => i.title === "Scheduled by me")).toMatchObject({ status: "cancelled", scheduled: true });
   });
 
   it("works the same for a CRM-shaped host (AC-11.4)", async () => {
@@ -197,6 +219,19 @@ describe("GET /hosts/:app/:type/:id/linkable-meetings (G2)", () => {
     expect(titles(body)).toEqual(["On a deal", "Linked elsewhere", "Standalone"]);
     expect(body).toMatchObject({ total: 3, page: 1, pageSize: 25 });
     expect(body["items"].every((i: { role: string }) => i.role === "creator")).toBe(true);
+  });
+
+  it("never offers a scheduled meeting, whichever host it is on and whatever its status (AC-4.8)", async () => {
+    await seed({ title: "Standalone" });
+    await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled here", startsAt: new Date(Date.now() + 3_600_000) });
+    await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled elsewhere", hostEntityId: "w2" });
+    await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled, cancelled", status: "cancelled", cancelledAt: new Date(), cancelledVia: "creator" });
+    await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled, past draft", status: "ready" });
+    const body = await json(await kit.call("alice", "GET", "/hosts/testhost/widget/w1/linkable-meetings"));
+    expect(titles(body)).toEqual(["Standalone"]);
+    expect(body).toMatchObject({ total: 1 });
+    const searched = await json(await kit.call("alice", "GET", "/hosts/testhost/widget/w2/linkable-meetings?q=Scheduled"));
+    expect(searched).toMatchObject({ items: [], total: 0 });
   });
 
   it("filters by title and pages", async () => {

@@ -17,13 +17,15 @@
  */
 
 import { db } from "../lib/db";
+import type { Prisma } from "../lib/generated/prisma/client";
+import { conflict } from "../lib/problem";
 import { resolveIdentities as liveDisplayIdentities, requireIdentities as liveIdentities, toPersonRef, type Identity, type PersonRef } from "../lib/identities";
 import { resolve as resolveAtHost } from "../hosts/client";
 import { hostRegistry } from "../hosts/registry";
 import { audioState, derivedStatus, lostMs, retryResume, type DerivedStatus, type LiveSession } from "./derived";
 import { oldestSourceAt } from "./sources";
 import { openMeeting, type Caller, type MeetingRole, type VisibilityDeps } from "./visibility";
-import type { CancelledVia, MeetingFormat, MeetingLanguage, MeetingSource, MeetingStatus, NoticeEvent, ProcessingStage } from "../lib/generated/prisma/enums";
+import type { CancelledVia, InviteAnswer, MeetingFormat, MeetingLanguage, MeetingSource, MeetingStatus, NoticeEvent, ProcessingStage } from "../lib/generated/prisma/enums";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -62,6 +64,10 @@ export interface MeetingRecord {
   /** When and why a `cancelled` meeting was cancelled; both set together, and only then (a CHECK constraint). */
   readonly cancelledAt: Date | null;
   readonly cancelledVia: CancelledVia | null;
+  /** The planned end of a scheduled meeting (the planned start is `startsAt`); null on an unscheduled one. */
+  readonly plannedEndsAt: Date | null;
+  /** The schedule's `If-Match` / `ETag` version. */
+  readonly scheduleVersion: number;
 }
 
 export interface ParticipantRecord {
@@ -69,6 +75,16 @@ export interface ParticipantRecord {
   readonly userId: string | null;
   readonly externalName: string | null;
   readonly externalOrganisation: string | null;
+  /** The address invited: an external's is shown, an Operai user's (a snapshot of the directory's) never is. */
+  readonly email: string | null;
+  readonly answer: InviteAnswer | null;
+}
+
+/** The `calendar_event` columns the view reads. Its existence IS "scheduled" (plan § Data model). */
+export interface CalendarEventRecord {
+  readonly timeZone: string;
+  readonly organiserUserId: string;
+  readonly lastSyncedAt: Date | null;
 }
 
 export interface HostView {
@@ -89,6 +105,8 @@ export interface ViewInput {
   /** Display identities by id; a missing id reads as unknown. */
   readonly people: ReadonlyMap<string, Identity>;
   readonly participants: readonly ParticipantRecord[];
+  /** The meeting's calendar event, if it has one (it is then a scheduled meeting). */
+  readonly calendarEvent: CalendarEventRecord | null;
   /** The most recent recording session (with the G3 `capturedMs`), if any. */
   readonly latestSession: (LiveSession & { readonly capturedMs: number | null }) | null;
   /** Σ `durationMs` of STORED chunks, whole meeting. */
@@ -121,6 +139,27 @@ export interface CanFlags {
   summarise: boolean;
   ask: boolean;
   retryHostNotice: boolean;
+  /** Change the title, planned time, format, language and participants through `PATCH /meetings/{id}/schedule` (AC-4.1). */
+  editSchedule: boolean;
+  /** Cancel the meeting and its calendar event (AC-4.3). */
+  cancel: boolean;
+  /** Put this hosted draft on the creator's calendar (AC-7.1). */
+  addToCalendar: boolean;
+}
+
+export type InviteAnswerView = "accepted" | "declined" | "tentative" | "noAnswer";
+
+/** What a scheduled meeting adds to the view; `null` for a meeting that has no calendar event. */
+export interface ScheduleView {
+  /** = `scheduleVersion`; `PATCH /meetings/{id}/schedule` builds its `If-Match: "s<version>"` from it (the UI cannot read `ETag`). */
+  version: number;
+  plannedStart: string;
+  plannedEnd: string;
+  timeZone: string;
+  organiser: PersonRef;
+  /** False once the meeting left `draft`: "the event no longer follows this meeting" (AC-4.6). */
+  following: boolean;
+  lastSyncedAt: string | null;
 }
 
 export interface MeetingView {
@@ -132,6 +171,8 @@ export interface MeetingView {
   host: HostView | null;
   summaryCount: number;
   creator: PersonRef;
+  scheduled: boolean;
+  schedule: ScheduleView | null;
   language: MeetingLanguage;
   source: MeetingSource;
   stage: ProcessingStage | null;
@@ -145,8 +186,8 @@ export interface MeetingView {
   frozen: boolean | null;
   consent: { by: PersonRef; at: string; noticeVersion: string } | null;
   participants: (
-    | { id: string; kind: "operai"; person: PersonRef }
-    | { id: string; kind: "external"; name: string; organisation: string | null }
+    | { id: string; kind: "operai"; person: PersonRef; answer: InviteAnswerView | null }
+    | { id: string; kind: "external"; name: string; organisation: string | null; email: string | null; answer: InviteAnswerView | null }
   )[];
   hostVisible: boolean;
   hostVisibleOffered: boolean;
@@ -165,6 +206,8 @@ function withdrawn(can: CanFlags): CanFlags {
   const off = Object.fromEntries(Object.keys(can).map((key) => [key, false])) as unknown as CanFlags;
   return { ...off, deleteMeeting: can.deleteMeeting };
 }
+
+const answerView = (answer: InviteAnswer | null): InviteAnswerView | null => (answer === null ? null : answer === "no_answer" ? "noAnswer" : answer);
 
 const unknownPerson = (id: string): PersonRef => ({ id, name: null, status: "unknown" });
 
@@ -196,13 +239,19 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
   // Summaries and questions do not change the meeting's record: frozen is fine (AC-5.11).
   const entitled = caller.holdsAccess && status === "ready" && !meeting.noSpeech;
   const hasHost = meeting.hostApp !== null;
+  // A scheduled meeting is one that has a calendar event; while it is a `draft` the event follows it, and its title, planned
+  // time, format, language and participants are changed through the schedule route alone (AC-4.5, `use_schedule`).
+  const scheduled = input.calendarEvent !== null;
+  const scheduledDraft = scheduled && status === "draft";
 
   const live: CanFlags = {
-    edit: creatorControl,
+    // For a scheduled draft `PATCH /meetings/{id}` no longer takes a title, a time, a format or a language: only what the other flags cover.
+    edit: creatorControl && !scheduledDraft,
     changeSource: creatorControl && status === "draft" && !input.hasContent,
-    changeLanguage: creatorControl && meeting.processingStartedAt === null,
-    manageParticipants: creatorControl,
-    link: creatorControl,
+    changeLanguage: creatorControl && meeting.processingStartedAt === null && !scheduledDraft,
+    manageParticipants: creatorControl && !scheduledDraft,
+    // A scheduled meeting cannot be unlinked or relinked, and is not offered when linking (AC-4.8).
+    link: creatorControl && !scheduled,
     setVisibility: creatorControl && hasHost && input.hostVisibleOffered,
     capture: creatorControl && (status === "draft" || status === "recording" || status === "interrupted"),
     editTranscript: creatorControl && status === "ready" && !meeting.noSpeech,
@@ -214,6 +263,9 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
     summarise: entitled,
     ask: entitled,
     retryHostNotice: creatorControl && input.failedHostNotice !== null,
+    editSchedule: creatorControl && scheduledDraft,
+    cancel: creatorControl && scheduledDraft,
+    addToCalendar: creatorControl && !scheduled && status === "draft" && hasHost,
   };
   // A cancelled meeting can be read and deleted, nothing else (AC-4.7): every flag but `deleteMeeting` is false, whatever
   // the other rules say (`changeLanguage` and `setVisibility` would otherwise stay true on a draft that never started).
@@ -229,6 +281,19 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
     host: input.host,
     summaryCount: input.summaryCount,
     creator: person(meeting.creatorUserId),
+    scheduled,
+    schedule: input.calendarEvent
+      ? {
+          version: meeting.scheduleVersion,
+          plannedStart: meeting.startsAt.toISOString(),
+          // Always set on a scheduled meeting (the create paths write both); the start is the safe reading of one that is not.
+          plannedEnd: (meeting.plannedEndsAt ?? meeting.startsAt).toISOString(),
+          timeZone: input.calendarEvent.timeZone,
+          organiser: person(input.calendarEvent.organiserUserId),
+          following: status === "draft",
+          lastSyncedAt: input.calendarEvent.lastSyncedAt?.toISOString() ?? null,
+        }
+      : null,
     language: meeting.language,
     source: meeting.source,
     stage: status === "processing" ? meeting.stage : null,
@@ -248,8 +313,15 @@ export function buildMeetingView(input: ViewInput, now: Date): MeetingView {
         : null,
     participants: input.participants.map((p) =>
       p.userId !== null
-        ? { id: p.id, kind: "operai" as const, person: person(p.userId) }
-        : { id: p.id, kind: "external" as const, name: p.externalName ?? "", organisation: p.externalOrganisation },
+        ? { id: p.id, kind: "operai" as const, person: person(p.userId), answer: answerView(p.answer) }
+        : {
+            id: p.id,
+            kind: "external" as const,
+            name: p.externalName ?? "",
+            organisation: p.externalOrganisation,
+            email: p.email,
+            answer: answerView(p.answer),
+          },
     ),
     hostVisible: meeting.hostVisible,
     hostVisibleOffered: input.hostVisibleOffered,
@@ -298,7 +370,7 @@ export async function loadMeetingView(id: string, caller: ViewCaller, now: Date,
   const { role } = await openMeeting(id, caller, deps);
 
   const [row, sessions, chunks, participants, summaryCount, segmentCount, failedNotice] = await Promise.all([
-    db.meeting.findUniqueOrThrow({ where: { id } }),
+    db.meeting.findUniqueOrThrow({ where: { id }, include: { calendarEvent: { select: { timeZone: true, organiserUserId: true, lastSyncedAt: true } } } }),
     db.recordingSession.findFirst({ where: { meetingId: id }, orderBy: [{ startedAt: "desc" }, { id: "desc" }] }),
     db.recordingChunk.findMany({ where: { meetingId: id }, select: { sessionId: true, durationMs: true, storedAt: true } }),
     db.meetingParticipant.findMany({ where: { meetingId: id }, orderBy: { createdAt: "asc" } }),
@@ -333,6 +405,7 @@ export async function loadMeetingView(id: string, caller: ViewCaller, now: Date,
 
   const personIds = new Set<string>([row.creatorUserId]);
   if (row.consentUserId) personIds.add(row.consentUserId);
+  if (row.calendarEvent) personIds.add(row.calendarEvent.organiserUserId);
   for (const p of participants) if (p.userId) personIds.add(p.userId);
   const people = new Map(await (deps.resolveIdentities ?? liveDisplayIdentities)(caller.authorization, [...personIds]));
   if (creatorIdentity) people.set(row.creatorUserId, creatorIdentity);
@@ -348,6 +421,7 @@ export async function loadMeetingView(id: string, caller: ViewCaller, now: Date,
       frozen,
       people,
       participants,
+      calendarEvent: row.calendarEvent,
       latestSession: sessions,
       storedMs,
       latestSessionStoredMs,
@@ -361,3 +435,31 @@ export async function loadMeetingView(id: string, caller: ViewCaller, now: Date,
     now,
   );
 }
+
+/**
+ * The `ETag` of a scheduled meeting's response: `"s<scheduleVersion>"`, the number `schedule.version` carries in the body of
+ * the same response. Nothing for an unscheduled meeting, which has no schedule to be conditional on.
+ */
+export function scheduleEtag(view: Pick<MeetingView, "schedule">): Record<string, string> {
+  return view.schedule ? { ETag: `"s${view.schedule.version}"` } : {};
+}
+
+// ─── Scheduled meetings: the rules of the existing routes (AC-4.5, AC-4.6, AC-4.8) ────────────────────────────────
+
+/**
+ * Whether meeting `id` is scheduled (has a calendar event; a cancelled one still does) and its stored status, or `null`
+ * when it is gone. `client` is `db`, or the transaction already holding the meeting lock.
+ */
+export async function scheduleStateOf(
+  client: Pick<Prisma.TransactionClient, "meeting">,
+  id: string,
+): Promise<{ readonly scheduled: boolean; readonly status: MeetingStatus } | null> {
+  const row = await client.meeting.findUnique({ where: { id }, select: { status: true, calendarEvent: { select: { meetingId: true } } } });
+  return row ? { scheduled: row.calendarEvent !== null, status: row.status } : null;
+}
+
+/** 409: what the schedule owns is changed through `PATCH /meetings/{id}/schedule`, which also tells Google. */
+export const useSchedule = () => conflict("use_schedule", "This meeting is on the calendar: change it through its schedule");
+
+/** 409: a scheduled meeting stays on its host until it is cancelled or deleted (AC-4.8). */
+export const scheduledHostLocked = () => conflict("scheduled_host_locked", "A scheduled meeting cannot be moved to another host or taken off its host");

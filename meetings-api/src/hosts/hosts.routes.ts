@@ -8,8 +8,8 @@
  *   GET /hosts/:app/:type/:id/meetings  what THIS viewer may open on that entity. Hidden
  *                                       meetings leave no trace: not in the items, the
  *                                       total, or any flag that varies with them.
- *   GET /hosts/:app/:type/:id/linkable-meetings   the caller's own meetings that could be
- *                                       linked to the entity (G2)
+ *   GET /hosts/:app/:type/:id/linkable-meetings   the caller's own UNSCHEDULED meetings that could be
+ *                                       linked to the entity (G2; AC-4.8: a scheduled meeting cannot be relinked)
  */
 
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
@@ -173,6 +173,8 @@ hostsRouter.openapi(linkable, async (c) => {
 
   const where: Prisma.MeetingWhereInput = {
     creatorUserId: caller.userId,
+    // A scheduled meeting (one with a calendar event, a cancelled one too) stays on its host and is never offered (AC-4.8).
+    calendarEvent: null,
     // NOT (on this entity), spelt out: a standalone meeting has NULL host columns and `NOT (NULL = …)` is NULL, not true.
     OR: [{ hostApp: null }, { hostApp: { not: app } }, { hostEntityType: { not: type } }, { hostEntityId: { not: id } }],
     ...(q ? { title: { contains: likeLiteral(q), mode: "insensitive" as const } } : {}),

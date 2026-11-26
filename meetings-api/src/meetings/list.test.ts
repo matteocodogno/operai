@@ -58,7 +58,7 @@ describe("who sees what (AC-10.1)", () => {
     expect(titles(body)).toEqual(["Newer mine", "Invited", "Older mine"]);
     expect(body["items"].map((i: { role: string }) => i.role)).toEqual(["creator", "participant", "creator"]);
     expect(body).toMatchObject({ total: 3, page: 1, pageSize: 25 });
-    expect(Object.keys(body["items"][0]).sort()).toEqual(["creator", "folderId", "format", "host", "id", "role", "startsAt", "status", "summaryCount", "title"]);
+    expect(Object.keys(body["items"][0]).sort()).toEqual(["creator", "folderId", "format", "host", "id", "plannedEnd", "plannedStart", "role", "scheduled", "startsAt", "status", "summaryCount", "title"]);
     expect(body["items"][0]).toMatchObject({ format: "online", status: "ready", host: null, summaryCount: 0, creator: { id: "alice", name: "Name alice", status: "active" } });
   });
 
@@ -272,7 +272,7 @@ describe("ids filter (specs/20261112-time-tracking AC-2.5, AC-2.10)", () => {
     expect(idsOf(body)).not.toContain(notAsked.id);
     expect(body).toMatchObject({ total: 2, page: 1, pageSize: 25 });
     // the very same row the unfiltered list gives, not a slimmer one
-    expect(Object.keys(body["items"][0]).sort()).toEqual(["creator", "folderId", "format", "host", "id", "role", "startsAt", "status", "summaryCount", "title"]);
+    expect(Object.keys(body["items"][0]).sort()).toEqual(["creator", "folderId", "format", "host", "id", "plannedEnd", "plannedStart", "role", "scheduled", "startsAt", "status", "summaryCount", "title"]);
     const unfiltered = await json(await list("alice"));
     for (const row of body["items"]) expect(row).toEqual(unfiltered["items"].find((i: { id: string }) => i.id === row.id));
     expect(body["items"].find((i: { id: string }) => i.id === mine.id)).toMatchObject({ role: "creator" });
@@ -451,5 +451,37 @@ describe("the list reads no permission (static)", () => {
 
   it("the route is on jwtOnly", () => {
     expect(read("list.routes.ts")).toContain("middleware: jwtOnly,");
+describe("scheduled meetings in My meetings (specs/20261126-meeting-scheduling AC-6.1)", () => {
+  it("a scheduled row carries scheduled, plannedStart and plannedEnd; any other has the mark off and null times", async () => {
+    const scheduled = await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled" });
+    await seed({ title: "Recorded" });
+    const body = await json(await list("alice"));
+    const byTitle = Object.fromEntries(body["items"].map((i: { title: string }) => [i.title, i]));
+    expect(byTitle["Scheduled"]).toMatchObject({
+      scheduled: true,
+      status: "draft",
+      role: "creator",
+      plannedStart: scheduled.startsAt.toISOString(),
+      plannedEnd: scheduled.plannedEndsAt!.toISOString(),
+    });
+    expect(byTitle["Recorded"]).toMatchObject({ scheduled: false, plannedStart: null, plannedEnd: null });
+  });
+
+  it("is under the existing visibility: an Operai participant has it, a bystander and a host reader have nothing", async () => {
+    await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled", hostVisible: true, participants: { create: [{ userId: "bob", addedBy: "alice" }] } });
+    const asBob = await json(await list("bob"));
+    expect(titles(asBob)).toEqual(["Scheduled"]);
+    expect(asBob["items"][0]).toMatchObject({ scheduled: true, role: "participant" });
+    expect(await json(await list("admin"))).toMatchObject({ items: [], total: 0 });
+    expect(await json(await list("guest"))).toMatchObject({ items: [], total: 0 });
+  });
+
+  it("a cancelled scheduled meeting stays a row, filterable as cancelled, and keeps its planned times", async () => {
+    const m = await kit.seedScheduled({ creatorUserId: "alice", title: "Called off", status: "cancelled", cancelledAt: new Date(), cancelledVia: "google" });
+    await kit.seedScheduled({ creatorUserId: "alice", title: "Still on" });
+    const body = await json(await list("alice", "?status=cancelled"));
+    expect(titles(body)).toEqual(["Called off"]);
+    expect(body["items"][0]).toMatchObject({ status: "cancelled", scheduled: true, plannedStart: m.startsAt.toISOString() });
+    expect(titles(await json(await list("alice", "?status=draft")))).toEqual(["Still on"]);
   });
 });

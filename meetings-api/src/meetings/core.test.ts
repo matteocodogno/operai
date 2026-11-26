@@ -210,6 +210,84 @@ describe("POST /meetings", () => {
   });
 });
 
+describe("POST /meetings with participants (specs/20261126-meeting-scheduling AC-2.4, AC-2.5)", () => {
+  const rowsOf = (id: string) => kit.db.meetingParticipant.findMany({ where: { meetingId: id }, orderBy: { createdAt: "asc" } });
+  const withPeople = (participants: unknown[]) => kit.call("creator", "POST", "/meetings", { ...base, participants });
+
+  it("creates the participants with the meeting; an external's email is stored lower-case", async () => {
+    const res = await withPeople([{ userId: "pat" }, { name: "Eve", organisation: "ACME", email: " Eve@Acme.TEST " }, { name: "Cy" }]);
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(body["participants"]).toEqual([
+      { id: expect.any(String), kind: "operai", person: { id: "pat", name: "Name pat", status: "active" }, answer: null },
+      { id: expect.any(String), kind: "external", name: "Eve", organisation: "ACME", email: "eve@acme.test", answer: null },
+      { id: expect.any(String), kind: "external", name: "Cy", organisation: null, email: null, answer: null },
+    ]);
+    expect((await rowsOf(body["id"])).map((r) => [r.userId, r.externalName, r.email, r.addedBy])).toEqual([
+      ["pat", null, null, "creator"],
+      [null, "Eve", "eve@acme.test", "creator"],
+      [null, "Cy", null, "creator"],
+    ]);
+    // the new Operai participant is told once, as for PUT
+    expect(kit.notified).toEqual([{ kind: "participant_added", meetingId: body["id"], meetingTitle: "Budget review", actorId: "creator", recipientIds: ["pat"] }]);
+  });
+
+  it("an invalid address is 422 naming participants[i].email, and no meeting is created", async () => {
+    const res = await withPeople([{ userId: "pat" }, { name: "Eve", email: "not-an-address" }, { name: "Ann", email: "ann@x.test" }, { name: "Bob", email: "ANN@x.test" }]);
+    expect(res.status).toBe(422);
+    const body = await json(res);
+    expect(body).toMatchObject({ code: "validation", field: "participants[1].email" });
+    expect(body["errors"]).toEqual([
+      { field: "participants[1].email", code: "invalid" },
+      { field: "participants[3].email", code: "duplicate" },
+    ]);
+    expect(await count()).toBe(0);
+    expect(kit.notified).toHaveLength(0);
+  });
+
+  it("30 participants are fine, the creator not counted among them, and 31 are too_many_participants (A2)", async () => {
+    const thirty = Array.from({ length: 30 }, (_, i) => ({ name: `Guest ${i}`, email: `g${i}@x.test` }));
+    const ok = await withPeople(thirty);
+    expect(ok.status).toBe(201);
+    expect((await json(ok))["participants"]).toHaveLength(30);
+    const tooMany = await withPeople([...thirty, { name: "One more", email: "more@x.test" }]);
+    expect(tooMany.status).toBe(422);
+    expect((await json(tooMany))["code"]).toBe("too_many_participants");
+    expect(await count()).toBe(1);
+  });
+
+  it("an Operai user who is not active is participant_not_active with its index, an identity outage is 503: nothing is created either way", async () => {
+    const gone = await withPeople([{ name: "Ext" }, { userId: "gone-zed" }]);
+    expect(gone.status).toBe(422);
+    expect(await json(gone)).toMatchObject({ code: "participant_not_active", index: 1 });
+    kit.setIdentitiesDown(true);
+    const down = await withPeople([{ userId: "pat" }]);
+    expect(down.status).toBe(503);
+    kit.setIdentitiesDown(false);
+    expect(await count()).toBe(0);
+  });
+
+  it("a user entry with an email, and an entry with neither a user nor a name, are refused", async () => {
+    expect((await withPeople([{ userId: "pat", email: "pat@welld.ch" }])).status).toBe(422);
+    expect((await withPeople([{ email: "x@y.test" }])).status).toBe(422);
+    expect(await count()).toBe(0);
+  });
+
+  it("is checked before the host is asked about: a bad address alongside a host is the address, and the host is never asked", async () => {
+    const res = await kit.call("creator", "POST", "/meetings", { ...base, host: { app: "testhost", entityType: "widget", entityId: "w1" }, participants: [{ name: "Eve", email: "bad" }] });
+    expect(res.status).toBe(422);
+    expect((await json(res))["field"]).toBe("participants[0].email");
+    expect(kit.fake.resolves).toHaveLength(0);
+  });
+
+  it("no participants key is the meeting it always was, with no ETag (it has no schedule)", async () => {
+    const res = await kit.call("creator", "POST", "/meetings", base);
+    expect(res.status).toBe(201);
+    expect(res.headers.get("ETag")).toBeNull();
+    expect(await json(res)).toMatchObject({ participants: [], scheduled: false, schedule: null });
+  });
+});
+
 describe("GET /meetings/:id", () => {
   it("returns the meeting to its creator and to a participant, with their role", async () => {
     const m = await seed({ participants: { create: [{ userId: "pat", addedBy: "creator" }] } });

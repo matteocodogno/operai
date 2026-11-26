@@ -12,6 +12,11 @@
  *                          source locks once audio, a chunk or text exists, NOT on consent
  *                          (G1): a draft may switch between recorded and uploaded keeping
  *                          its attestation, and switching to `text` clears it.
+ *
+ * A scheduled meeting (one with a calendar event, specs/20261126-meeting-scheduling) changes the rules of PATCH:
+ * its `host` is never touched (409 `scheduled_host_locked`, AC-4.8); while it is a `draft` its title, time, format and
+ * language belong to `PATCH /meetings/{id}/schedule` (409 `use_schedule`, AC-4.5); once it left `draft` the title is
+ * still the creator's to change and changes nothing in Google (AC-4.6), the planned time is not (409 `not_draft`).
  */
 
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
@@ -22,6 +27,7 @@ import type { Prisma } from "../lib/generated/prisma/client";
 import { IdParams, commonErrors } from "../lib/http";
 import { conflict, unprocessable, validationHook } from "../lib/problem";
 import { AgendaPointInput, createAgenda, tooManyPoints } from "../agenda/agenda.routes";
+import { announce } from "../lib/notify";
 import { MAX_AGENDA_POINTS } from "../templates/builtin";
 import { verifyHostReference, type HostReference } from "../hosts/reference";
 import { deliverNotices, recordNotice } from "../hosts/notices";
@@ -29,6 +35,7 @@ import { hostRegistry } from "../hosts/registry";
 import { callerOf, creatorControl } from "./caller";
 import { lockMeeting } from "./lock";
 import { assertNotCancelled } from "./cancelledGuard";
+import { createParticipants, prepareParticipants } from "./participants.routes";
 import {
   HostRefSchema,
   InstantSchema,
@@ -36,9 +43,10 @@ import {
   MEETING_LANGUAGES,
   MEETING_SOURCES,
   MeetingSchema,
+  ParticipantEntry,
   TitleSchema,
 } from "./schemas";
-import { loadMeetingView } from "./view";
+import { loadMeetingView, scheduleEtag, scheduleStateOf, scheduledHostLocked, useSchedule } from "./view";
 import { assertCreatorControl, meetingNotFound, openMeeting } from "./visibility";
 
 const CreateBody = z.object({
@@ -50,6 +58,8 @@ const CreateBody = z.object({
   host: HostRefSchema.optional(),
   /** The agenda's first points (optional); afterwards it is edited through `/meetings/:id/agenda`. */
   agenda: z.array(AgendaPointInput).optional(),
+  /** The first participants (optional); afterwards `PUT /meetings/:id/participants`. An external may carry an `email` (AC-2.4). */
+  participants: z.array(ParticipantEntry).optional(),
 });
 
 const PatchBody = z.object({
@@ -74,8 +84,8 @@ const createMeeting = createRoute({
     201: { description: "The meeting", content: { "application/json": { schema: MeetingSchema } } },
     401: commonErrors[401],
     403: commonErrors[403],
-    422: { description: "An invalid field, host_not_registered or host_entity_not_found" },
-    503: { description: "host_unavailable, or auth is unavailable" },
+    422: { description: "An invalid field (an invalid address is `validation` naming `participants[i].email`), too_many_participants, participant_not_active, host_not_registered or host_entity_not_found" },
+    503: { description: "host_unavailable, identity_unavailable, or auth is unavailable" },
   },
 });
 
@@ -105,7 +115,7 @@ const patchMeeting = createRoute({
     401: commonErrors[401],
     403: commonErrors[403],
     404: { description: "Not found" },
-    409: { description: "language_locked or source_locked" },
+    409: { description: "language_locked, source_locked, meeting_cancelled; on a scheduled meeting use_schedule, scheduled_host_locked or not_draft" },
     422: commonErrors[422],
     503: commonErrors[503],
   },
@@ -118,10 +128,12 @@ coreRouter.openapi(createMeeting, async (c) => {
   const caller = callerOf(c);
 
   if ((body.agenda?.length ?? 0) > MAX_AGENDA_POINTS) throw tooManyPoints();
+  // The list is checked first (its addresses are local; its users are asked of `auth` live and fail closed).
+  const people = body.participants ? await prepareParticipants(body.participants, caller.authorization) : null;
   // Verified before anything is written, as the caller; fails closed (AC-1.5, AC-1.6, AC-11.6).
   if (body.host) await verifyHostReference(body.host, caller.authorization);
 
-  const { id, noticeId } = await db.$transaction(async (tx) => {
+  const { id, title, noticeId } = await db.$transaction(async (tx) => {
     const meeting = await tx.meeting.create({
       data: {
         title: body.title,
@@ -134,20 +146,26 @@ coreRouter.openapi(createMeeting, async (c) => {
       },
     });
     await createAgenda(tx, meeting.id, body.agenda ?? []);
+    if (people) await createParticipants(tx, meeting.id, people, caller.userId);
     const noticeId = body.host
       ? await recordNotice(tx, meeting, { app: body.host.app, entityType: body.host.entityType, entityId: body.host.entityId }, { event: "linked", title: meeting.title, startsAt: meeting.startsAt })
       : null;
-    return { id: meeting.id, noticeId };
+    return { id: meeting.id, title: meeting.title, noticeId };
   });
 
   // One awaited attempt; whatever happens the meeting exists (AC-11.9).
   await deliverNotices([noticeId]);
-  return c.json(await loadMeetingView(id, caller, new Date()), 201);
+  // As `PUT /meetings/:id/participants`: after the commit, best effort, never awaited (AC-12.3).
+  const added = (people?.userIds ?? []).filter((u) => u !== caller.userId);
+  if (added.length > 0) announce({ kind: "participant_added", meetingId: id, meetingTitle: title, actorId: caller.userId, recipientIds: added });
+  const view = await loadMeetingView(id, caller, new Date());
+  return c.json(view, 201, scheduleEtag(view));
 });
 
 coreRouter.openapi(getMeeting, async (c) => {
   const { id } = c.req.valid("param");
-  return c.json(await loadMeetingView(id, callerOf(c), new Date()), 200);
+  const view = await loadMeetingView(id, callerOf(c), new Date());
+  return c.json(view, 200, scheduleEtag(view));
 });
 
 const sameHostRef = (a: HostReference | null, b: HostReference | null): boolean =>
@@ -172,6 +190,25 @@ async function sourceIsLocked(tx: Prisma.TransactionClient, meeting: { id: strin
   return chunks > 0 || segments > 0;
 }
 
+type PatchInput = z.infer<typeof PatchBody>;
+
+/**
+ * What a scheduled meeting's `PATCH` refuses (AC-4.5, AC-4.6, AC-4.8); an unscheduled meeting is not touched. `host` is refused
+ * whatever its value and whatever the status: a scheduled meeting leaves its host only by being cancelled or deleted. While a
+ * `draft`, a title, time, format or language in the body is refused as sent (a form sends the schedule route what it changes,
+ * never this one). Past `draft` only the title stays open: a time that differs is refused (`startsAt` is null for the early,
+ * lock-free look, which has not read it).
+ */
+function assertScheduledRules(body: PatchInput, state: { scheduled: boolean; status: string }, startsAt: Date | null): void {
+  if (!state.scheduled) return;
+  if (body.host !== undefined) throw scheduledHostLocked();
+  if (state.status === "draft") {
+    if (body.title !== undefined || body.startsAt !== undefined || body.format !== undefined || body.language !== undefined) throw useSchedule();
+  } else if (body.startsAt !== undefined && startsAt !== null && new Date(body.startsAt).getTime() !== startsAt.getTime()) {
+    throw conflict("not_draft", "The planned time of a meeting that left draft can no longer be changed");
+  }
+}
+
 coreRouter.openapi(patchMeeting, async (c) => {
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
@@ -179,6 +216,9 @@ coreRouter.openapi(patchMeeting, async (c) => {
   const { meeting: visible, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, visible.creatorUserId);
   await assertNotCancelled(db, id);
+  // Refused before anything is asked of a host or an identity service; read again under the lock below.
+  const early = await scheduleStateOf(db, id);
+  if (early) assertScheduledRules(body, early, null);
 
   // A new target is verified AS THE CREATOR, over the network and so BEFORE the transaction (AC-1.7).
   // Naming the entity it is already on is no change and asks nobody.
@@ -192,6 +232,7 @@ coreRouter.openapi(patchMeeting, async (c) => {
     await assertNotCancelled(tx, id);
     const row = await tx.meeting.findUnique({ where: { id } });
     if (!row) throw meetingNotFound();
+    assertScheduledRules(body, { scheduled: (await scheduleStateOf(tx, id))?.scheduled ?? false, status: row.status }, row.startsAt);
 
     const data: Prisma.MeetingUpdateInput = {};
     const titleChanged = body.title !== undefined && body.title !== row.title;
@@ -256,5 +297,6 @@ coreRouter.openapi(patchMeeting, async (c) => {
 
   // One awaited attempt, in seq order; the change stands whatever the host says (AC-11.9).
   await deliverNotices(noticeIds);
-  return c.json(await loadMeetingView(id, caller, new Date()), 200);
+  const view = await loadMeetingView(id, caller, new Date());
+  return c.json(view, 200, scheduleEtag(view));
 });

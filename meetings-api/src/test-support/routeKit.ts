@@ -142,9 +142,50 @@ export async function createKit() {
     });
   }
 
+  /**
+   * A scheduled meeting seeded straight into the database (specs/20261126-meeting-scheduling): a `draft` of `creator`, hosted on
+   * `testhost/widget/w1`, planned for tomorrow for an hour, with its `calendar_event` row (whose existence is what "scheduled"
+   * means) and `scheduleVersion` 3. `over` and `event` override the meeting's and the event's columns. No Google is involved:
+   * the routes of this kit never reach it.
+   */
+  async function seedScheduled(over: Record<string, unknown> = {}, event: Record<string, unknown> = {}) {
+    const start = new Date(Date.now() + 24 * 3_600_000);
+    const row = await db.meeting.create({
+      data: {
+        title: "Scheduled review",
+        format: "online",
+        startsAt: start,
+        plannedEndsAt: new Date(start.getTime() + 3_600_000),
+        language: "en",
+        source: "recorded",
+        creatorUserId: "creator",
+        hostApp: "testhost",
+        hostEntityType: "widget",
+        hostEntityId: "w1",
+        scheduleVersion: 3,
+        ...over,
+      } as never,
+    });
+    await db.calendarEvent.create({
+      data: {
+        meetingId: row.id,
+        googleEventId: `ev-${row.id}`,
+        organiserUserId: row.creatorUserId,
+        organiserEmail: `${row.creatorUserId}@welld.ch`,
+        timeZone: "Europe/Rome",
+        conference: true,
+        etag: '"etag-1"',
+        googleUpdatedAt: new Date(),
+        ...event,
+      },
+    });
+    return row;
+  }
+
   return {
     app,
     db,
+    seedScheduled,
     fake,
     storage,
     notified,
