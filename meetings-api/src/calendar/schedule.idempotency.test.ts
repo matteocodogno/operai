@@ -401,6 +401,7 @@ describe("the claim and its lease", () => {
           googleEventId: googleEventIdFor("zoe", key),
           organiserEmail: "zoe@x.test",
           state,
+          ...(state === "pending" ? { payload: { title: "Secret", invitees: [{ name: "Bo", email: "bo@y.test" }] } } : {}),
           createdAt: new Date(Date.now() - ageMs),
         },
       });
@@ -411,6 +412,96 @@ describe("the claim and its lease", () => {
     const keys = (await kit.db.scheduleRequest.findMany({ select: { idempotencyKey: true } })).map((r) => r.idempotencyKey).sort();
     // a done row past 24 h goes; a pending one stays for the recovery / operator (OWASP F2)
     expect(keys).toEqual([KEY, "old-pending", "young"].sort());
+  });
+
+  describe("a stale pending request keeps its trace, not its personal data (OWASP F2 follow-up)", () => {
+    const H = 3_600_000;
+    const pendingRow = (key: string, ageMs: number) =>
+      kit.db.scheduleRequest.create({
+        data: {
+          creatorUserId: "zoe",
+          idempotencyKey: key,
+          requestHash: "a".repeat(64),
+          meetingId: newMeetingId(),
+          googleEventId: googleEventIdFor("zoe", key),
+          organiserEmail: "zoe@x.test",
+          state: "pending",
+          payload: { title: "Secret", invitees: [{ name: "Bo", email: "bo@y.test" }] },
+          createdAt: new Date(Date.now() - ageMs),
+        },
+      });
+
+    it("a pending row 25 h old loses only its payload on the next insert; one 23 h old keeps it; a done row 25 h old is gone", async () => {
+      const old = await pendingRow("p25", 25 * H);
+      const young = await pendingRow("p23", 23 * H);
+      await kit.db.scheduleRequest.create({
+        data: {
+          creatorUserId: "zoe",
+          idempotencyKey: "d25",
+          requestHash: "b".repeat(64),
+          meetingId: newMeetingId(),
+          googleEventId: googleEventIdFor("zoe", "d25"),
+          organiserEmail: "zoe@x.test",
+          state: "done",
+          createdAt: new Date(Date.now() - 25 * H),
+        },
+      });
+      expect((await send()).status).toBe(201);
+      const after = await kit.db.scheduleRequest.findUniqueOrThrow({ where: { id: old.id } });
+      expect(after).toEqual({ ...old, payload: null });
+      const kept = await kit.db.scheduleRequest.findUniqueOrThrow({ where: { id: young.id } });
+      expect(kept).toEqual(young);
+      expect(kept.payload).not.toBeNull();
+      expect(await kit.db.scheduleRequest.count({ where: { idempotencyKey: "d25" } })).toBe(0);
+    });
+
+    it("a repeat of the same key on a payload-cleared pending row resumes it with the body it carries, without a crash", async () => {
+      kit.google.inject("insertEvent", "committed-then-timeout");
+      kit.google.inject("getEvent", "unavailable");
+      expect((await send()).status).toBe(503);
+      const request = await kit.db.scheduleRequest.findFirstOrThrow({ where: { idempotencyKey: KEY } });
+      await kit.db.scheduleRequest.update({ where: { id: request.id }, data: { createdAt: new Date(Date.now() - 25 * H) } });
+      expect((await send(BASE, "33333333-2222-4333-8444-555555555555")).status).toBe(201);
+      expect((await kit.db.scheduleRequest.findUniqueOrThrow({ where: { id: request.id } })).payload).toBeNull();
+      // The repeat finds the row (payload null), takes it over and carries on: the meeting exists once.
+      const again = await send();
+      expect([200, 201]).toContain(again.status);
+      expect(await kit.db.meeting.count()).toBe(2);
+    });
+
+    it("the recovery job still takes back the orphan of a payload-cleared pending row, with sendUpdates=all", async () => {
+      kit.google.inject("insertEvent", "committed-then-timeout");
+      kit.google.inject("getEvent", "unavailable");
+      expect((await send()).status).toBe(503);
+      const request = await kit.db.scheduleRequest.findFirstOrThrow({ where: { idempotencyKey: KEY } });
+      await kit.db.scheduleRequest.update({ where: { id: request.id }, data: { createdAt: new Date(Date.now() - 25 * H) } });
+      expect((await send(BASE, "22222222-2222-4333-8444-555555555555")).status).toBe(201);
+      const cleared = await kit.db.scheduleRequest.findUniqueOrThrow({ where: { id: request.id } });
+      expect(cleared.payload).toBeNull();
+      expect(cleared).toMatchObject({ state: "pending", googleEventId: request.googleEventId, organiserEmail: "ann@x.test" });
+
+      const { createRunner } = await import("../jobs/runner");
+      const { createScheduleRecovery } = await import("../jobs/handlers/scheduleRecovery");
+      const at = new Date(Date.now() + RECOVERY_DELAY_MS + 1_000);
+      const runner = createRunner({
+        db: kit.db,
+        handlers: { schedule_recovery: createScheduleRecovery({ now: () => at }) },
+        now: () => at,
+        concurrency: 4,
+        listenUrl: null,
+        backoffMs: [0, 0, 0],
+      });
+      await runner.tick();
+      for (let i = 0; i < 300 && (runner.running() > 0 || (await kit.db.meetingJob.count({ where: { kind: "schedule_recovery", attemptId: request.id, state: { in: ["queued", "running"] } } })) > 0); i++) {
+        await new Promise((r) => setTimeout(r, 10));
+        if (runner.running() === 0) await runner.tick();
+      }
+      await runner.stop(1000);
+      const del = kit.google.calls.filter((c) => c.method === "deleteEvent" && c.eventId === request.googleEventId);
+      expect(del).toHaveLength(1);
+      expect(del[0]!.sendUpdates).toBe("all");
+      expect(live().some((e) => e.id === request.googleEventId)).toBe(false);
+    });
   });
 });
 
