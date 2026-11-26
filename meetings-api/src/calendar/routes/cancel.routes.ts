@@ -24,6 +24,7 @@ import { assertCreatorControl, openMeeting } from "../../meetings/visibility";
 import { getCalendarAccess } from "../access";
 import { cancelMeeting } from "../cancel";
 import { calendarMeetingControl } from "../featureSwitch";
+import { enforceWriteBudget } from "../writeBudget";
 
 const route = createRoute({
   method: "post",
@@ -51,6 +52,9 @@ cancelRouter.openapi(route, async (c) => {
   // The plan's order, as every creator-control route: the identical 404, `creator_only`, `frozen`, `meetings_access_required`.
   const { meeting, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, meeting.creatorUserId);
+  // The write budget (F7), counted together with create, add and change; a cancel invites no one.
+  const refused = enforceWriteBudget(c.req.path, caller.userId);
+  if (refused) return refused as never;
   await cancelMeeting({ meetingId: id, session: getCalendarAccess().forRequest(c) });
   const view = await loadMeetingView(id, caller, new Date());
   return c.json(view, 200, scheduleEtag(view)) as never;

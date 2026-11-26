@@ -37,9 +37,12 @@ import { callerOf } from "../../meetings/caller";
 import { MeetingSchema } from "../../meetings/schemas";
 import { loadMeetingView, scheduleEtag } from "../../meetings/view";
 import { assertCreatorControl, openMeeting } from "../../meetings/visibility";
+import { db } from "../../lib/db";
 import { getCalendarAccess } from "../access";
 import { calendarMeetingControl, calendarUser } from "../featureSwitch";
-import { addMeetingToCalendar, createScheduledMeeting, type ScheduleOutcome } from "../scheduleService";
+import { addMeetingToCalendar, createScheduledMeeting, parseIdempotencyKey, parseScheduleRequest, type ScheduleOutcome } from "../scheduleService";
+import { validateSchedule } from "../validate";
+import { enforceWriteBudget, externalEmailsOf } from "../writeBudget";
 import { IN_PROGRESS_RETRY_AFTER_SECONDS } from "../scheduleRequests";
 
 const ScheduleBody = z.unknown().openapi({
@@ -102,6 +105,13 @@ function inProgress(path: string): Response {
 
 scheduleRouter.openapi(schedule, async (c) => {
   const caller = callerOf(c);
+  // The write budget (F7): once the request is judged valid, before anything is written or Google is asked. An invalid request is the
+  // service's 422 and costs nothing.
+  const parsed = parseScheduleRequest(c.req.valid("json"), { now: () => new Date(), creatorUserId: caller.userId });
+  if (parsed.ok && !("error" in parseIdempotencyKey(c.req.header("Idempotency-Key")))) {
+    const refused = enforceWriteBudget(c.req.path, caller.userId, externalEmailsOf(parsed.value.schedule.participants));
+    if (refused) return refused as never;
+  }
   const outcome = await createScheduledMeeting({
     body: c.req.valid("json"),
     idempotencyKey: c.req.header("Idempotency-Key"),
@@ -117,6 +127,18 @@ scheduleRouter.openapi(addToCalendar, async (c) => {
   // The plan's order, as every creator-control route: the identical 404, `creator_only`, `frozen`, `meetings_access_required`.
   const { meeting, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, meeting.creatorUserId);
+  // The write budget (F7), as for a create; addresses already on the meeting are not new.
+  const checked = validateSchedule(c.req.valid("json"), { now: () => new Date(), creatorUserId: caller.userId });
+  if (checked.ok && !("error" in parseIdempotencyKey(c.req.header("Idempotency-Key")))) {
+    const onMeeting = new Set(
+      (await db.meetingParticipant.findMany({ where: { meetingId: id, userId: null }, select: { email: true } })).flatMap((r) =>
+        r.email === null ? [] : [r.email.trim().toLowerCase()],
+      ),
+    );
+    const fresh = externalEmailsOf(checked.value.participants).filter((e) => !onMeeting.has(e));
+    const refused = enforceWriteBudget(c.req.path, caller.userId, fresh);
+    if (refused) return refused as never;
+  }
   const outcome = await addMeetingToCalendar({
     meetingId: id,
     body: c.req.valid("json"),

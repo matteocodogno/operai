@@ -27,7 +27,10 @@ import { loadMeetingView, scheduleEtag } from "../../meetings/view";
 import { assertCreatorControl, openMeeting } from "../../meetings/visibility";
 import { getCalendarAccess } from "../access";
 import { calendarMeetingControl } from "../featureSwitch";
-import { changeSchedule } from "../scheduleChange";
+import { changeSchedule, parseScheduleIfMatch } from "../scheduleChange";
+import { validateSchedule } from "../validate";
+import { enforceWriteBudget, externalEmailsOf } from "../writeBudget";
+import { db } from "../../lib/db";
 
 const ChangeBody = z.unknown().openapi({
   description:
@@ -65,6 +68,11 @@ scheduleChangeRouter.openapi(route, async (c) => {
   // The plan's order, as every creator-control route: the identical 404, `creator_only`, `frozen`, `meetings_access_required`.
   const { meeting, role } = await openMeeting(id, caller);
   await assertCreatorControl(role, caller, meeting.creatorUserId);
+  // The write budget (F7): after the precondition and the participant list are judged valid, before anything is written or Google is asked.
+  // A body that is not valid, or a missing If-Match, is the service's own refusal and costs nothing; the other members are judged by the
+  // service against the stored meeting, after the budget.
+  const refused = await budgetFor(c.req.path, id, caller.userId, meeting.creatorUserId, c.req.header("If-Match"), c.req.valid("json"));
+  if (refused) return refused as never;
   await changeSchedule({
     meetingId: id,
     body: c.req.valid("json"),
@@ -75,3 +83,51 @@ scheduleChangeRouter.openapi(route, async (c) => {
   const view = await loadMeetingView(id, caller, new Date());
   return c.json(view, 200, scheduleEtag(view)) as never;
 });
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Counts the change against the caller's budget; the 429 when it is over, null otherwise (or when the request is not valid enough to count). */
+async function budgetFor(
+  path: string,
+  meetingId: string,
+  userId: string,
+  creatorUserId: string,
+  ifMatch: string | undefined,
+  body: unknown,
+): Promise<Response | null> {
+  try {
+    parseScheduleIfMatch(ifMatch);
+  } catch {
+    return null;
+  }
+  if (!isRecord(body)) return null;
+  let fresh: string[] = [];
+  if (body["participants"] !== undefined) {
+    // Only the participant list is judged here (a placeholder stands for every other member), so a list the service would refuse is not counted.
+    const hour = 3_600_000;
+    const start = new Date(Date.now() + hour);
+    const checked = validateSchedule(
+      {
+        title: "x",
+        format: "online",
+        language: "en",
+        plannedStart: start.toISOString(),
+        plannedEnd: new Date(start.getTime() + hour).toISOString(),
+        timeZone: "UTC",
+        participants: body["participants"],
+      },
+      { now: () => new Date(), creatorUserId },
+    );
+    if (!checked.ok) {
+      if (checked.errors.some((e) => e.field === "participants" || e.field.startsWith("participants[") || e.field === "body")) return null;
+    } else {
+      const onMeeting = new Set(
+        (await db.meetingParticipant.findMany({ where: { meetingId, userId: null }, select: { email: true } })).flatMap((r) =>
+          r.email === null ? [] : [r.email.trim().toLowerCase()],
+        ),
+      );
+      fresh = externalEmailsOf(checked.value.participants).filter((e) => !onMeeting.has(e));
+    }
+  }
+  return enforceWriteBudget(path, userId, fresh);
+}
