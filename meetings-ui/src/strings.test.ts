@@ -73,6 +73,12 @@ describe('the scheduling copy table (specs/20261126-meeting-scheduling design.md
     ['schedule.when.ends', [], 'Ends', 'Fine'],
     ['schedule.when.duration', ['{d}'], 'Duration {d}', 'Durata {d}'],
     ['schedule.when.timeZone', ['{z}'], 'Times are in your time zone ({z}).', 'Gli orari sono nel tuo fuso orario ({z}).'],
+    [
+      'schedule.errors.rateLimited',
+      ['2'],
+      "You've made many scheduling changes in a short time. Try again in 2 minutes.",
+      'Hai fatto molte modifiche alla pianificazione in poco tempo. Riprova tra 2 minuti.',
+    ],
     ['schedule.errors.startPast', [], 'Choose a start in the future.', 'Scegli un inizio nel futuro.'],
     ['schedule.errors.endBeforeStart', [], 'The end must be after the start.', "La fine deve essere dopo l'inizio."],
     ['schedule.errors.tooLong', [], 'A meeting can last at most 3 hours.', 'Una riunione può durare al massimo 3 ore.'],

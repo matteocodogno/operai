@@ -105,6 +105,39 @@ describe('scheduleFailureOf', () => {
   })
 })
 
+describe('scheduleErrorMessage: 429 schedule_rate_limited (plan amendment 6 F7)', () => {
+  const limited = (retryAfterSeconds: number, extra: Partial<ConstructorParameters<typeof ApiError>[0]> = {}) =>
+    new ApiError({
+      status: 429,
+      title: 'Too Many Requests',
+      code: 'schedule_rate_limited',
+      detail: 'Too many scheduling changes; try again later',
+      extras: { retryAfterSeconds },
+      ...extra,
+    })
+
+  it('rounds the seconds up to minutes, in EN and IT, never showing the server detail', () => {
+    const message = scheduleErrorMessage(limited(61))
+    expect(message).toBe("You've made many scheduling changes in a short time. Try again in 2 minutes.")
+    expect(message).not.toContain('Too many')
+    expect(italian.schedule.errors.rateLimited(2)).toBe(
+      'Hai fatto molte modifiche alla pianificazione in poco tempo. Riprova tra 2 minuti.',
+    )
+  })
+
+  it('is at least one minute, singular for one, and falls back to the Retry-After header', () => {
+    expect(scheduleErrorMessage(limited(5))).toContain('in 1 minute.')
+    expect(scheduleErrorMessage(limited(3600))).toContain('in 60 minutes.')
+    expect(scheduleErrorMessage(limited(0, { extras: {}, retryAfterSeconds: 120 }))).toContain('in 2 minutes.')
+  })
+
+  it('applies to every context and leaves an unknown 429 on the generic failure', () => {
+    expect(scheduleErrorMessage(limited(61), 'cancel')).toContain('2 minutes')
+    const unknown = new ApiError({ status: 429, title: 'Too Many Requests', code: 'other_limit', extras: { retryAfterSeconds: 61 } })
+    expect(scheduleErrorMessage(unknown)).toBe(en.common.unknownError)
+  })
+})
+
 describe('scheduleErrorMessage', () => {
   it('words the four failures as scheduleFailureOf does', () => {
     expect(scheduleErrorMessage(problem(503, 'calendar_unavailable'))).toBe(en.schedule.failure.created)

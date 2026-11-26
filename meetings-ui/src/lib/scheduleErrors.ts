@@ -89,6 +89,15 @@ export function scheduleFailureOf(error: unknown, context: ScheduleContext): Sch
 const isScheduleCode = (code: string | null): code is keyof typeof strings.schedule.errors.codes =>
   code !== null && Object.prototype.hasOwnProperty.call(strings.schedule.errors.codes, code)
 
+const DEFAULT_RETRY_SECONDS = 60
+
+/** Whole minutes to wait for a 429 `schedule_rate_limited`: body `retryAfterSeconds`, else the header, rounded up. */
+function retryMinutes(error: ApiError): number {
+  const raw = error.extras.retryAfterSeconds
+  const seconds = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : (error.retryAfterSeconds ?? DEFAULT_RETRY_SECONDS)
+  return Math.max(1, Math.ceil(seconds / 60))
+}
+
 /**
  * The message of any failed scheduling request: the four failures' sentence, else the scheduling code's message, else
  * the suite-wide `errorMessage` (which knows `not_draft`, `host_unavailable`, `creator_only`, …).
@@ -97,6 +106,9 @@ export function scheduleErrorMessage(error: unknown, context: ScheduleContext = 
   const failure = scheduleFailureOf(error, context)
   if (failure !== null) return failure.body
   const code = codeOf(error)
+  if (error instanceof ApiError && error.status === 429 && code === 'schedule_rate_limited') {
+    return strings.schedule.errors.rateLimited(retryMinutes(error))
+  }
   if (isScheduleCode(code)) return strings.schedule.errors.codes[code]
   return errorMessage(error)
 }

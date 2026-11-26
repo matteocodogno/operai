@@ -46,6 +46,9 @@ const en = {
     alreadyAdded: 'This person is already on the list.',
     summaryCreate: 'Some fields need attention. Nothing was created.',
     summaryUpdate: 'Some fields need attention. Nothing was changed.',
+    /** 429 `schedule_rate_limited`: `n` is the whole minutes to wait, rounded up (never the server `detail`). */
+    rateLimited: (n: number) =>
+      `You've made many scheduling changes in a short time. Try again in ${n} ${n === 1 ? 'minute' : 'minutes'}.`,
     /** The codes a scheduling request can answer that no other screen words (`lib/scheduleErrors.ts`). */
     codes: {
       meeting_cancelled: 'This meeting was cancelled, so nothing can be added or changed.',
@@ -195,6 +198,8 @@ const it: typeof en = {
     alreadyAdded: "Questa persona è già nell'elenco.",
     summaryCreate: 'Alcuni campi richiedono attenzione. Non è stato creato nulla.',
     summaryUpdate: 'Alcuni campi richiedono attenzione. Non è stato modificato nulla.',
+    rateLimited: (n) =>
+      `Hai fatto molte modifiche alla pianificazione in poco tempo. Riprova tra ${n} ${n === 1 ? 'minuto' : 'minuti'}.`,
     codes: {
       meeting_cancelled: 'Questa riunione è stata annullata: non si può aggiungere né modificare nulla.',
       use_schedule: 'Titolo, orario, formato, lingua e persone di una riunione pianificata si cambiano dalla pagina della pianificazione.',
