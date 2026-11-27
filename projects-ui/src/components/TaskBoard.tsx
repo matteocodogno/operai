@@ -4,6 +4,7 @@ import { Banner, Button, LoadMore, StatePanel } from '@operai/ui'
 import { Board } from '@operai/ui/board'
 import type { BoardLane } from '@operai/ui/board'
 import type { MyTask, ProjectTask } from '../lib/activitiesApi'
+import { scheduledMeetingsOf, useMeetingTitles } from '../lib/meetings'
 import { codeOf, errorMessage, statusOf, taskErrorMessage } from '../lib/errors'
 import { canMoveTask, canMoveTaskTo, moveTask, staleTaskFlags } from '../lib/taskMoves'
 import type { TaskLane } from '../lib/taskMoves'
@@ -136,6 +137,8 @@ export default function TaskBoard({
   const doneItems = done.data?.items ?? []
   const doneIds = new Set(doneItems.map((task) => task.id))
   const items: MyTask[] = [...(active.data?.items ?? []).filter((task) => !doneIds.has(task.id)), ...doneItems]
+  // ONE lookup for the whole board (AC-6.6, A1): the titles of the meetings the reader can open, for the drawer's lines.
+  const meetingTitles = useMeetingTitles(items.flatMap((task) => scheduledMeetingsOf(task).map((meeting) => meeting.meetingId)))
   const openTask = openId === null ? null : (items.find((task) => task.id === openId) ?? snapshot)
 
   const cardTestId = (task: MyTask) => `${cardTestIdPrefix}-${task.id}`
@@ -288,6 +291,7 @@ export default function TaskBoard({
           task={openTask}
           mode={mode}
           currentUserId={currentUserId}
+          meetingTitles={meetingTitles}
           testIdPrefix={cardTestIdPrefix}
           notice={drawerNotice}
           onDismissNotice={() => setDrawerNotice(null)}

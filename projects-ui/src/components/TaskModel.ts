@@ -1,6 +1,7 @@
-import { STATUS, formatDate } from '@operai/ui'
+import { STATUS, formatDate, formatDateTime } from '@operai/ui'
 import type { StatusMeaning, TaskRowState } from '@operai/ui'
 import type { MyTask, PersonRef, ProjectTask } from '../lib/activitiesApi'
+import { scheduledMeetingsOf } from '../lib/meetings'
 import { strings } from '../strings'
 
 /**
@@ -87,6 +88,16 @@ export const assigneeOf = (task: MyTask, currentUserId: string | null) =>
   task.task.assignee ? strings.tasks.row.assignedTo(refName(task.task.assignee, currentUserId)) : null
 
 /**
+ * The card's compact meeting hint (specs/20261126-meeting-scheduling AC-6.6): the date-time of the next meeting still
+ * on, never a title and never a link (the card is one button; the drawer has every line). A cancelled one is not
+ * announced here. `null` when the task has none.
+ */
+export function meetingHintOf(task: MyTask): string | null {
+  const next = scheduledMeetingsOf(task).find((meeting) => !meeting.cancelled)
+  return next ? strings.tasks.row.scheduledMeeting(formatDateTime(next.plannedStart)) : null
+}
+
+/**
  * The card's accessible name: everything the card shows, in its order, since the card is one button and its
  * content is not read on its own.
  */
@@ -99,6 +110,7 @@ export function taskCardLabel(task: MyTask, mode: TaskBoardMode, currentUserId: 
     attention ? strings.tasks.state[attention] : null,
     dueOf(task),
     assigneeOf(task, currentUserId),
+    meetingHintOf(task),
   ]
     .filter((part): part is string => part !== null)
     .join(', ')

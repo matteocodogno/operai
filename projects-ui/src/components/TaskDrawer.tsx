@@ -6,13 +6,14 @@ import { RichTextFilesView } from '@operai/ui/rich-text'
 import { deleteTask } from '../lib/activitiesApi'
 import type { MyTask, ProjectTask } from '../lib/activitiesApi'
 import { taskErrorMessage } from '../lib/errors'
-import { newMeetingHref, useCanStartMeetings } from '../lib/meetings'
+import { newMeetingHref, scheduleMeetingHref, scheduledMeetingsOf, useCanStartMeetings } from '../lib/meetings'
 import { mayRecordOnTask, recordHoursPropsOf } from '../lib/recordHours'
 import { openTaskFile, taskFileUrlResolver } from '../lib/taskFiles'
 import { moveTask, staleTaskFlags } from '../lib/taskMoves'
 import { strings } from '../strings'
 import { Saved } from './LoadState'
 import RecordHoursAction from './RecordHoursAction'
+import ScheduledMeetingLine from './ScheduledMeetingLine'
 import { TASK_STATE_MEANING, refName, taskState, taskStatus } from './TaskModel'
 import type { TaskBoardMode } from './TaskModel'
 
@@ -40,12 +41,15 @@ import type { TaskBoardMode } from './TaskModel'
  * 404) also has the board read its lists again.
  */
 /** A label of the panel: the library's fact-list term style (design-system.md type scale, `FactList` term). */
+const NO_TITLES: ReadonlyMap<string, string> = new Map()
+
 const TERM = 'm-0 font-mono text-2xs uppercase tracking-wide text-soft'
 
 export default function TaskDrawer({
   task,
   mode,
   currentUserId,
+  meetingTitles = NO_TITLES,
   testIdPrefix,
   notice,
   onDismissNotice,
@@ -58,6 +62,8 @@ export default function TaskDrawer({
   task: MyTask
   mode: TaskBoardMode
   currentUserId: string | null
+  /** Titles of the scheduled meetings the reader can open (the board's one lookup); absent id = no title, no link. */
+  meetingTitles?: ReadonlyMap<string, string>
   /** The task's test ids: `${prefix}-${id}-toggle`, `-progress`, `-edit`, `-delete`, … */
   testIdPrefix: string
   /** The confirmation of the last write made from this drawer. */
@@ -186,6 +192,7 @@ export default function TaskDrawer({
   const hasDescription =
     task.detailsHidden === true || (task.task.description ?? null) !== null || (task.task.files ?? []).length > 0
 
+  const scheduled = scheduledMeetingsOf(task)
   const meeting = canStartMeetings && projectTask !== null && projectTask.project !== null ? projectTask.project : null
   const company = task.kind === 'pre_sales' ? task.company : null
   const canEdit = onEdit !== undefined && projectTask !== null && task.may.edit
@@ -259,6 +266,17 @@ export default function TaskDrawer({
           ))}
         </dl>
 
+        {scheduled.length > 0 && (
+          // AC-6.6, AC-6.7: one line per meeting, planned order; the title (a link) only for ids the lookup returned.
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-text" data-testid={`${prefix}-meetings`}>
+            {scheduled.map((item) => (
+              <li key={item.meetingId}>
+                <ScheduledMeetingLine meeting={item} title={meetingTitles.get(item.meetingId)} />
+              </li>
+            ))}
+          </ul>
+        )}
+
         {hasDescription && (
           <section className="flex flex-col gap-2" aria-labelledby={`${hintId}-description`}>
             <h3 id={`${hintId}-description`} className={TERM}>
@@ -306,6 +324,17 @@ export default function TaskDrawer({
                   data-testid={`${prefix}-meeting`}
                 >
                   {t.startMeeting}
+                </a>
+              )}
+              {meeting !== null && (
+                // specs/20261126-meeting-scheduling AC-1.2: host = the task's project, origin = the task.
+                <a
+                  className={wide}
+                  href={scheduleMeetingHref(meeting.id, task.id, task.subject)}
+                  aria-label={t.scheduleMeetingFor(task.subject)}
+                  data-testid={`${prefix}-schedule`}
+                >
+                  {t.scheduleMeeting}
                 </a>
               )}
               {company && (

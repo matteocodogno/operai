@@ -1,7 +1,7 @@
 import { Badge, StatusBadge } from '@operai/ui'
 import type { MyTask } from '../lib/activitiesApi'
 import { strings } from '../strings'
-import { TASK_STATE_MEANING, assigneeOf, attentionOf, dueOf, taskContext } from './TaskModel'
+import { TASK_STATE_MEANING, assigneeOf, attentionOf, dueOf, meetingHintOf, taskContext } from './TaskModel'
 import type { TaskBoardMode } from './TaskModel'
 
 /**
@@ -21,6 +21,7 @@ export default function TaskCard({
   const attention = attentionOf(task)
   const context = mode === 'my' ? taskContext(task) : null
   const assignee = assigneeOf(task, currentUserId)
+  const meeting = meetingHintOf(task)
   return (
     <div className="flex flex-col gap-1">
       {mode === 'my' && (task.kind === 'pre_sales' || context !== null) && (
@@ -32,6 +33,11 @@ export default function TaskCard({
       <span className="font-medium text-text">{task.subject}</span>
       <span className="text-xs text-soft">{dueOf(task)}</span>
       {assignee !== null && <span className="text-xs text-soft">{assignee}</span>}
+      {meeting !== null && (
+        <span className="text-xs text-soft" data-testid={`task-card-meeting-${task.id}`}>
+          {meeting}
+        </span>
+      )}
       {attention !== null && (
         <span>
           <StatusBadge status={TASK_STATE_MEANING[attention]}>{strings.tasks.state[attention]}</StatusBadge>
