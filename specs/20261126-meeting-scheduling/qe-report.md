@@ -1,5 +1,64 @@
 # QE report: meeting scheduling (specs/20261126-meeting-scheduling)
 
+## Round 3 — after the 2026-11-27 rebase
+
+Verified on `wt/sched-qe3`, first at `1b2ec048` (the rebased feature on origin/main `d865dec0`, 18 new upstream commits), then re-run
+on the fixed tree at `69b80e7f` (adds `3e5da7ca`, the fix below, and `69b80e7f`, the T1 spike script). Isolated Postgres
+`operai-sched-pg` (:5446), `DATABASE_URL` exported and `:5446` asserted before every bun command; fresh databases `q3_*`
+(`_test` suffix where the service appends it; `activities_test` for the activities-api scripts tests). No `:5435`, no env-file URL.
+
+### QE verdict: PASS (after one rebase defect, found and fixed)
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| Rebase-merge defect R3-D1 (`meetings-api/src/meetings/list.test.ts`) | none open | found at `1b2ec048`, FIXED by `3e5da7ca` (owner: orchestrator, rebase resolution); verified green at `69b80e7f` | ✓ (found-and-fixed) |
+| Conflict markers in tree | 0 | 0 (`git grep` of `<<<<<<<` / `>>>>>>>`) | ✓ |
+| meetings-api typecheck | 0 errors | `1b2ec048`: 1 error (`list.test.ts(488,1) TS1005 '}' expected`); `69b80e7f`: 0 | ✓ after fix |
+| meetings-api `bun test` | 0 fail | `1b2ec048`: 3549 pass, 2 fail, 1 error (the parse error of `list.test.ts`, whose 37 tests did not run, plus one timing flake "an outage retried by the runner…" while three suites shared the CPU). Same tree plus the one-line fix, run alone: 3587 pass, 0 fail. `69b80e7f`: 3635 pass, 30 skip, 0 fail (127 files) | ✓ |
+| `list.test.ts` static rule (list.routes.ts / rows.ts name none of `holds(`, `c.get("authz")`, `capabilities`, `callerOf`, `selfScoped`) | pass | passes with our T9/T10 edits; route on `jwtOnly`; the AC-6.1 and cancelled-filter tests pass | ✓ |
+| activities-api typecheck / test | 0 / 0 fail | 0 errors; 906 pass, 0 fail (36 files; `activities_test` present). Migrations apply in order: `20261126120000_task_due_reminder` then `20261126130000_scheduled_meetings`, no column or constraint clash (the due-reminder CHECK is on `dueReminderSentFor`, ours on the two meeting flags) | ✓ |
+| crm-api typecheck / test | 0 / 0 fail | 0 errors; 2464 pass, 4 skip, 1 fail = `offerDrafts.preview.test.ts` LETTERHEAD env test (E4) | ✓ (pre-existing: same failure on origin/main `d865dec0`, 2436 pass, 1 fail) |
+| projects-api typecheck / test | 0 / 0 fail | 0 errors; 1562 pass, 0 fail (invitees route on `hostAuthzMiddleware`, matrix test passes with the teams-based `hostVisible`) | ✓ |
+| auth typecheck / test | 0 / 0 fail | 0 errors; 1770 pass, 36 skip, 0 fail | ✓ |
+| accounting-api typecheck / test | 0 / 0 fail | 0 errors; 674 pass, 1 skip, 0 fail (refund-api deps installed) | ✓ |
+| hours-api typecheck / test | 0 / 0 fail | 0 errors; 1904 pass, 0 fail (first run hit a missing `q3_hours_test`: hours-api appends `_test`, a setup error of mine, not a defect) | ✓ |
+| operai-ui lint / typecheck / test | 0 / 0 / 0 fail | 0 / 0 / 426 pass (35 files) | ✓ |
+| meetings-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1764 pass (78 files) | ✓ |
+| crm-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1927 pass (103 files) | ✓ |
+| projects-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1148 pass + 2 expected-fail (56 files) | ✓ |
+| shell lint / build / test | 0 / ok / 0 fail | 0 / ok / 773 pass (47 files) | ✓ |
+| admin-ui lint / build / test | 0 / ok / 0 fail | 0 / ok / 1184 pass (65 files) | ✓ |
+| `mise run env:doctor` | all pass | all checks passed (both trees) | ✓ |
+| `mise run changeset:check` | OK | OK; 17 changesets matched, all package names valid | ✓ |
+| `bun scripts/check-shared-copies.ts` | in sync | 37 groups in sync | ✓ |
+| `playwright test --list` (shell) | lists, 0 error | 308 tests in 64 files; not run live (owner step) | ✓ |
+| Coverage / dependency audit | per repo config | none configured; the rebase changed no lockfile of ours | n/a |
+
+### Rebase resolutions checked
+
+| Area | Finding |
+|---|---|
+| meetings-api `list.test.ts` | R3-D1: the resolution spliced our "scheduled meetings in My meetings" describe into upstream's last `it("the route is on jwtOnly")`, dropping its `});` and the describe's `});`. Parse error: typecheck red, the file's tests silently not run. Fixed by `3e5da7ca` (3 lines). |
+| meetings-api `hosts/client.test.ts`, `list.routes.ts`, `rows.ts` | Clean: typecheck and tests pass; our edits add no forbidden word (`LIST_STATUSES`, three row fields). |
+| projects-api `meeting-host.routes.ts` | Invitees route uses `[jwtMiddleware, hostAuthzMiddleware]` like resolve; answers `closed` / `missing` / `none` / `via` from `projects:access` and the project row only. The teams-based `hostVisible` is a resolve-only concern (it needs a team read); invitees needs none. Consistent, tested. |
+| auth `index.ts`, `serviceClients.ts`, `systemRateLimits.ts` (+ tests), example env, env-doctor production template | `teams:read` kept on projects-api, `users.status.read` + `task-meetings.write` on meetings-api in `KNOWN_SERVICE_SCOPES`, `DOCUMENTED_CLIENT_SCOPES`, example env and production template; both routers mounted; limits merged. env:doctor and auth tests green. |
+| activities-api | Migration order ok (above). The due-reminder feature touches `type='task'` rows and its own column; our task-meeting tables and flags do not interact. |
+| projects-ui | `ProjectTaskItem` / `MyTasksPageRow` gone; T86 re-homed the line on `TaskBoard` (one lookup per board), `TaskCard` (next non-cancelled date-time hint), `TaskDrawer` (all lines, Cancelled, "Schedule meeting"). Tests pass. |
+| crm-ui | Pipeline on the library Board does not touch `ActivityItem` / `ScheduledMeetingLine`; 1927 tests pass. |
+| meetings-ui `NewMeetingPage.tsx` | Upstream's change there was prettier-only; our extraction into `meetingForm/` kept. Lint, build, 1764 tests pass. |
+| Specs | Base-spec amendments renumbered A21 to A29; no stale reference in `specs/20261126-meeting-scheduling`. |
+
+### Observations (no verdict impact)
+
+1. design.md of this feature still names `ProjectTaskItem` / `MyTasksPageRow` (line 12) and describes a row line; the built UI is the task board
+   (card hint, drawer lines). AC-6.6 and AC-6.7 are met through the drawer; the card hint omits a cancelled meeting by design.
+   Docs only (owner: designer).
+2. Database clean-up: a hook blocks the SQL that removes a database in this environment. Left on :5446 for the owner to remove:
+   `q3_meetings q3_crm q3_auth q3_acc q3_hours q3_hours_test q3_activities_test q3_projects_test activities_test q3b_crm`.
+   The base worktree used for the pre-existing proof was removed.
+3. Still OWNER-ONLY: live e2e, T63, owasp disposition, ADR acceptance (unchanged from round 2). owasp-reviewer: no new surface since round 2.
+
+
 Round 2 (re-verification after fix rounds 1 and 2, T71 to T82). Verified at `023ed8b6` (branch `wt/sched-qe2`, the integrated feature)
 on 2026-11-26 against spec.md (62 ACs, A1 to A10), plan.md (Test strategy, Amendments 1 to 6), design.md and tasks.md. Every number
 comes from a command run in this worktree on isolated Postgres (`operai-sched-pg`, :5446; no env-file DATABASE_URL, `:5446` asserted
