@@ -451,6 +451,9 @@ describe("the list reads no permission (static)", () => {
 
   it("the route is on jwtOnly", () => {
     expect(read("list.routes.ts")).toContain("middleware: jwtOnly,");
+  });
+});
+
 describe("scheduled meetings in My meetings (specs/20261126-meeting-scheduling AC-6.1)", () => {
   it("a scheduled row carries scheduled, plannedStart and plannedEnd; any other has the mark off and null times", async () => {
     const scheduled = await kit.seedScheduled({ creatorUserId: "alice", title: "Scheduled" });
