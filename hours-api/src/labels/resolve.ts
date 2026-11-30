@@ -36,6 +36,7 @@ import {
   type ActivityLabel,
   type EntityLabel,
   type MeetingDeal,
+  type MeetingLink,
   type MeetingProject,
   type Person,
   type SourceName,
@@ -129,38 +130,24 @@ const sendableIds = (hosts: OkHosts, listed: ReadonlySet<string>, pick: (host: M
   });
 
 /**
- * Every deal in ONE crm-api resolve (batches of its cap of 25 only beyond that): the deals a page's deal entries are on and the deals its
- * meetings are linked to go out together, each once, as the viewer. The resolve waits for the meetings' hosts, because it needs their deal
- * ids, but only when a meeting's deal was asked for.
+ * Every record of one kind in ONE resolve of its owner (batches of its cap of 25 only beyond that): the records a page's entries are on and the
+ * records its meetings are linked to go out together, each once, as the viewer — the deals to crm-api, the projects to projects-api
+ * (specs/20261112-project-hours D78). The resolve waits for the meetings' hosts, because it needs the ids `pick` reads from them, but only when a
+ * meeting's link was asked for (`listed` is not empty). `outcome` is `undefined` when nothing was asked.
  */
-async function resolveDealsAndLinks(
+async function resolveWithLinks<T>(
+  resolve: (authorization: string, ids: readonly string[]) => Promise<ResolveOutcome<T>>,
   authorization: string,
-  directDealIds: readonly string[],
+  directIds: readonly string[],
   hostsRead: Promise<MeetingHosts | undefined>,
-  meetingDealSet: ReadonlySet<string>,
-) {
-  const hosts = meetingDealSet.size > 0 ? await hostsRead : undefined;
-  const viaMeetings = hosts?.state === "ok" ? sendableIds(hosts, meetingDealSet, (host) => host.dealId) : [];
-  const asked = distinct([...directDealIds, ...viaMeetings]);
-  const deals = asked.length > 0 ? await resolveDeals(authorization, asked) : undefined;
-  return { deals, asked: new Set(asked) };
-}
-
-/**
- * The deals' twin for projects (specs/20261112-project-hours D78): the projects a page's entries are on and the ones its meetings are linked
- * to go to projects-api in ONE resolve, each once, as the viewer.
- */
-async function resolveProjectsAndLinks(
-  authorization: string,
-  directProjectIds: readonly string[],
-  hostsRead: Promise<MeetingHosts | undefined>,
-  meetingProjectSet: ReadonlySet<string>,
-) {
-  const hosts = meetingProjectSet.size > 0 ? await hostsRead : undefined;
-  const viaMeetings = hosts?.state === "ok" ? sendableIds(hosts, meetingProjectSet, (host) => host.projectId) : [];
-  const asked = distinct([...directProjectIds, ...viaMeetings]);
-  const projects = asked.length > 0 ? await resolveProjects(authorization, asked) : undefined;
-  return { projects, asked: new Set(asked) };
+  listed: ReadonlySet<string>,
+  pick: (host: MeetingHost) => string | null,
+): Promise<{ readonly outcome: ResolveOutcome<T> | undefined; readonly asked: ReadonlySet<string> }> {
+  const hosts = listed.size > 0 ? await hostsRead : undefined;
+  const viaMeetings = hosts?.state === "ok" ? sendableIds(hosts, listed, pick) : [];
+  const asked = distinct([...directIds, ...viaMeetings]);
+  const outcome = asked.length > 0 ? await resolve(authorization, asked) : undefined;
+  return { outcome, asked: new Set(asked) };
 }
 
 /**
@@ -184,12 +171,12 @@ export async function resolveLabels(authorization: string, needs: LabelNeeds): P
 
   // At once: no source waits for another, except crm-api and projects-api for the system route (they need the ids that
   // route answers). Each client fails soft and never throws, so one source cannot take the others down.
-  const [identities, meetings, activities, { deals, asked: askedDeals }, { projects, asked: askedProjectsAndLinks }] = await Promise.all([
+  const [identities, meetings, activities, { outcome: deals, asked: askedDeals }, { outcome: projects, asked: askedProjectsAndLinks }] = await Promise.all([
     userIds.length > 0 ? resolveIdentities(authorization, userIds) : new Map<string, Identity>(),
     meetingIds.length > 0 ? listMeetingsByIds(authorization, meetingIds) : undefined,
     activityIds.length > 0 ? listActivitiesByIds(authorization, activityIds) : undefined,
-    resolveDealsAndLinks(authorization, distinct(needs.dealIds), hostsRead, meetingDealSet),
-    resolveProjectsAndLinks(authorization, projectIds, hostsRead, meetingProjectSet),
+    resolveWithLinks(resolveDeals, authorization, distinct(needs.dealIds), hostsRead, meetingDealSet, (host) => host.dealId),
+    resolveWithLinks(resolveProjects, authorization, projectIds, hostsRead, meetingProjectSet, (host) => host.projectId),
   ]);
   const hosts = await hostsRead;
   // What was asked, so that a label for an id nobody listed is a loud error, not a quiet "hidden" or "gone".
@@ -265,7 +252,7 @@ export async function resolveLabels(authorization: string, needs: LabelNeeds): P
 }
 
 /**
- * The deal or the project a meeting's hours count for (`MeetingDeal` and `MeetingProject` are one shape). Its visibility is the viewer's access
+ * The deal or the project a meeting's hours count for (`MeetingDeal` and `MeetingProject` are both `MeetingLink`). Its visibility is the viewer's access
  * to the DEAL or PROJECT, whatever their access to the meeting (AC-4.10, AC-4.7): the id is returned only with `visible`, because the link was
  * read with hours-api's own credential and a viewer who cannot read the record must not learn which record it is. `pick` says which of the
  * host's two links is wanted; the meeting has one host, so the other is `none`.
@@ -277,7 +264,7 @@ function meetingLinkOf(
   meetingId: string,
   pick: (host: MeetingHost) => string | null,
   label: (id: string) => EntityLabel,
-): MeetingDeal & MeetingProject {
+): MeetingLink {
   if (hosts === undefined || !listed.has(meetingId)) return notAsked(`meeting ${kind}`, meetingId);
   if (hosts.state === "unavailable") return { state: "unknown" };
   // An id meetings-api does not know: the meeting no longer exists, so it is linked to nothing.

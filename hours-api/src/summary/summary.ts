@@ -22,6 +22,7 @@
 import { dealCondition, projectCondition } from "../entries/filters";
 import { dayDate } from "../entries/rules";
 import { resolveDeals } from "../clients/crm";
+import type { ResolveOutcome } from "../clients/owner";
 import { resolveProjects } from "../clients/projects";
 import { resolveLabels } from "../labels/resolve";
 import { db } from "../lib/db";
@@ -79,21 +80,26 @@ interface ReadRecord {
  * fact, plan § Deploy order) is nobody's: never a grant.
  */
 async function readRecord(record: SummaryRecord, authorization: string): Promise<ReadRecord> {
-  const unavailable = () => hostUnavailable(`The tool that owns this ${record.type} could not be asked whether you may read it, so its hours are not shown`);
-  if (record.type === "project") {
-    const outcome = await resolveProjects(authorization, [record.id]);
-    if (outcome.state === "unavailable") throw unavailable();
-    if (outcome.state === "not_reader") throw recordNotFound();
-    const item = outcome.items.get(record.id);
-    if (item === undefined || item.state === "missing") throw recordNotFound();
-    return { roleHolder: item.projectManagerId ?? null };
+  return record.type === "project"
+    ? readAt(resolveProjects, record, authorization, (project) => project.projectManagerId)
+    : readAt(resolveDeals, record, authorization, (deal) => deal.ownerUserId);
+}
+
+/** `readRecord` at one owner: `resolve` is projects-api's or crm-api's, `roleHolder` reads the role it states from the open record (plan D-P2). */
+async function readAt<Open extends { readonly state: "open" }>(
+  resolve: (authorization: string, ids: readonly string[]) => Promise<ResolveOutcome<{ readonly state: "missing" } | Open>>,
+  record: SummaryRecord,
+  authorization: string,
+  roleHolder: (open: Open) => string | null | undefined,
+): Promise<ReadRecord> {
+  const outcome = await resolve(authorization, [record.id]);
+  if (outcome.state === "unavailable") {
+    throw hostUnavailable(`The tool that owns this ${record.type} could not be asked whether you may read it, so its hours are not shown`);
   }
-  const outcome = await resolveDeals(authorization, [record.id]);
-  if (outcome.state === "unavailable") throw unavailable();
   if (outcome.state === "not_reader") throw recordNotFound();
   const item = outcome.items.get(record.id);
   if (item === undefined || item.state === "missing") throw recordNotFound();
-  return { roleHolder: item.ownerUserId ?? null };
+  return { roleHolder: roleHolder(item) ?? null };
 }
 
 // ─── Who sees the people ─────────────────────────────────────────────────────
