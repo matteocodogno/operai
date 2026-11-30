@@ -156,6 +156,13 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
     why: "the content-free `operai:time-entry-recorded` event's name and detail guard (ADR 20261116-record-hours-widget-through-the-host-extension-seam, amended 2026-11-26; plan D-P6); change both copies in one commit",
     mode: "whole",
   },
+  // The Europe/Zurich business day: hours-api records hours on it and projects-api derives an hour package's current period on
+  // it (specs/20261112-project-hours AC-1.1, AC-1.9), so the two must agree around midnight UTC.
+  {
+    name: "zurichDay",
+    files: ["hours-api/src/entries/today.ts", "projects-api/src/lib/businessDay.ts"],
+    why: "what \"today\" is in the business's calendar (Europe/Zurich, never UTC); a package's period and the entries in it must fall on the same day",
+  },
   {
     name: "manDays",
     files: ["crm-api/src/offers/scope.ts", "estimai-api/src/system/manDays.ts"],
