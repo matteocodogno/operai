@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Banner, Button, Card, LoadMore, PageHeader, SkeletonRows, StatePanel, VisuallyHidden } from '@operai/ui'
-import DealFilterUnavailable from '../components/DealFilterUnavailable'
-import type { HostFilterKind } from '../components/DealFilterUnavailable'
 import EntriesTable from '../components/EntriesTable'
 import ErrorBanner from '../components/ErrorBanner'
+import HostFilterUnavailable from '../components/HostFilterUnavailable'
 import HoursBanners from '../components/HoursBanners'
-import type { HoursBannersProps } from '../components/HoursBanners'
 import HoursExport from '../components/HoursExport'
 import HoursFilters from '../components/HoursFilters'
 import type { ListsView } from '../components/HoursFilters'
@@ -18,16 +16,19 @@ import { personOptions } from '../components/PersonFilterOptions'
 import TotalsCard from '../components/TotalsCard'
 import type { TotalsCardHandle, TotalsView } from '../components/TotalsCard'
 import { EVERYONE_GROUP_CHOICES } from '../components/TotalsCardRows'
+import { NO_BANNERS, groupingUnavailableOf, sameBanners } from '../lib/bannerNotes'
+import type { BannerNotes } from '../lib/bannerNotes'
 import { isCode, statusOf } from '../lib/errors'
 import type { HoursErrorCode } from '../lib/errors'
+import { blockingFilter, refusedMeetingsRead } from '../lib/hostFilter'
 import { getTimeLists, getTotals, listEntries } from '../lib/hoursApi'
 import type { EntryFilters } from '../lib/hoursApi'
 import type { EntriesPage, TimeEntryView } from '../lib/hoursApi.types'
 import { hasHiddenName, unavailableSources } from '../lib/names'
 import { rangeOf } from '../lib/period'
 import { useHoursAccess, useWaitedOut } from '../lib/permissions'
-import type { DealChoice, ProjectChoice } from '../lib/searchers'
 import { todayZurich } from '../lib/todayZurich'
+import { useHostFilter } from '../lib/useHostFilter'
 import { useHoursPages, useHoursQuery } from '../lib/useHoursQuery'
 import type { HoursQueryState } from '../lib/useHoursQuery'
 import { strings } from '../strings'
@@ -41,19 +42,6 @@ const totalsFailure = (error: unknown): string =>
 /** The words for a failed read of the entries, likewise. */
 const entriesFailure = (error: unknown): string =>
   statusOf(error) === null ? strings.common.networkError : strings.everyone.entries.error.body
-
-const NO_BANNERS: HoursBannersProps = {
-  sources: [],
-  dealGroupingUnavailable: false,
-  projectGroupingUnavailable: false,
-  hiddenNames: false,
-}
-
-const sameBanners = (a: HoursBannersProps, b: HoursBannersProps): boolean =>
-  a.sources.join() === b.sources.join() &&
-  a.dealGroupingUnavailable === b.dealGroupingUnavailable &&
-  a.projectGroupingUnavailable === b.projectGroupingUnavailable &&
-  a.hiddenNames === b.hiddenNames
 
 /** A read that came back with one of these refusals of hours-api. */
 const failedWith = (state: HoursQueryState<unknown>, ...codes: HoursErrorCode[]): boolean =>
@@ -143,8 +131,7 @@ function EveryoneHoursView() {
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as Search
   const requested = parseFilterSearch(search, 'everyone')
-  const [project, setProject] = useState<ProjectChoice | null>(null)
-  const [deal, setDeal] = useState<DealChoice | null>(null)
+  const { project, setProject, deal, setDeal, hostFilter, clearHostFilter } = useHostFilter()
   const [pickerKey, setPickerKey] = useState(0)
 
   // The categories and the two work-type lists, once, retired ones included (AC-3.4).
@@ -235,17 +222,11 @@ function EveryoneHoursView() {
   const firstPage = entries.first.status === 'loaded' ? entries.first.data : null
   const [exportRefusedFor, setExportRefusedFor] = useState<EntriesPage | null>(null)
   const exportRefused = firstPage !== null && exportRefusedFor === firstPage
-  // The same state for a project filter (specs/20261112-project-hours AC-4.8). Both depend on the one Meetings answer, so with
-  // both set the project's words show — the person is never told about a filter that is not set — and clearing it leaves the
-  // deal's refusal if the deal still triggers it.
-  const hostFilter: HostFilterKind | null = project !== null ? 'project' : deal !== null ? 'deal' : null
-  const blockedBy: HostFilterKind | null =
-    !refused &&
-    !authzDown &&
-    hostFilter !== null &&
-    (reads.some((read) => failedWith(read, 'host_unavailable')) || exportRefused)
-      ? hostFilter
-      : null
+  // The same state for a project filter (specs/20261112-project-hours AC-4.8), named by the filter that is set (`hostFilterOf`).
+  const blockedBy = blockingFilter(
+    hostFilter,
+    !refused && !authzDown && (reads.some(refusedMeetingsRead) || exportRefused),
+  )
   const blocked = blockedBy !== null
 
   const totalsCard = useRef<TotalsCardHandle>(null)
@@ -285,16 +266,14 @@ function EveryoneHoursView() {
   // The notes about names. They keep their last settled content while the next answers load, so the Filters
   // card below them does not jump under the pointer on every filter change; with no data (a banner in place
   // of the view) none.
-  const live: HoursBannersProps = {
+  const live: BannerNotes = {
     sources: unavailableSources(
       entries.first.status === 'loaded' ? entries.first.data.unavailable : undefined,
       ...entries.more.map((entriesPage) => entriesPage.unavailable),
       loadedTotals?.unavailable,
       loadedPeople?.unavailable,
     ),
-    dealGroupingUnavailable: state.group === 'deal' && (loadedTotals?.unavailable.includes('meeting-deals') ?? false),
-    projectGroupingUnavailable:
-      state.group === 'project' && (loadedTotals?.unavailable.includes('meeting-projects') ?? false),
+    groupingUnavailable: groupingUnavailableOf(state.group, loadedTotals),
     hiddenNames: hasHiddenName(loadedEntries, loadedTotals),
   }
   const [banners, setBanners] = useState(live)
@@ -316,17 +295,6 @@ function EveryoneHoursView() {
     setProject(null)
     setDeal(null)
     setPickerKey((current) => current + 1)
-  }
-
-  // "Clear the … filter" of the refusal: drops the filter the banner names and puts focus in its picker.
-  const clearHostFilter = () => {
-    if (blockedBy === 'project') {
-      setProject(null)
-      document.querySelector<HTMLElement>('[data-testid="hours-filter-project-input"]')?.focus()
-      return
-    }
-    setDeal(null)
-    document.querySelector<HTMLElement>('[data-testid="hours-filter-deal-input"]')?.focus()
   }
 
   const filtered = isFiltered(state, { project, deal })
@@ -369,7 +337,12 @@ function EveryoneHoursView() {
           {t.authUnavailable.body}
         </Banner>
       ) : blocked ? (
-        <DealFilterUnavailable ref={blocker} kind={blockedBy} onRetry={retryAll} onClear={clearHostFilter} />
+        <HostFilterUnavailable
+          ref={blocker}
+          kind={blockedBy}
+          onRetry={retryAll}
+          onClear={() => clearHostFilter(blockedBy)}
+        />
       ) : (
         <>
           <TotalsCard

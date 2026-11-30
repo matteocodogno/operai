@@ -12,15 +12,13 @@ import {
   formatDate,
   tabPanelProps,
 } from '@operai/ui'
-import DealFilterUnavailable from '../components/DealFilterUnavailable'
-import type { HostFilterKind } from '../components/DealFilterUnavailable'
 import DeleteEntryDialog from '../components/DeleteEntryDialog'
 import EntryDayList from '../components/EntryDayList'
 import EntryDialog from '../components/EntryDialog'
 import { entryIsGone } from '../components/EntryDialogModel'
 import ErrorBanner from '../components/ErrorBanner'
+import HostFilterUnavailable from '../components/HostFilterUnavailable'
 import HoursBanners from '../components/HoursBanners'
-import type { HoursBannersProps } from '../components/HoursBanners'
 import HoursExport from '../components/HoursExport'
 import HoursFilters from '../components/HoursFilters'
 import type { ListsView } from '../components/HoursFilters'
@@ -43,17 +41,19 @@ import TableCellDialog from '../components/TableCellDialog'
 import TableView from '../components/TableView'
 import type { TableViewHandle, TableViewState } from '../components/TableView'
 import { cellOf } from '../components/TableViewModel'
-import { isCode, statusOf } from '../lib/errors'
+import { NO_BANNERS, groupingUnavailableOf, sameBanners } from '../lib/bannerNotes'
+import type { BannerNotes } from '../lib/bannerNotes'
+import { statusOf } from '../lib/errors'
 import { readAllEntries } from '../lib/exportPages'
+import { blockingFilter, refusedMeetingsRead } from '../lib/hostFilter'
 import { createEntry, deleteEntry, getTimeLists, getTotals, listEntries, updateEntry } from '../lib/hoursApi'
 import type { EntryFilters } from '../lib/hoursApi'
 import type { EntriesPage, EntryInput, EntryPatch, TimeEntryView, TotalsAnswer } from '../lib/hoursApi.types'
 import { hasHiddenName, unavailableSources } from '../lib/names'
 import { rangeOf } from '../lib/period'
-import type { DealChoice, ProjectChoice } from '../lib/searchers'
 import { todayZurich } from '../lib/todayZurich'
+import { useHostFilter } from '../lib/useHostFilter'
 import { useHoursPages, useHoursQuery } from '../lib/useHoursQuery'
-import type { HoursQueryState } from '../lib/useHoursQuery'
 import { tableGrid } from '../lib/tableGrid'
 import type { TableGrid, TableGridRow } from '../lib/tableGrid'
 import { daysOf, firstDayOf, lastDayOf, switchTo } from '../lib/tablePeriod'
@@ -91,26 +91,6 @@ const readTable = async (filters: EntryFilters, period: TablePeriod, signal: Abo
 
 /** Prefix of the ids the view switch's tabs and its panel point at each other with. */
 const VIEW_ID = 'hours-view'
-
-const NO_BANNERS: HoursBannersProps = {
-  sources: [],
-  dealGroupingUnavailable: false,
-  projectGroupingUnavailable: false,
-  hiddenNames: false,
-}
-
-const sameBanners = (a: HoursBannersProps, b: HoursBannersProps): boolean =>
-  a.sources.join() === b.sources.join() &&
-  a.dealGroupingUnavailable === b.dealGroupingUnavailable &&
-  a.projectGroupingUnavailable === b.projectGroupingUnavailable &&
-  a.hiddenNames === b.hiddenNames
-
-/**
- * Meetings cannot say which meetings belong to the filtered deal (AC-4.11) or project (specs/20261112-project-hours
- * AC-4.8): the refusal that turns into one state.
- */
-const refusedMeetingsRead = (state: HoursQueryState<unknown>): boolean =>
-  state.status === 'error' && isCode(state.error, 'host_unavailable')
 
 /** The `groupBy=day` answer as day → minutes: the figure beside each day's heading, never a client sum. */
 const dayTotalsOf = (answer: TotalsAnswer): ReadonlyMap<string, number> =>
@@ -162,8 +142,7 @@ export default function MyHoursPage() {
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as Search
   const requested = parseFilterSearch(search)
-  const [project, setProject] = useState<ProjectChoice | null>(null)
-  const [deal, setDeal] = useState<DealChoice | null>(null)
+  const { project, setProject, deal, setDeal, hostFilter, clearHostFilter } = useHostFilter()
   const [pickerKey, setPickerKey] = useState(0)
 
   // The categories and the two work-type lists, once, retired ones included (AC-3.4).
@@ -252,19 +231,15 @@ export default function MyHoursPage() {
   const firstPage = entries.first.status === 'loaded' ? entries.first.data : null
   const [exportRefusedFor, setExportRefusedFor] = useState<EntriesPage | null>(null)
   const exportRefused = firstPage !== null && exportRefusedFor === firstPage
-  // The same state for a project filter (specs/20261112-project-hours AC-4.8). Both depend on the one Meetings answer, so with
-  // both set the project's words show — the person is never told about a filter that is not set — and clearing it leaves the
-  // deal's refusal if the deal still triggers it.
-  const hostFilter: HostFilterKind | null = project !== null ? 'project' : deal !== null ? 'deal' : null
-  const blockedBy: HostFilterKind | null =
-    hostFilter !== null &&
-    (refusedMeetingsRead(entries.first) ||
+  // The same state for a project filter (specs/20261112-project-hours AC-4.8), named by the filter that is set (`hostFilterOf`).
+  const blockedBy = blockingFilter(
+    hostFilter,
+    refusedMeetingsRead(entries.first) ||
       refusedMeetingsRead(totals.state) ||
       refusedMeetingsRead(days.state) ||
       refusedMeetingsRead(tableRead.state) ||
-      exportRefused)
-      ? hostFilter
-      : null
+      exportRefused,
+  )
   const blocked = blockedBy !== null
 
   const totalsCard = useRef<TotalsCardHandle>(null)
@@ -321,11 +296,10 @@ export default function MyHoursPage() {
   // The notes about names. They keep their last settled content while the next answers load, so the Filters
   // card below them does not jump under the pointer on every filter change; with no data (blocked) none.
   // In the table view they are what the walk of the period found: the sources it could not ask, and names it may not show.
-  const live: HoursBannersProps = tableShown
+  const live: BannerNotes = tableShown
     ? {
         sources: loadedTable?.unavailable ?? [],
-        dealGroupingUnavailable: false,
-        projectGroupingUnavailable: false,
+        groupingUnavailable: null,
         hiddenNames: hasHiddenName(loadedTable?.items ?? []),
       }
     : {
@@ -335,14 +309,11 @@ export default function MyHoursPage() {
           loadedTotals?.unavailable,
           loadedDays?.unavailable,
         ),
-        dealGroupingUnavailable:
-          state.group === 'deal' && (loadedTotals?.unavailable.includes('meeting-deals') ?? false),
-        projectGroupingUnavailable:
-          state.group === 'project' && (loadedTotals?.unavailable.includes('meeting-projects') ?? false),
+        groupingUnavailable: groupingUnavailableOf(state.group, loadedTotals),
         hiddenNames: hasHiddenName(loadedEntries, loadedTotals),
       }
   // The last settled notes, kept of the view they were read for: the other view's are not this view's.
-  const [shownBanners, setBanners] = useState<{ view: MyHoursView; props: HoursBannersProps }>({ view, props: live })
+  const [shownBanners, setBanners] = useState<{ view: MyHoursView; props: BannerNotes }>({ view, props: live })
   if (!reading && (shownBanners.view !== view || !sameBanners(shownBanners.props, live)))
     setBanners({ view, props: live })
   const banners = shownBanners.view === view ? shownBanners.props : NO_BANNERS
@@ -379,17 +350,6 @@ export default function MyHoursPage() {
     setProject(null)
     setDeal(null)
     setPickerKey((current) => current + 1)
-  }
-
-  // "Clear the … filter" of the refusal: drops the filter the banner names and puts focus in its picker.
-  const clearHostFilter = () => {
-    if (blockedBy === 'project') {
-      setProject(null)
-      document.querySelector<HTMLElement>('[data-testid="hours-filter-project-input"]')?.focus()
-      return
-    }
-    setDeal(null)
-    document.querySelector<HTMLElement>('[data-testid="hours-filter-deal-input"]')?.focus()
   }
 
   const filtered = isFiltered(state, { project, deal }, view)
@@ -551,7 +511,14 @@ export default function MyHoursPage() {
   const tableState: TableViewState = blocked
     ? {
         status: 'replaced',
-        content: <DealFilterUnavailable ref={blocker} kind={blockedBy} onRetry={retryAll} onClear={clearHostFilter} />,
+        content: (
+          <HostFilterUnavailable
+            ref={blocker}
+            kind={blockedBy}
+            onRetry={retryAll}
+            onClear={() => clearHostFilter(blockedBy)}
+          />
+        ),
       }
     : tableRead.state.status === 'loaded'
       ? { status: 'loaded', grid: tableRead.state.data.grid }
@@ -637,7 +604,12 @@ export default function MyHoursPage() {
             onOpenCell={(row, day) => setOpenCell({ rowKey: row.key, day, tableKey })}
           />
         ) : blocked ? (
-          <DealFilterUnavailable ref={blocker} kind={blockedBy} onRetry={retryAll} onClear={clearHostFilter} />
+          <HostFilterUnavailable
+            ref={blocker}
+            kind={blockedBy}
+            onRetry={retryAll}
+            onClear={() => clearHostFilter(blockedBy)}
+          />
         ) : (
           <>
             <TotalsCard

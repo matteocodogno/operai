@@ -12,8 +12,8 @@
  */
 import { formatMonth } from '@operai/ui'
 import type { TotalsGroup } from '../lib/hoursApi.types'
+import { personName } from '../lib/personName'
 import { strings } from '../strings'
-import { personName } from './PersonFilterOptions'
 
 /** The groupings My hours offers. Day only labels the entries, and Person is Everyone's hours' (below). */
 export const GROUP_CHOICES = ['project', 'deal', 'category', 'month'] as const

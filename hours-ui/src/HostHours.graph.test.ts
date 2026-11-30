@@ -3,8 +3,9 @@
  * rule): a host page (the project page, the deal page) loads this one module for its Hours card, so it must stay the total, the disclosure
  * and the two tables, and never drag in My hours' pages, the router or `exceljs` (which belong to the export, behind its own lazy import).
  * `rg -l exceljs dist/` after a build is the end-to-end check; this is the one that runs in `pnpm test`: it follows every STATIC import from
- * `src/HostHours.tsx` (a dynamic `import()` is its own chunk and is not followed; a type-only import is erased) and fails the moment a heavy
- * module becomes reachable.
+ * `src/HostHours.tsx` (a dynamic `import()` is its own chunk and is not followed; a type-only import is erased) and fails the moment a module
+ * outside its allowlist becomes reachable — a positive rule, so a new import is a decision taken in the list below, never the side effect of
+ * a refactor elsewhere (AGENTS.md: `hoursApi`, its strings, `@operai/ui` and the entry list's `Duration`).
  *
  * It also keeps the router out: the panel renders in the host's tree, where hours-ui's router does not exist, so a `useNavigate` or a `Link`
  * inside it would throw there.
@@ -74,16 +75,51 @@ describe('staticImportsOf (the scanner itself can fail)', () => {
   })
 })
 
+/**
+ * Every file of `src/` `./HostHours` may load, each for a reason: the panel and its model; the API client and the error it throws; the
+ * entry list's `Duration` and what `EntryRow.tsx` is made of (its badge and the name rules it reads); a person's name; the event of a save.
+ * The strings catalog is allowed whole (`strings.ts` and its parts in `strings/`), because it is one module split by screen.
+ */
+const ALLOWED_FILES: readonly string[] = [
+  'HostHours.tsx',
+  'HostHoursModel.ts',
+  path.join('components', 'EntryRow.tsx'),
+  path.join('components', 'FromMeetingBadge.tsx'),
+  path.join('lib', 'errors.ts'),
+  path.join('lib', 'fromMeetingMark.ts'),
+  path.join('lib', 'hoursApi.ts'),
+  path.join('lib', 'meetingProject.ts'),
+  path.join('lib', 'names.ts'),
+  path.join('lib', 'personName.ts'),
+  path.join('lib', 'timeEntryRecordedEvent.ts'),
+  'strings.ts',
+]
+
+/** The strings catalog's parts, allowed by place: `strings/<screen>.ts`. */
+const isCatalogPart = (file: string): boolean => path.dirname(file) === 'strings' && path.extname(file) === '.ts'
+
+/** Every package it may load: React, the design system the shell shares, and the shell's session (for `apiFetch`). */
+const ALLOWED_PACKAGES: readonly string[] = ['@operai/ui', 'react', 'shell/session']
+
 describe('what ./HostHours loads (plan § Components hours-ui (a))', () => {
   const { files, packages } = reachableFrom(ENTRY)
 
-  it('reaches the model, the API client, the entry list’s duration, the event and the strings it is made of (the walk is not silently empty)', () => {
+  it('reaches no file of `src/` outside its allowlist', () => {
+    expect(files.filter((file) => !ALLOWED_FILES.includes(file) && !isCatalogPart(file))).toEqual([])
+  })
+
+  it('imports no package outside its allowlist', () => {
+    expect(packages.filter((name) => !ALLOWED_PACKAGES.includes(name))).toEqual([])
+  })
+
+  it('reaches the model, the API client, the entry list’s duration, a person’s name, the event and the strings it is made of (the walk is not silently empty)', () => {
     expect(files).toEqual(
       expect.arrayContaining([
         'HostHours.tsx',
         'HostHoursModel.ts',
         path.join('components', 'EntryRow.tsx'),
         path.join('lib', 'hoursApi.ts'),
+        path.join('lib', 'personName.ts'),
         path.join('lib', 'timeEntryRecordedEvent.ts'),
         'strings.ts',
       ]),

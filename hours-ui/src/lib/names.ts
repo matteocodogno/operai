@@ -8,7 +8,14 @@
  * wrongly sent one with a hidden record cannot make the screen show it. No function here returns an id.
  */
 import { strings } from '../strings'
-import type { EntryOn, TimeEntryView, TotalsAnswer, Unavailable, UnavailableSource } from './hoursApi.types'
+import type {
+  EntryOn,
+  MeetingLink,
+  TimeEntryView,
+  TotalsAnswer,
+  Unavailable,
+  UnavailableSource,
+} from './hoursApi.types'
 import { meetingProjectOf } from './meetingProject'
 
 /** A name to show, and the link it opens — only a visible name has one. */
@@ -109,13 +116,14 @@ export const onPhrase = (on: EntryOn): string => {
 
 const isHidden = (visibility: string) => visibility === 'hidden'
 
+/** A meeting's deal or project that is linked and that the viewer may not read. */
+const isHiddenLink = (link: MeetingLink): boolean => link.state === 'linked' && isHidden(link.visibility)
+
 const entryHasHiddenName = (entry: TimeEntryView): boolean => {
   const { on } = entry
-  const project = on.type === 'meeting' ? meetingProjectOf(on) : null
   return (
     (on.type !== 'none' && isHidden(on.visibility)) ||
-    (on.type === 'meeting' && on.deal.state === 'linked' && isHidden(on.deal.visibility)) ||
-    (project !== null && project.state === 'linked' && isHidden(project.visibility)) ||
+    (on.type === 'meeting' && (isHiddenLink(on.deal) || isHiddenLink(meetingProjectOf(on)))) ||
     (entry.activity !== null && isHidden(entry.activity.visibility))
   )
 }

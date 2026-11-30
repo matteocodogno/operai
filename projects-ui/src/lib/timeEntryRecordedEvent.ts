@@ -38,3 +38,20 @@ export function isTimeEntryRecordedDetail(value: unknown): value is TimeEntryRec
   if (typeof on !== 'string' || !KINDS.includes(on) || typeof targetId !== 'string') return false
   return on === 'none' ? targetId === '' : targetId.trim() !== ''
 }
+
+/**
+ * Listen for a save on ONE target while a panel is mounted: `onRecorded` runs only when the event passes the guard and names
+ * exactly that target (`on` and `targetId`); anything else is ignored, and nothing is taken from the event. Returns the function
+ * that stops listening, an effect's cleanup.
+ */
+export function onTimeEntryRecorded(
+  target: { on: 'project' | 'deal'; targetId: string },
+  onRecorded: () => void,
+): () => void {
+  const listener = (event: Event) => {
+    const detail = (event as CustomEvent<unknown>).detail
+    if (isTimeEntryRecordedDetail(detail) && detail.on === target.on && detail.targetId === target.targetId) onRecorded()
+  }
+  window.addEventListener(TIME_ENTRY_RECORDED, listener)
+  return () => window.removeEventListener(TIME_ENTRY_RECORDED, listener)
+}

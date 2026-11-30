@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * DealFilterUnavailable — the one banner that replaces Totals and Entries while Meetings cannot say which
+ * HostFilterUnavailable — the one banner that replaces Totals and Entries while Meetings cannot say which
  * meetings belong to the filtered deal (specs/20261112-time-tracking T25; AC-4.11; design S1 "Deal filter
  * unavailable") or to the filtered project (specs/20261112-project-hours T12; AC-4.8; design S4: the same banner,
  * `kind: 'deal' | 'project'` picks the words and the test ids). An alert announced where it appears; it never takes
@@ -14,15 +14,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { strings } from '../strings'
-import DealFilterUnavailable from './DealFilterUnavailable'
+import HostFilterUnavailable from './HostFilterUnavailable'
 
 afterEach(() => cleanup())
 
 const t = strings.entries.dealFilterUnavailable
 
-describe('DealFilterUnavailable (AC-4.11)', () => {
+describe('HostFilterUnavailable for a deal filter (AC-4.11)', () => {
   it('is an alert titled "Hours on this deal can\'t be shown right now" that says nothing is shown until it can be', () => {
-    render(<DealFilterUnavailable kind="deal" onRetry={vi.fn()} onClear={vi.fn()} />)
+    render(<HostFilterUnavailable kind="deal" onRetry={vi.fn()} onClear={vi.fn()} />)
 
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain(t.title)
@@ -35,7 +35,7 @@ describe('DealFilterUnavailable (AC-4.11)', () => {
   it('offers Retry and "Clear the deal filter" as buttons with visible text', async () => {
     const onRetry = vi.fn()
     const onClear = vi.fn()
-    render(<DealFilterUnavailable kind="deal" onRetry={onRetry} onClear={onClear} />)
+    render(<HostFilterUnavailable kind="deal" onRetry={onRetry} onClear={onClear} />)
 
     await userEvent.click(screen.getByRole('button', { name: strings.common.retry }))
     expect(onRetry).toHaveBeenCalledTimes(1)
@@ -47,13 +47,13 @@ describe('DealFilterUnavailable (AC-4.11)', () => {
   })
 
   it('does not take focus when it appears', () => {
-    render(<DealFilterUnavailable kind="deal" onRetry={vi.fn()} onClear={vi.fn()} />)
+    render(<HostFilterUnavailable kind="deal" onRetry={vi.fn()} onClear={vi.fn()} />)
     expect(document.activeElement).toBe(document.body)
   })
 
   it('can be focused by the page: it is the alert itself, reachable by `ref` but not a tab stop', () => {
     const ref = createRef<HTMLDivElement>()
-    render(<DealFilterUnavailable kind="deal" ref={ref} onRetry={vi.fn()} onClear={vi.fn()} />)
+    render(<HostFilterUnavailable kind="deal" ref={ref} onRetry={vi.fn()} onClear={vi.fn()} />)
 
     expect(ref.current).toBe(screen.getByRole('alert'))
     expect(ref.current!.getAttribute('tabindex')).toBe('-1')
@@ -66,7 +66,7 @@ const p = strings.entries.projectFilterUnavailable
 
 describe('the same banner for a project filter (AC-4.8)', () => {
   it('is an alert titled "Hours on this project can\'t be shown right now" that says nothing is shown until it can be', () => {
-    render(<DealFilterUnavailable kind="project" onRetry={vi.fn()} onClear={vi.fn()} />)
+    render(<HostFilterUnavailable kind="project" onRetry={vi.fn()} onClear={vi.fn()} />)
 
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain(p.title)
@@ -81,7 +81,7 @@ describe('the same banner for a project filter (AC-4.8)', () => {
   it('offers Retry and "Clear the project filter" as buttons, and calls the page for each', async () => {
     const onRetry = vi.fn()
     const onClear = vi.fn()
-    render(<DealFilterUnavailable kind="project" onRetry={onRetry} onClear={onClear} />)
+    render(<HostFilterUnavailable kind="project" onRetry={onRetry} onClear={onClear} />)
 
     await userEvent.click(screen.getByRole('button', { name: strings.common.retry }))
     expect(onRetry).toHaveBeenCalledTimes(1)
@@ -93,14 +93,14 @@ describe('the same banner for a project filter (AC-4.8)', () => {
   })
 
   it('has its own test ids, and the deal’s keep theirs', () => {
-    const { unmount } = render(<DealFilterUnavailable kind="project" onRetry={vi.fn()} onClear={vi.fn()} />)
+    const { unmount } = render(<HostFilterUnavailable kind="project" onRetry={vi.fn()} onClear={vi.fn()} />)
     expect(screen.getByTestId('hours-project-filter-unavailable')).not.toBeNull()
     expect(screen.getByTestId('hours-project-filter-unavailable-retry')).not.toBeNull()
     expect(screen.getByTestId('hours-project-filter-unavailable-clear')).not.toBeNull()
     expect(screen.queryByTestId('hours-deal-filter-unavailable')).toBeNull()
     unmount()
 
-    render(<DealFilterUnavailable kind="deal" onRetry={vi.fn()} onClear={vi.fn()} />)
+    render(<HostFilterUnavailable kind="deal" onRetry={vi.fn()} onClear={vi.fn()} />)
     expect(screen.getByTestId('hours-deal-filter-unavailable')).not.toBeNull()
     expect(screen.getByTestId('hours-deal-filter-unavailable-retry')).not.toBeNull()
     expect(screen.getByTestId('hours-deal-filter-unavailable-clear')).not.toBeNull()
@@ -109,7 +109,7 @@ describe('the same banner for a project filter (AC-4.8)', () => {
 
   it('does not take focus when it appears, and can be focused by the page through `ref`', () => {
     const ref = createRef<HTMLDivElement>()
-    render(<DealFilterUnavailable kind="project" ref={ref} onRetry={vi.fn()} onClear={vi.fn()} />)
+    render(<HostFilterUnavailable kind="project" ref={ref} onRetry={vi.fn()} onClear={vi.fn()} />)
 
     expect(document.activeElement).toBe(document.body)
     expect(ref.current).toBe(screen.getByRole('alert'))

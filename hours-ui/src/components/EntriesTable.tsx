@@ -3,9 +3,9 @@ import type { DataTableColumn } from '@operai/ui'
 import { showsFromMeetingMark } from '../lib/fromMeetingMark'
 import type { TimeEntryView } from '../lib/hoursApi.types'
 import { activityLine, countsForDealLine, countsForProjectLine, rowName } from '../lib/names'
+import { personName } from '../lib/personName'
 import { strings } from '../strings'
 import FromMeetingBadge from './FromMeetingBadge'
-import { personName } from './PersonFilterOptions'
 
 export type EntriesTableProps = {
   /** The entries loaded so far, in the server's order (newest day first); never re-sorted here. */

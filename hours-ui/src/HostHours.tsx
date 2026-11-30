@@ -7,7 +7,7 @@ import { checkProps, isSummaryAnswer, notesOf, personRows, workTypeRows } from '
 import type { BreakdownRow, HostHoursProps } from './HostHoursModel'
 import { getSummary } from './lib/hoursApi'
 import type { SummaryAnswer } from './lib/hoursApi.types'
-import { TIME_ENTRY_RECORDED, isTimeEntryRecordedDetail } from './lib/timeEntryRecordedEvent'
+import { onTimeEntryRecorded } from './lib/timeEntryRecordedEvent'
 import { strings } from './strings'
 
 export type { HostHoursProps } from './HostHoursModel'
@@ -74,17 +74,9 @@ function Panel({ on, targetId }: HostHoursProps) {
     return () => controller.abort()
   }, [on, targetId, attempt])
 
-  useEffect(() => {
-    const onRecorded = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail
-      if (isTimeEntryRecordedDetail(detail) && detail.on === on && detail.targetId === targetId) {
-        // Not a `loading`: what is on screen stays until the new answer replaces it. Several events in one turn batch into one attempt.
-        setAttempt((current) => current + 1)
-      }
-    }
-    window.addEventListener(TIME_ENTRY_RECORDED, onRecorded)
-    return () => window.removeEventListener(TIME_ENTRY_RECORDED, onRecorded)
-  }, [on, targetId])
+  // A save on this record (an event that passes the guard and names exactly `on` and `targetId`) reads it again. Not a `loading`: what
+  // is on screen stays until the new answer replaces it. Several events in one turn batch into one attempt.
+  useEffect(() => onTimeEntryRecorded({ on, targetId }, () => setAttempt((current) => current + 1)), [on, targetId])
 
   useEffect(() => {
     if (read.status === 'loading' || !focusWhenAnswered.current) return

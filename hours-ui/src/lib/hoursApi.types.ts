@@ -12,27 +12,22 @@ export type Person = { id: string; name: string | null; status: 'active' | 'dele
 export type Visibility = 'visible' | 'hidden' | 'unavailable'
 
 /**
- * The deal a meeting entry's hours count for (AC-2.6, AC-4.5), read live on every request and never
- * stored. The id and the name come only with `visible`: a viewer who cannot read the deal must not
- * learn which deal a meeting is linked to (ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route § 6).
+ * The record a meeting entry's hours count for — its deal or its project — read live from the meeting's host on every request and
+ * never stored. The id and the name come only with `visible`: a viewer who cannot read the record must learn neither which record a
+ * meeting is linked to nor its name (ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route § 6; D44). A meeting has
+ * one host, so at most one of its `deal` and `project` is `linked`.
  */
-export type MeetingDeal =
+export type MeetingLink =
   | { state: 'linked'; visibility: 'visible'; id: string; label: string; href: string }
   | { state: 'linked'; visibility: 'hidden' | 'unavailable' }
   | { state: 'none' }
   | { state: 'unknown' }
 
-/**
- * The project a meeting entry's hours count for (specs/20261112-project-hours AC-4.4–4.7, plan § API contracts "`MeetingProject`"): the
- * deal's union with a project's id, label and href, read live from the meeting's host on every request and never stored. The id and
- * the name come only with `visible`, so a viewer who cannot read the project learns neither which project a meeting is linked to nor
- * its name (D44, as `MeetingDeal`). A meeting has one host, so at most one of its `deal` and `project` is `linked`.
- */
-export type MeetingProject =
-  | { state: 'linked'; visibility: 'visible'; id: string; label: string; href: string }
-  | { state: 'linked'; visibility: 'hidden' | 'unavailable' }
-  | { state: 'none' }
-  | { state: 'unknown' }
+/** The deal a meeting entry's hours count for (AC-2.6, AC-4.5). */
+export type MeetingDeal = MeetingLink
+
+/** The project a meeting entry's hours count for (specs/20261112-project-hours AC-4.4–4.7, plan § API contracts "`MeetingProject`"). */
+export type MeetingProject = MeetingLink
 
 /**
  * A project, deal or meeting an entry is on. `id` is `null` on an entry that is not the viewer's own unless

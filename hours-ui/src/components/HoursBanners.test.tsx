@@ -20,8 +20,7 @@ const n = strings.names
 
 const none: HoursBannersProps = {
   sources: [],
-  dealGroupingUnavailable: false,
-  projectGroupingUnavailable: false,
+  groupingUnavailable: null,
   hiddenNames: false,
 }
 
@@ -57,7 +56,7 @@ describe('HoursBanners', () => {
 
   describe('grouping by deal while the meeting → deal link did not answer', () => {
     it('adds a polite warning that the meeting hours are in one separate row and the total is unchanged', () => {
-      render(<HoursBanners {...none} sources={['meeting-deals']} dealGroupingUnavailable />)
+      render(<HoursBanners {...none} sources={['meeting-deals']} groupingUnavailable="deal" />)
 
       const warning = screen.getByTestId('hours-banner-deal-grouping')
       expect(warning.textContent).toContain(e.banners.dealGrouping)
@@ -78,7 +77,7 @@ describe('HoursBanners', () => {
 
   describe('grouping by project while the meeting → project link did not answer (specs/20261112-project-hours AC-4.10)', () => {
     it('adds the deal grouping’s twin: a polite warning that the meeting hours are in one separate row and the total is unchanged', () => {
-      render(<HoursBanners {...none} sources={['meeting-projects']} projectGroupingUnavailable />)
+      render(<HoursBanners {...none} sources={['meeting-projects']} groupingUnavailable="project" />)
 
       const warning = screen.getByTestId('hours-banner-project-grouping')
       expect(warning.textContent).toContain(e.banners.projectGrouping)
@@ -99,7 +98,7 @@ describe('HoursBanners', () => {
     })
 
     it('alone is enough to show the notes block: nothing else need be set', () => {
-      render(<HoursBanners {...none} projectGroupingUnavailable />)
+      render(<HoursBanners {...none} groupingUnavailable="project" />)
       expect(screen.getByTestId('hours-banner-project-grouping')).not.toBeNull()
     })
   })
@@ -130,7 +129,7 @@ describe('HoursBanners', () => {
   })
 
   it('shows the three in a fixed order: names missing, deal grouping, names not visible', () => {
-    render(<HoursBanners {...none} sources={['crm', 'meeting-deals']} dealGroupingUnavailable hiddenNames />)
+    render(<HoursBanners {...none} sources={['crm', 'meeting-deals']} groupingUnavailable="deal" hiddenNames />)
     expect(screen.getAllByTestId(/^hours-banner-/).map((banner) => banner.getAttribute('data-testid'))).toEqual([
       'hours-banner-unavailable',
       'hours-banner-deal-grouping',
@@ -139,14 +138,7 @@ describe('HoursBanners', () => {
   })
 
   it('puts the project grouping note where the deal one is: after the names missing, before the names not visible', () => {
-    render(
-      <HoursBanners
-        sources={['meeting-projects']}
-        dealGroupingUnavailable={false}
-        projectGroupingUnavailable
-        hiddenNames
-      />,
-    )
+    render(<HoursBanners sources={['meeting-projects']} groupingUnavailable="project" hiddenNames />)
     expect(screen.getAllByTestId(/^hours-banner-/).map((banner) => banner.getAttribute('data-testid'))).toEqual([
       'hours-banner-unavailable',
       'hours-banner-project-grouping',

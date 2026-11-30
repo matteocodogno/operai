@@ -3,8 +3,8 @@
  * T13; plan § API contracts "`hours/HostHours`", `SummaryAnswer`; design S3). A component file may export only components
  * (`react-refresh`), so this is its sibling.
  */
-import { personName } from './components/PersonFilterOptions'
 import type { SummaryAnswer, TotalsGroup } from './lib/hoursApi.types'
+import { personName } from './lib/personName'
 import { strings } from './strings'
 
 /**
