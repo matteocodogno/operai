@@ -259,6 +259,11 @@ const shareOf = (
   }
 }
 
+/** A closed or cancelled project says no state and no date signal (AC-5.26, D93): its work is over, nothing is at stake. */
+function saysSignals(projectState: ProjectState): boolean {
+  return projectState !== 'closed' && projectState !== 'cancelled'
+}
+
 /** The level of a state (D87): close to the limit is the milder, over the graver, on track has none. */
 export function levelOfState(state: ConsumptionState): Level | null {
   return state === 'on_track' ? null : state === 'close_to_limit' ? 'milder' : 'graver'
@@ -324,7 +329,7 @@ export function consumptionOf(
   // An absent day is read as one `elapsedPercentOf` cannot use: no time elapsed, never the browser's own day (AC-5.29).
   const asOf = terms?.asOf ?? ''
   // A closed or cancelled project says no state (AC-5.26); a package past its expiry says none either (AC-5.25).
-  const projectSaysState = projectState !== 'closed' && projectState !== 'cancelled'
+  const projectSaysState = saysSignals(projectState)
   switch (sold.kind) {
     case 'none':
       return { variant: 'none' }
@@ -426,7 +431,7 @@ function signalOf(which: DateSignal['which'], date: string, today: number): Date
  * (an older projects-api, R10): the browser's own day is never used (AC-5.29).
  */
 export function dateSignalsOf(terms: Terms | null, projectState: ProjectState): DateSignal[] {
-  if (terms === null || projectState === 'closed' || projectState === 'cancelled') return []
+  if (terms === null || !saysSignals(projectState)) return []
   const today = dayNumberOf(terms.asOf ?? '')
   if (today === null) return []
   const candidates: [DateSignal['which'], string | null][] = [

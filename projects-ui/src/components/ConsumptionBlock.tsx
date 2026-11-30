@@ -1,24 +1,15 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode, Ref } from 'react'
-import {
-  Banner,
-  FactList,
-  Icon,
-  StatusBadge,
-  VisuallyHidden,
-  cx,
-  formatDate,
-  formatDuration,
-  formatNumber,
-} from '@operai/ui'
+import { Banner, FactList, Icon, VisuallyHidden, cx, formatDate, formatDuration, formatNumber } from '@operai/ui'
 import type { Fact, IconName } from '@operai/ui'
 import { useResource } from '../hooks/useResource'
-import { consumptionOf, dateSignalsOf, hasConsumptionBlock, summaryRequestOf } from '../lib/consumption'
+import { consumptionOf, dateSignalsOf, hasConsumptionBlock, levelOfState, summaryRequestOf } from '../lib/consumption'
 import type { Consumption, ConsumptionState, DateSignal, Level, Share } from '../lib/consumption'
 import { getHoursSummary } from '../lib/hoursApi'
-import { TIME_ENTRY_RECORDED, isTimeEntryRecordedDetail } from '../lib/timeEntryRecordedEvent'
+import { onTimeEntryRecorded } from '../lib/timeEntryRecordedEvent'
 import type { ProjectState, Terms } from '../lib/types'
 import { strings } from '../strings'
+import { PackageExpiredBadge } from './Badges'
 import ConsumptionBar from './ConsumptionBar'
 import { Loading } from './LoadState'
 
@@ -27,7 +18,12 @@ type Drawn = Exclude<Consumption, { variant: 'none' } | { variant: 'unavailable'
 /** A comparison: the variants that carry a share (a package that has not started has none, AC-5.4). */
 type Compared = Extract<Drawn, { share: Share | null }>
 
-/** A duration of whole minutes: the short text for the eye, the spoken one for the reader (as hours-ui's `Duration`). */
+/**
+ * A duration of whole minutes: the short text for the eye, the spoken one for the reader. It is `@operai/ui`'s `Duration`,
+ * which this release adds to the library; a remote uses a new library export only once the live shell carries it (ADR
+ * 20261114-operai-ui-shared-singleton-provided-by-the-shell: `import: false`, no fallback), and a push builds the shell and
+ * projects-ui in no fixed order, so the follow-up push after the shell is live replaces this with the library's import.
+ */
 function Duration({ minutes }: { minutes: number }) {
   return (
     <span className="font-mono">
@@ -102,9 +98,7 @@ function factsOf(drawn: Drawn): { items: Fact[]; note: string | null } {
                 {drawn.ended && (
                   <>
                     {' '}
-                    <StatusBadge status="voided" data-testid="project-hours-consumption-expired">
-                      {t.expired}
-                    </StatusBadge>
+                    <PackageExpiredBadge testId="project-hours-consumption-expired" />
                   </>
                 )}
               </>
@@ -165,16 +159,24 @@ function Group({ children, groupRef }: { children: ReactNode; groupRef?: Ref<HTM
 }
 
 /**
- * The state line's icon and the colour of its words, one complete class string each (plan R12): an icon per LEVEL —
- * none for on track, the warning glyph for close to the limit, the danger glyph for over — so no state is told by
- * colour alone (AC-5.10, D96). Words are only ever in `*-text` tokens (`--org` and `--red` are not text colours in the
- * light theme).
+ * The icon and the colour of the words of each LEVEL (D87), one complete class string each (plan R12): the warning glyph for
+ * the milder, the danger glyph for the graver. A state line and a date line of the same level both take their shape from
+ * here, so they share it (D96) and neither is told by colour alone (AC-5.10). Words are only ever in `*-text` tokens
+ * (`--org` and `--red` are not text colours in the light theme).
  */
-const STATE_LINE = {
-  on_track: { icon: 'check', words: 'text-acc-text' },
-  close_to_limit: { icon: 'alert', words: 'text-org-text' },
-  over: { icon: 'x-circle', words: 'text-red-text' },
-} as const satisfies Record<ConsumptionState, { icon: IconName; words: string }>
+const LEVEL_SHAPE = {
+  milder: { icon: 'alert', words: 'text-org-text' },
+  graver: { icon: 'x-circle', words: 'text-red-text' },
+} as const satisfies Record<Level, { icon: IconName; words: string }>
+
+/** On track has no level (D87) and the third shape of the three states, the check (D96). */
+const ON_TRACK_SHAPE = { icon: 'check', words: 'text-acc-text' } as const satisfies { icon: IconName; words: string }
+
+/** The state line's icon and words: its level's shape, or on track's own. */
+function stateShape(state: ConsumptionState): { icon: IconName; words: string } {
+  const level = levelOfState(state)
+  return level === null ? ON_TRACK_SHAPE : LEVEL_SHAPE[level]
+}
 
 /** The words of a state. `over` has two wordings of one state (D95): "Limit reached" when the hours equal the reference exactly (no excess), "Over the limit" above it. */
 function stateWords(state: ConsumptionState, share: Share): string {
@@ -207,9 +209,9 @@ function StateLine({ share }: { share: Share }) {
       {state !== null && (
         <p
           data-testid="project-hours-consumption-state"
-          className={cx('flex items-center gap-2 text-sm font-medium', STATE_LINE[state].words)}
+          className={cx('flex items-center gap-2 text-sm font-medium', stateShape(state).words)}
         >
-          <Icon name={STATE_LINE[state].icon} />
+          <Icon name={stateShape(state).icon} />
           {stateWords(state, share)}
         </p>
       )}
@@ -251,14 +253,14 @@ function PaceLine({ drawn, share }: { drawn: Compared; share: Share }) {
 }
 
 /**
- * A date line's icon and box, one complete class string each (plan R12): the graver level for a date that has passed, the
- * milder for one that is near — the same two shapes a state of the same level has, so a signal is never told by colour alone
- * (AC-5.10, D96). The words are in the `*-text` token of the level, the box a border and a 10 % tint of its tone.
+ * A date line's box, one complete class string each (plan R12): the graver level for a date that has passed, the milder for
+ * one that is near. Its icon and words are its level's (`LEVEL_SHAPE`), the same shape a state of that level has (D96); the
+ * box is a border and a 10 % tint of the level's tone.
  */
-const DATE_LINE = {
-  milder: { icon: 'alert', box: 'border-org/40 bg-org/10 text-org-text' },
-  graver: { icon: 'x-circle', box: 'border-red/40 bg-red/10 text-red-text' },
-} as const satisfies Record<Level, { icon: IconName; box: string }>
+const DATE_BOX = {
+  milder: 'border-org/40 bg-org/10',
+  graver: 'border-red/40 bg-red/10',
+} as const satisfies Record<Level, string>
 
 /** Which date, and that it has passed (by how many days) or is near (in how many, `0` said as today, D94). */
 function dateWords(signal: DateSignal): string {
@@ -274,7 +276,7 @@ function dateWords(signal: DateSignal): string {
  * it is heavier than a line in a block of figures) and not an alert: no role, nothing announced (AC-5.24).
  */
 function DateLine({ signal }: { signal: DateSignal }) {
-  const line = DATE_LINE[signal.level]
+  const shape = LEVEL_SHAPE[signal.level]
   return (
     <div
       data-testid={
@@ -284,11 +286,12 @@ function DateLine({ signal }: { signal: DateSignal }) {
       }
       className={cx(
         'flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm',
-        line.box,
+        DATE_BOX[signal.level],
+        shape.words,
       )}
     >
       <p className="flex items-center gap-2 font-medium">
-        <Icon name={line.icon} />
+        <Icon name={shape.icon} />
         {dateWords(signal)}
       </p>
       <p className="flex items-center gap-1.5 font-mono text-xs text-text">
@@ -376,14 +379,7 @@ function SummaryConsumption({
 
   // A save with Record hours on THIS project asks the owner again; the event carries no figure and none is taken from it.
   // Several in a burst are one render, so one read; one while a read is in flight restarts it (useResource aborts the old).
-  useEffect(() => {
-    const onRecorded = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail
-      if (isTimeEntryRecordedDetail(detail) && detail.on === 'project' && detail.targetId === projectId) retry()
-    }
-    window.addEventListener(TIME_ENTRY_RECORDED, onRecorded)
-    return () => window.removeEventListener(TIME_ENTRY_RECORDED, onRecorded)
-  }, [projectId, retry])
+  useEffect(() => onTimeEntryRecorded({ on: 'project', targetId: projectId }, retry), [projectId, retry])
 
   // After a Retry the button is gone: when the answer arrives, whichever it is, focus goes to the block (design S1).
   const groupRef = useRef<HTMLDivElement>(null)
