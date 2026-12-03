@@ -109,10 +109,12 @@ export default function EstimateCard({
             <a
               href={estimaiEstimateHref(estimate.estimateId)}
               className={buttonClassName({ size: 'sm' })}
+              target="_blank"
+              rel="noopener noreferrer"
               data-testid="crm-estimate-open"
             >
               {t.open}
-              <Icon name="arrow-right" />
+              <Icon name="external" />
             </a>
           )
         )

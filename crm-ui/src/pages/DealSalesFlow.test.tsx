@@ -178,6 +178,7 @@ describe('Estimate card (US-3)', () => {
     expect(facts.textContent).toContain('Tess Technical')
     expect(facts.textContent).toContain('Requested')
     expect(screen.getByTestId('crm-estimate-open').getAttribute('href')).toBe('/estimai/estimates/est-1')
+    expect(screen.getByTestId('crm-estimate-open').getAttribute('target')).toBe('_blank')
     expect(screen.queryByTestId('crm-estimate-request')).toBeNull()
     // The request created a task: the timeline reads the activities again.
     const activityReads = () => apiFetch.mock.calls.filter(([url]) => String(url).includes('/activities')).length
