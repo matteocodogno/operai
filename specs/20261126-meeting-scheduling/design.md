@@ -9,7 +9,7 @@ Sources read: `spec.md` (approved 2026-11-26, no plan yet), `specs/20261104-meet
 AC-11.x, US-14), `operai-ui/docs/building-pages.md`, `operai-ui/docs/design-system.md`, `operai-ui/src/index.ts`,
 `meetings-ui` (`NewMeetingPage`, `MeetingPage` cards, `HostMeetings`, `ParticipantsCard`, `EditParticipantsDialog`,
 `statusMeanings`, `MeetingsShell`, routers), `crm-ui` (`ActivityItem`, `MeetingsSection`, `CompanyDetailPage`),
-`projects-ui` (`ProjectTaskItem`, `MyTasksPageRow`, `MeetingsSection`, `lib/meetings.ts`), `shell` (`UserMenu`),
+`projects-ui` (`TaskBoard`, `TaskCard`, `TaskDrawer` since T86 — `ProjectTaskItem`/`MyTasksPageRow` were removed upstream — `MeetingsSection`, `lib/meetings.ts`), `shell` (`UserMenu`),
 `meetings-api/src/lib/notificationCopy.ts`.
 Headless run: the visual companion was not enabled and no browser inspection was done; every layout decision is expressed in
 library components and token utilities (ADR 20261031-one-styling-dialect-token-utilities). No colour is invented.

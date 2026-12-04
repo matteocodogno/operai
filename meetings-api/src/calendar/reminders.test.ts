@@ -438,7 +438,7 @@ describe("notify-api failures", () => {
   it("a job that carries no valid token fails permanently instead of guessing", async () => {
     const m = await seed();
     const job = await db.meetingJob.create({
-      data: { kind: "meeting_reminder", meetingId: m.id, attemptId: "middle:garbage", maxAttempts: 6 },
+      data: { kind: "meeting_reminder", meetingId: m.id, attemptId: "middle:garbage", maxAttempts: 6, runAfter: START },
     });
     const api = fakeNotifyApi();
     await runDue(api.deliver, START);
