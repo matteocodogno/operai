@@ -561,7 +561,6 @@ test.describe('specs/20261117-legal-entities T43: the CRM and the registry', () 
 
   test.describe('an incomplete entity is refused with the notice (AC-6.3, FU-2)', () => {
     let deal: EntityDeal
-    let classicDeal: EntityDeal
 
     test.beforeAll(async () => {
       test.setTimeout(180_000)
@@ -569,7 +568,6 @@ test.describe('specs/20261117-legal-entities T43: the CRM and the registry', () 
       deal = await createDealOf(crm, 'welld_ch', 'incomplete', runId)
       const draft = await createDraftViaApi(crm, deal.id, itTemplate.id)
       await setFieldViaApi(crm, deal.id, draft, 'OGGETTO', 'Oggetto incompleto')
-      classicDeal = await createDealOf(crm, 'welld_it', 'incomplete-classic', runId)
 
       for (const entity of ENTITIES) appendIncompleteVersion(entity, { id: people.admin.userId, name: 'Legal Entities E2E Admin' })
       for (const entity of ENTITIES) {
@@ -648,54 +646,8 @@ test.describe('specs/20261117-legal-entities T43: the CRM and the registry', () 
       await context.close()
     })
 
-    test('the classic Generate dialog shows the notice, with the link for a manager (FU-2)', async ({ browser }) => {
-      test.skip(service, 'the classic dialog on welld_it needs its letterhead in the service; this journey runs on the classic stack')
-      test.skip(classicTemplate === null, 'welld_it has no active classic English template to open the dialog on')
-      test.setTimeout(90_000)
-      const context = await contextFor(browser, crm)
-      const page = await context.newPage()
-      await page.goto(`/crm/deals/${classicDeal.id}`)
-      await expect(page.getByTestId('crm-offers-card')).toBeVisible({ timeout: 30_000 })
-      await page.getByTestId('crm-offer-generate').click()
-
-      const dialog = page.getByRole('dialog', { name: 'Generate an offer' })
-      await expect(dialog).toBeVisible({ timeout: 30_000 })
-      await dialog.getByLabel('Template').selectOption(classicTemplate!.id)
-      // the refusal comes with the template's prefill (the draft of a classic offer needs the issuer): the form never appears
-
-      const notice = dialog.getByTestId('crm-wizard-legal-entity-incomplete')
-      await expect(notice).toBeVisible({ timeout: 30_000 })
-      await expect(notice).toContainText('The legal details of wellD IT are incomplete')
-      await expect(notice).toContainText('Missing: VAT number.')
-      await expect(dialog.getByTestId('crm-wizard-legal-entity-link')).toHaveAttribute('href', '/admin/legal-entities?entity=welld_it')
-      // no offer was made and the dialog is still open, with nothing to generate
-      expect((await listOffersViaApi(crm, classicDeal.id)).filter((offer) => !offer.deleted)).toHaveLength(0)
-      await expect(dialog).toBeVisible()
-      await expect(dialog.getByRole('button', { name: 'Generate offer' })).toBeDisabled()
-      await context.close()
-    })
-
-    test('the classic dialog says the sentence and offers no link to a person who manages no legal details (FU-2)', async ({ browser }) => {
-      test.skip(service, 'runs on the classic stack')
-      test.skip(classicTemplate === null, 'welld_it has no active classic English template to open the dialog on')
-      test.setTimeout(90_000)
-      // `mixed` manages welld_it deals but its legal details are welld_ch's alone
-      const context = await contextFor(browser, mixed)
-      const page = await context.newPage()
-      await page.goto(`/crm/deals/${classicDeal.id}`)
-      await expect(page.getByTestId('crm-offers-card')).toBeVisible({ timeout: 30_000 })
-      await page.getByTestId('crm-offer-generate').click()
-      const dialog = page.getByRole('dialog', { name: 'Generate an offer' })
-      await expect(dialog).toBeVisible({ timeout: 30_000 })
-      await dialog.getByLabel('Template').selectOption(classicTemplate!.id)
-      // the refusal comes with the template's prefill (the draft of a classic offer needs the issuer): the form never appears
-
-      const notice = dialog.getByTestId('crm-wizard-legal-entity-incomplete')
-      await expect(notice).toBeVisible({ timeout: 30_000 })
-      await expect(notice).toContainText('Ask an administrator who keeps the Legal entities page to fill them in.')
-      await expect(dialog.getByTestId('crm-wizard-legal-entity-link')).toHaveCount(0)
-      await context.close()
-    })
+    // The classic dialog's notice (FU-2) is covered by crm-ui's GenerateOfferDialog.legalEntity.test.tsx: since
+    // 2026-12-04 the card has no classic Generate button, so a new offer cannot open that dialog in the browser.
 
     test('saved complete again, the same draft generates (the refusal was the registry, nothing else)', async () => {
       test.setTimeout(90_000)

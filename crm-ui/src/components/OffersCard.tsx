@@ -48,7 +48,6 @@ import LegalEntityNotice from './offerWizard/LegalEntityNotice'
 type Start = { offer: Offer; kind: 'edit' | 'revision' }
 
 type Dialog =
-  | 'generate'
   | 'proposal'
   | 'discard'
   | { delete: Offer }
@@ -468,18 +467,20 @@ export default function OffersCard({
                 {t.new}
               </Link>
             )}
-            <Button
-              size="sm"
-              variant={header === 'generate' ? 'secondary' : 'primary'}
-              disabled={!ready}
-              busy={starting}
-              title={ready ? undefined : t.needsReady}
-              onClick={() => (header === 'revise' && latest ? start({ offer: latest, kind: 'revision' }) : setDialog('generate'))}
-              aria-haspopup="dialog"
-              data-testid="crm-offer-generate"
-            >
-              {starting ? t.starting : header === 'revise' ? t.revise : t.generate}
-            </Button>
+            {header === 'revise' && latest && (
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={!ready}
+                busy={starting}
+                title={ready ? undefined : t.needsReady}
+                onClick={() => start({ offer: latest, kind: 'revision' })}
+                aria-haspopup="dialog"
+                data-testid="crm-offer-generate"
+              >
+                {starting ? t.starting : t.revise}
+              </Button>
+            )}
           </span>
         )
       }
@@ -574,10 +575,10 @@ export default function OffersCard({
             />
           ))}
       </div>
-      {(dialog === 'generate' || (typeof dialog === 'object' && dialog !== null && 'source' in dialog)) && (
+      {typeof dialog === 'object' && dialog !== null && 'source' in dialog && (
         <GenerateOfferDialog
           deal={deal}
-          {...(typeof dialog === 'object' && dialog !== null && 'source' in dialog ? { source: dialog.source } : {})}
+          source={dialog.source}
           onCancel={close}
           onGenerated={(offer) => {
             offers.retry()

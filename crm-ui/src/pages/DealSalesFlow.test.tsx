@@ -11,6 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { RouterProvider } from '@tanstack/react-router'
 import CrmShell from '../components/CrmShell'
+import GenerateOfferDialog from '../components/GenerateOfferDialog'
+import { RouterWrapper } from '../test-support/RouterWrapper'
+import type { Deal } from '../lib/types'
 import { createAppRouter } from '../router'
 import { strings } from '../strings'
 import { ADA, fakeApi, nulRefusalAnswer, page } from '../test-support/fakeApi'
@@ -547,10 +550,28 @@ describe('Offers card (US-4)', () => {
     expect(within(rows[2]!).queryByRole('button')).toBeNull()
   })
 
-  it('Generate offer is disabled until the estimate is ready', async () => {
-    await renderDeal(dealFixture({ stage: 'qualified', estimate: ESTIMATE, estimateState: 'requested' }), MANAGER)
-    expect(((await screen.findByTestId('crm-offer-generate')) as HTMLButtonElement).disabled).toBe(true)
+  it('a new offer starts only in the wizard: the card has no classic Generate button (2026-12-04)', async () => {
+    await renderDeal(dealFixture({ stage: 'qualified', estimate: readyEstimate, estimateState: 'ready' }), MANAGER)
+    expect((await screen.findByTestId('crm-offer-new')).getAttribute('href')).toBe('/deals/d1/offer')
+    expect(screen.queryByTestId('crm-offer-generate')).toBeNull()
   })
+
+  /**
+   * The classic form on its own: the card opens it only to edit or revise a classic offer whose language has no wizard
+   * template, and that path runs this very form (template, draft, body, refusals), so it is tested mounted directly.
+   */
+  const renderDialog = (deal: Record<string, unknown>, extra: Record<string, FakeHandler> = {}) => {
+    apiFetch.mockImplementation(
+      fakeApi({
+        'GET /deals/d1/attachments': () => ({ status: 200, body: { items: [] } }),
+        'GET /contacts': () => ({ status: 200, body: page([]) }),
+        ...extra,
+      }),
+    )
+    render(<GenerateOfferDialog deal={deal as unknown as Deal} onCancel={() => undefined} onGenerated={() => undefined} />, {
+      wrapper: RouterWrapper,
+    })
+  }
 
   const TEMPLATE_IT = {
     id: 't-it',
@@ -615,14 +636,13 @@ describe('Offers card (US-4)', () => {
   }
 
   const openDialog = async (extra: Record<string, FakeHandler> = {}, stage = 'qualified') => {
-    await renderDeal(dealFixture({ stage, estimate: readyEstimate, estimateState: 'ready' }), MANAGER, {
+    renderDialog(dealFixture({ stage, estimate: readyEstimate, estimateState: 'ready' }), {
       'GET /offer-templates': () => ({ status: 200, body: { items: [TEMPLATE_IT, TEMPLATE_EN] } }),
       'GET /contacts': () => ({ status: 200, body: page([CONTACT]) }),
       'GET /deals/d1/attachments': () => ({ status: 200, body: { items: [PDF, DOCX] } }),
       'GET /deals/d1/offers/draft': () => ({ status: 200, body: draftFor() }),
       ...extra,
     })
-    fireEvent.click(await screen.findByTestId('crm-offer-generate'))
     const dialog = await screen.findByRole('dialog', { name: 'Generate an offer' })
     await within(dialog).findByRole('option', { name: 'Standard EN (English)' })
     return dialog
@@ -633,15 +653,10 @@ describe('Offers card (US-4)', () => {
   }
 
   it('a deal an admin let go without an estimate can have an offer, with no AI or annex choice (specs/20261101-crm-sales-flow AC-3.7)', async () => {
-    await renderDeal(dealFixture({ stage: 'proposal', estimateOverridden: true }), MANAGER, {
+    renderDialog(dealFixture({ stage: 'proposal', estimateOverridden: true }), {
       'GET /offer-templates': () => ({ status: 200, body: { items: [TEMPLATE_EN] } }),
-      'GET /contacts': () => ({ status: 200, body: page([]) }),
-      'GET /deals/d1/attachments': () => ({ status: 200, body: { items: [] } }),
       'GET /deals/d1/offers/draft': () => ({ status: 200, body: draftFor({ annex: false, manDays: 0 }) }),
     })
-    const generate = (await screen.findByTestId('crm-offer-generate')) as HTMLButtonElement
-    expect(generate.disabled).toBe(false)
-    fireEvent.click(generate)
     const dialog = await screen.findByRole('dialog', { name: 'Generate an offer' })
     expect(within(dialog).getByTestId('crm-offer-no-estimate')).not.toBeNull()
     expect(within(dialog).queryByTestId('crm-offer-ai')).toBeNull()
@@ -654,7 +669,7 @@ describe('Offers card (US-4)', () => {
 
   it('lists the active templates of the deal’s entity, the person’s language first, and archived ones not at all', async () => {
     let listed = ''
-    await renderDeal(dealFixture({ stage: 'qualified', estimate: readyEstimate, estimateState: 'ready' }), MANAGER, {
+    renderDialog(dealFixture({ stage: 'qualified', estimate: readyEstimate, estimateState: 'ready' }), {
       'GET /offer-templates': (url) => {
         listed = url.search
         return {
@@ -665,7 +680,6 @@ describe('Offers card (US-4)', () => {
         }
       },
     })
-    fireEvent.click(await screen.findByTestId('crm-offer-generate'))
     const dialog = await screen.findByRole('dialog', { name: 'Generate an offer' })
     await within(dialog).findByRole('option', { name: 'AAA EN (English)' })
     expect(listed).toContain('entity=welld_ch')
@@ -748,15 +762,10 @@ describe('Offers card (US-4)', () => {
 
   it('posts the exact body: cents from decimal amounts, percentBp for a percentage discount, contacts, PDFs and validity', async () => {
     let generated: Record<string, unknown> | null = null
-    let stageCall: { body: Record<string, unknown>; ifMatch: string | null } | null = null
     const dialog = await openDialog({
       'POST /deals/d1/offers': (_url, init) => {
         generated = body(init)
         return { status: 201, body: OFFER }
-      },
-      'POST /deals/d1/stage': (_url, init) => {
-        stageCall = { body: body(init), ifMatch: (init?.headers as Record<string, string>)['If-Match'] ?? null }
-        return { status: 200, body: dealFixture({ stage: 'proposal', version: 5 }) }
       },
     })
     await pickTemplate(dialog)
@@ -792,11 +801,6 @@ describe('Offers card (US-4)', () => {
       validityDays: 45,
       aiAssisted: false,
     })
-    // After success: the proposal question, using the deal's version.
-    const ask = await screen.findByRole('alertdialog', { name: 'Move the deal to offer in preparation?' })
-    expect(stageCall).toBeNull()
-    fireEvent.click(within(ask).getByTestId('crm-offer-proposal-confirm'))
-    await waitFor(() => expect(stageCall).toEqual({ body: { stage: 'proposal' }, ifMatch: '"4"' }))
   })
 
   it('refuses discounts above the one-off lines, live, and sends nothing', async () => {

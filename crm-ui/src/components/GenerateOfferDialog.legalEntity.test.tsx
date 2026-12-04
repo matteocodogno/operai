@@ -11,6 +11,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { RouterProvider } from '@tanstack/react-router'
 import axe from 'axe-core'
 import CrmShell from './CrmShell'
+import GenerateOfferDialog from './GenerateOfferDialog'
+import { RouterWrapper } from '../test-support/RouterWrapper'
+import type { Deal } from '../lib/types'
 import { resetManageableLegalEntities } from '../hooks/useCanManageLegalEntity'
 import { createAppRouter } from '../router'
 import { en, it as italian, strings } from '../strings'
@@ -104,7 +107,7 @@ const OFFER = {
 const incomplete = (extras: Record<string, unknown> = { entity: 'welld_ch', missing: ['vatNumber', 'address.en'] }) =>
   problemAnswer(409, 'legal_entity_incomplete', extras)
 
-async function mount(manages: string[], routes: Record<string, FakeHandler> = {}, offers: unknown[] = []) {
+function install(manages: string[], routes: Record<string, FakeHandler> = {}, offers: unknown[] = []) {
   apiFetch.mockImplementation(
     fakeApi({
       'GET /scope': () => ({
@@ -124,14 +127,29 @@ async function mount(manages: string[], routes: Record<string, FakeHandler> = {}
       ...routes,
     }),
   )
+}
+
+/** The deal page, through the real router. */
+async function mount(manages: string[], routes: Record<string, FakeHandler> = {}, offers: unknown[] = []) {
+  install(manages, routes, offers)
   window.history.pushState(null, '', '/deals/d1')
   render(<RouterProvider router={createAppRouter(undefined, CrmShell)} />)
   await screen.findByTestId('crm-offers-card')
 }
 
-/** Opens the classic Generate dialog, picks the template and presses Generate. */
+/**
+ * The classic dialog on its own: since 2026-12-04 the card has no classic Generate button and opens this form only to
+ * edit or revise a classic offer, through the same template, draft and submit code tested here.
+ */
+function mountDialog(manages: string[], routes: Record<string, FakeHandler> = {}) {
+  install(manages, routes)
+  render(<GenerateOfferDialog deal={DEAL as unknown as Deal} onCancel={() => undefined} onGenerated={() => undefined} />, {
+    wrapper: RouterWrapper,
+  })
+}
+
+/** In the classic Generate dialog, picks the template and presses Generate. */
 async function generate(): Promise<HTMLElement> {
-  fireEvent.click(await screen.findByTestId('crm-offer-generate'))
   const dialog = await screen.findByRole('dialog', { name: 'Generate an offer' })
   await within(dialog).findByRole('option', { name: 'Standard EN (English)' })
   fireEvent.change(within(dialog).getByLabelText('Template'), { target: { value: 't-en' } })
@@ -156,7 +174,7 @@ afterEach(() => {
 
 describe('the classic Generate dialog — a 409 legal_entity_incomplete (FU-2, AC-6.3)', () => {
   it('shows the notice with the link to the entity’s tab for a manager, in place of the one-line error', async () => {
-    await mount(['welld_ch'], { 'POST /deals/d1/offers': () => incomplete() })
+    mountDialog(['welld_ch'], { 'POST /deals/d1/offers': () => incomplete() })
     const dialog = await generate()
     const notice = await within(dialog).findByTestId('crm-wizard-legal-entity-incomplete')
     expect(notice.getAttribute('role')).toBe('alert')
@@ -172,7 +190,7 @@ describe('the classic Generate dialog — a 409 legal_entity_incomplete (FU-2, A
   })
 
   it('tells everyone else to ask an administrator, with no link', async () => {
-    await mount(['welld_it'], { 'POST /deals/d1/offers': () => incomplete() })
+    mountDialog(['welld_it'], { 'POST /deals/d1/offers': () => incomplete() })
     const dialog = await generate()
     const notice = await within(dialog).findByTestId('crm-wizard-legal-entity-incomplete')
     expect(notice.textContent).toContain(t.legalEntity.incomplete.askAdmin)
@@ -180,7 +198,7 @@ describe('the classic Generate dialog — a 409 legal_entity_incomplete (FU-2, A
   })
 
   it('names the deal’s own entity for a body that names none we know', async () => {
-    await mount(['welld_ch'], { 'POST /deals/d1/offers': () => incomplete({ missing: ['legalName'] }) })
+    mountDialog(['welld_ch'], { 'POST /deals/d1/offers': () => incomplete({ missing: ['legalName'] }) })
     const dialog = await generate()
     const notice = await within(dialog).findByTestId('crm-wizard-legal-entity-incomplete')
     expect(notice.textContent).toContain(t.legalEntity.incomplete.title('wellD CH'))
@@ -189,7 +207,7 @@ describe('the classic Generate dialog — a 409 legal_entity_incomplete (FU-2, A
 
   it('goes away with the next submit, which may now succeed, and gives way to another failure’s line', async () => {
     let asked = 0
-    await mount(['welld_ch'], {
+    mountDialog(['welld_ch'], {
       'POST /deals/d1/offers': (): FakeAnswer => {
         asked += 1
         return asked === 1 ? incomplete() : problemAnswer(422, 'attachment_unreadable', { fileName: 'scope.pdf' })
@@ -203,7 +221,7 @@ describe('the classic Generate dialog — a 409 legal_entity_incomplete (FU-2, A
   })
 
   it('keeps the one-line error for every other refusal', async () => {
-    await mount(['welld_ch'], { 'POST /deals/d1/offers': () => problemAnswer(409, 'estimate_not_ready') })
+    mountDialog(['welld_ch'], { 'POST /deals/d1/offers': () => problemAnswer(409, 'estimate_not_ready') })
     const dialog = await generate()
     expect((await within(dialog).findByTestId('crm-offer-dialog-error')).textContent).toBe(
       strings.offers.errors.estimateNotReady,
@@ -214,7 +232,7 @@ describe('the classic Generate dialog — a 409 legal_entity_incomplete (FU-2, A
   it('has no axe violation with the link and with the sentence', async () => {
     for (const manages of [['welld_ch'], []]) {
       resetManageableLegalEntities()
-      await mount(manages, { 'POST /deals/d1/offers': () => incomplete() })
+      mountDialog(manages, { 'POST /deals/d1/offers': () => incomplete() })
       const dialog = await generate()
       const notice = await within(dialog).findByTestId('crm-wizard-legal-entity-incomplete')
       if (manages.length > 0) await within(notice).findByRole('link')
