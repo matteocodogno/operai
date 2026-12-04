@@ -13,7 +13,9 @@
  *     entry per template section, indexes 0..n-1 each once, and only `index`, `body` and
  *     `notDiscussed` in each. An extra, missing, duplicated or renamed section, or any extra
  *     member, is rejected: injected text can change a section's prose, never the template's
- *     shape (AC-7.12). Rejection means a retry and then `failed`; a partial summary is never
+ *     shape (AC-7.12). Only `notDiscussed` is read leniently (absent = the body is empty,
+ *     "true"/"false" = the booleans), because the tool has no strict mode and the model
+ *     sometimes writes it so; it never touches the shape. Rejection means a retry and then `failed`; a partial summary is never
  *     stored as `ready` (AC-7.9).
  *   - HEADINGS are rendered by the server from the template snapshot, in the snapshot's
  *     order, so a built-in template reads in the output language (AC-8.6) and the model has
@@ -174,6 +176,23 @@ export interface RenderedSection {
   readonly notDiscussed: boolean;
 }
 
+const SECTION_MEMBERS: ReadonlySet<string> = new Set(["index", "body", "notDiscussed"]);
+
+/**
+ * A section's `notDiscussed`, read leniently. The tool is offered without strict mode, and the model sometimes leaves
+ * the flag out or writes it as the text "true"/"false" (production, 2026-12-04: a meeting refused on both samples). Neither
+ * touches the summary's shape, which stays the server's (count, indexes, headings), so: absent = "the body is empty",
+ * "true"/"false" = the boolean. Anything else is refused (`null`).
+ */
+function readNotDiscussed(entry: Record<string, unknown>, body: string): boolean | null {
+  if (!Object.hasOwn(entry, "notDiscussed")) return body.trim() === "";
+  const value = entry["notDiscussed"];
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return null;
+}
+
 /** The sections to store, in template order with the server's headings, or a closed reason to reject the reply. */
 export function validateSummaryOutput(raw: unknown, input: SummaryInput): Validation<RenderedSection[]> {
   if (!isRecord(raw) || !hasOnly(raw, ["sections"])) return invalid("bad_structure");
@@ -184,10 +203,15 @@ export function validateSummaryOutput(raw: unknown, input: SummaryInput): Valida
 
   const byIndex = new Map<number, { body: string; notDiscussed: boolean }>();
   for (const entry of entries as unknown[]) {
-    if (!isRecord(entry) || !hasOnly(entry, ["index", "body", "notDiscussed"])) return invalid("bad_section");
-    const { index, body, notDiscussed } = entry;
+    if (!isRecord(entry)) return invalid("bad_section");
+    // Only `notDiscussed` may be absent (see `readNotDiscussed`); any member outside the three is refused.
+    if (!Object.keys(entry).every((key) => SECTION_MEMBERS.has(key))) return invalid("section_extra_member");
+    if (!Object.hasOwn(entry, "index") || !Object.hasOwn(entry, "body")) return invalid("section_missing_member");
+    const { index, body } = entry;
     if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= expected) return invalid("bad_index");
-    if (typeof body !== "string" || typeof notDiscussed !== "boolean") return invalid("bad_section");
+    if (typeof body !== "string") return invalid("body_not_string");
+    const notDiscussed = readNotDiscussed(entry, body);
+    if (notDiscussed === null) return invalid("not_discussed_not_boolean");
     if (body.length > MAX_SECTION_BODY) return invalid("body_too_long");
     if (byIndex.has(index)) return invalid("duplicate_index");
     byIndex.set(index, { body, notDiscussed });

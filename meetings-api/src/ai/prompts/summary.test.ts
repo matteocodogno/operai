@@ -268,16 +268,39 @@ describe("hostile outputs are rejected (ADR 20261104-ai-output-structured-valida
     rejected({ sections: [section(0, "x".repeat(MAX_SECTION_BODY + 1)), section(1), section(2)] });
   });
 
-  it("notDiscussed that is not a boolean", () => {
-    rejected({ sections: [{ ...section(0), notDiscussed: "yes" }, section(1), section(2)] });
-    rejected({ sections: [{ ...section(0), notDiscussed: 1 }, section(1), section(2)] });
-    rejected({ sections: [{ index: 0, body: "x" }, section(1), section(2)] });
+  it("notDiscussed that is neither a boolean nor the text of one", () => {
+    expect(rejected({ sections: [{ ...section(0), notDiscussed: "yes" }, section(1), section(2)] })).toBe("not_discussed_not_boolean");
+    expect(rejected({ sections: [{ ...section(0), notDiscussed: 1 }, section(1), section(2)] })).toBe("not_discussed_not_boolean");
+    expect(rejected({ sections: [{ ...section(0), notDiscussed: null }, section(1), section(2)] })).toBe("not_discussed_not_boolean");
+  });
+
+  it("names which part of a section was wrong, in a closed code", () => {
+    expect(rejected({ sections: [{ ...section(0), heading: "x" }, section(1), section(2)] })).toBe("section_extra_member");
+    expect(rejected({ sections: [{ index: 0, notDiscussed: false }, section(1), section(2)] })).toBe("section_missing_member");
+    expect(rejected({ sections: [{ body: "x", notDiscussed: false }, section(1), section(2)] })).toBe("section_missing_member");
+    expect(rejected({ sections: [{ ...section(0), body: 5 }, section(1), section(2)] })).toBe("body_not_string");
   });
 
   it("a reason is a closed code that never repeats what the model wrote", () => {
     const reason = rejected({ sections: [{ ...section(0), heading: "SECRET-CANARY" }, section(1), section(2)] });
     expect(reason).toMatch(/^[a-z_]+$/);
     expect(reason).not.toContain("CANARY");
+  });
+});
+
+describe("a notDiscussed flag the model left out or wrote as text (no strict tool mode; production 2026-12-04)", () => {
+  it("absent: decided by the body, empty = not discussed", () => {
+    const result = run({ sections: [{ index: 0, body: "We agreed" }, { index: 1, body: "  " }, section(2)] });
+    expect(result.ok && result.value.map((s) => [s.body, s.notDiscussed])).toEqual([
+      ["We agreed", false],
+      [NOT_DISCUSSED.en, true],
+      ["body 2", false],
+    ]);
+  });
+
+  it('"true" and "false" read as the booleans', () => {
+    const result = run({ sections: [{ ...section(0), notDiscussed: "false" }, { ...section(1), notDiscussed: "true" }, section(2)] });
+    expect(result.ok && result.value.map((s) => s.notDiscussed)).toEqual([false, true, false]);
   });
 });
 
