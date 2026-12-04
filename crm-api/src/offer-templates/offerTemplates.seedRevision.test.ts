@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { call, db, resetWorld } from "../test-support/world";
 import { firstV2Text } from "./wizardSeeds/revisions";
+import { welldChItT1TextR2 } from "./wizardSeeds/revisions/welldChIt.T1.r2";
 import { WELLD_CH_IT_V1, type WizardSeed } from "./wizardSeeds/welldChIt";
 
 const SYSTEM = "system:crm-api";
@@ -58,7 +59,7 @@ describe("revision 2 of T1 and T1+T3", () => {
         expect(row.source, seed.code).toBe(seed.source);
         expect(row.version, seed.code).toBe(was.version + 1);
         expect(row.updatedBy).toBe(SYSTEM);
-        expect(row.seedRevision).toBe(2);
+        expect(row.seedRevision).toBe(seed.revision);
       } else {
         expect(row.source, seed.code).toBe(was.source);
         expect(row.version, seed.code).toBe(was.version);
@@ -84,7 +85,7 @@ describe("revision 2 of T1 and T1+T3", () => {
       updatedBy: "user-admin",
       updatedAt: was.updatedAt,
     });
-    expect(row.seedRevision).toBe(2);
+    expect(row.seedRevision).toBe(seedOf("T1").revision);
     // The untouched T1+T3 still moved forward.
     expect((await rowOf(seedOf("T1+T3"))).source).toBe(seedOf("T1+T3").source);
 
@@ -109,5 +110,42 @@ describe("revision 2 of T1 and T1+T3", () => {
     expect(results.every((res) => res.status === 200)).toBe(true);
     expect((await rowOf(seedOf("T1"))).version).toBe(2);
     expect((await rowOf(seedOf("T1+T3"))).version).toBe(2);
+  });
+});
+
+describe("revision 3 of T1 (2026-12-04: no 'Voce a scelta del Cliente' block; an option is added in the wizard)", () => {
+  const atRevision2 = async (source: string, over: Record<string, unknown> = {}) => {
+    await read();
+    const t1 = await rowOf(seedOf("T1"));
+    await db.offerTemplate.update({ where: { id: t1.id }, data: { source, seedRevision: 2, ...over } });
+    return rowOf(seedOf("T1"));
+  };
+
+  it("drops the block, its option line and its note, and the recorded revision-2 digest is the fixture's text", () => {
+    const t1 = seedOf("T1");
+    expect(t1.revision).toBe(3);
+    expect(welldChItT1TextR2).toContain("@@block voce_scelta");
+    for (const gone of ["voce_scelta", "VOCE_A_SCELTA_DEL_CLIENTE", "barrare se desiderata"]) expect(t1.source).not.toContain(gone);
+    expect(t1.previousRevisions).toHaveLength(2);
+    expect(new Bun.CryptoHasher("sha256").update(welldChItT1TextR2).digest("hex")).toBe(t1.previousRevisions[1]!);
+  });
+
+  it("a row still at revision 2 and untouched takes revision 3, version + 1, by the system", async () => {
+    const was = await atRevision2(welldChItT1TextR2);
+    await read();
+    const row = await rowOf(seedOf("T1"));
+    expect(row.source).toBe(seedOf("T1").source);
+    expect(row.version).toBe(was.version + 1);
+    expect(row.updatedBy).toBe(SYSTEM);
+    expect(row.seedRevision).toBe(3);
+  });
+
+  it("a row at revision 2 that a person edited keeps its block and its text", async () => {
+    const edited = `${welldChItT1TextR2}\nUna riga aggiunta da una persona.\n`;
+    const was = await atRevision2(edited, { updatedBy: "user-admin" });
+    await read();
+    const row = await rowOf(seedOf("T1"));
+    expect({ source: row.source, version: row.version, updatedBy: row.updatedBy }).toEqual({ source: edited, version: was.version, updatedBy: "user-admin" });
+    expect(row.seedRevision).toBe(3);
   });
 });

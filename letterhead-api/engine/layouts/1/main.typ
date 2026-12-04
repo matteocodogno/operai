@@ -359,8 +359,33 @@
 #let is-empty(rs) = rs.map(r => r.text.len()).sum(default: 0) == 0
 
 // A paragraph with no text is one empty line: the author's spacing is kept.
-#let render-paragraph(b, avail, block-style) = {
+#let plain-paragraph(b, avail, block-style) = {
   if is-empty(b.runs) { par(box(height: 1em)) } else { par(runs-content(b.runs, avail, block-style)) }
+}
+
+// A box to tick by hand (`checkbox`, an item the reader may choose): a square outline as tall as a capital
+// letter, sitting on the first line's baseline, with the text wrapping beside it. A shape, not a glyph, so it
+// prints in every font (no bundled font but Inter has one, and fallback is off). A paragraph without it is set
+// exactly as before.
+#let check-size = 0.7em
+#let check-gap = 0.4em
+#let render-paragraph(b, avail, block-style) = {
+  if not b.at("checkbox", default: false) { return plain-paragraph(b, avail, block-style) }
+  context {
+    let size = check-size.to-absolute()
+    let gap = check-gap.to-absolute()
+    // The stroke is drawn on the box's edge: the box is one stroke smaller, so its ink is exactly `size` wide
+    // and starts at the margin, never outside it (AC-1.6).
+    let stroke = 0.6pt
+    grid(
+      columns: (size, 1fr),
+      column-gutter: gap,
+      // The strut is as tall as a line of text above its baseline (`top-edge: 0.8em`): without it a line that
+      // holds only the box is as tall as the box, and the box would stand above the text's baseline.
+      par(box(width: 0pt, height: 0.8em) + h(stroke / 2) + box(width: size - stroke, height: size - stroke, stroke: stroke + black)),
+      plain-paragraph(b, avail - size - gap, block-style),
+    )
+  }
 }
 
 // A list is a grid of markers and items, so that the width of an item's text is known exactly (a word wider
@@ -427,7 +452,7 @@
     }
   }
   let cell-bound(cell, width) = cell.map(x => {
-    if x.type == "paragraph" { text-height(x.runs, width) } else {
+    if x.type == "paragraph" { text-height(x.runs, if x.at("checkbox", default: false) { width - 1.1 * size } else { width }) } else {
       let marker = (str(x.items.len()).len() + 1) * widest-glyph * size + 0.5 * size
       x.items.map(item => text-height(item.runs, width - marker) + 0.5 * size).sum(default: 0pt) + size
     }

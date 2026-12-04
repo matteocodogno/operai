@@ -94,6 +94,7 @@ pub fn request_with(entity: Entity, language: Language, data: EntityData) -> Ren
                 emphasis(t.all_three, true, true, true),
             ],
             style: None,
+            checkbox: false,
         }),
         heading(3, t.styles_heading),
     ];
@@ -169,6 +170,7 @@ fn paragraph(text: &str, style: Option<Style>) -> Paragraph {
     Paragraph {
         runs: vec![run(text)],
         style,
+        checkbox: false,
     }
 }
 

@@ -57,7 +57,7 @@ pub(super) const ROOT_MEMBERS: &[&str] = &[
 pub(super) const ENTITY_DATA_MEMBERS: &[&str] =
     &["legalName", "addressLines", "vat", "iban", "contacts"];
 pub(super) const HEADING_MEMBERS: &[&str] = &["type", "level", "text", "style"];
-pub(super) const PARAGRAPH_MEMBERS: &[&str] = &["type", "runs", "style"];
+pub(super) const PARAGRAPH_MEMBERS: &[&str] = &["type", "runs", "style", "checkbox"];
 pub(super) const LIST_MEMBERS: &[&str] = &["type", "ordered", "items", "style"];
 pub(super) const ITEM_MEMBERS: &[&str] = &["runs"];
 pub(super) const RUN_MEMBERS: &[&str] = &["text", "bold", "italic", "underline", "style"];
@@ -703,6 +703,7 @@ impl Walker {
     fn paragraph(&mut self, object: &Map<String, Value>, at: At<'_>) -> Option<Paragraph> {
         self.check_members(object, at, PARAGRAPH_MEMBERS);
         let style = self.optional_style(object, at);
+        let checkbox = self.optional_bool(object, "checkbox", at);
         let mut total = 0usize;
         let runs = match self.required(object, "runs", at) {
             Some(value) => {
@@ -711,7 +712,11 @@ impl Walker {
             }
             None => Vec::new(),
         };
-        Some(Paragraph { runs, style })
+        Some(Paragraph {
+            runs,
+            style,
+            checkbox,
+        })
     }
 
     fn runs(&mut self, value: &Value, at: At<'_>, total: &mut usize) -> Vec<Run> {

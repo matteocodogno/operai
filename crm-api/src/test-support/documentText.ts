@@ -272,6 +272,8 @@ function costTable(b: Builder, resolved: ResolvedOffer, result: CostResult, curr
     ];
     cells.forEach((text, col) => b.cell(text, { table, row, col, cost: source.kind }));
   });
+  // A table with an option line says how to choose one, under the table.
+  if (resolved.costs.rows.some((source) => source.type === "line" && source.kind === "option")) b.add(t.optionsNote);
 }
 
 /**

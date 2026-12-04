@@ -1640,3 +1640,59 @@ mod ingest {
         assert!(!shown.contains(marker), "{shown}");
     }
 }
+
+mod checkbox {
+    use super::*;
+    use crate::content::{Block, CellBlock};
+
+    fn ticked(text: &str) -> Value {
+        json!({ "type": "paragraph", "checkbox": true, "runs": [{ "text": text }] })
+    }
+
+    #[test]
+    fn a_paragraph_may_carry_a_box_to_tick_in_the_body_and_in_a_cell() {
+        let value = request(json!([
+            ticked("body"),
+            { "type": "table", "columns": [1.0], "rows": [[[ticked("cell")]]] },
+            paragraph("plain"),
+        ]));
+        let parsed = validate_request(&value).expect("valid");
+        let Block::Paragraph(body) = &parsed.blocks[0] else {
+            panic!("a paragraph")
+        };
+        assert!(body.checkbox);
+        let Block::Table(table) = &parsed.blocks[1] else {
+            panic!("a table")
+        };
+        let CellBlock::Paragraph(cell) = &table.rows[0][0][0] else {
+            panic!("a paragraph")
+        };
+        assert!(cell.checkbox);
+        let Block::Paragraph(plain) = &parsed.blocks[2] else {
+            panic!("a paragraph")
+        };
+        assert!(!plain.checkbox);
+    }
+
+    #[test]
+    fn a_checkbox_that_is_not_a_boolean_is_named_at_the_member() {
+        for bad in [json!("true"), json!(1), json!(null)] {
+            let value = request(json!([{ "type": "paragraph", "checkbox": bad, "runs": [] }]));
+            assert_eq!(only_problem(&value), at("/blocks/0/checkbox", "wrong_type"));
+        }
+    }
+
+    #[test]
+    fn a_paragraph_without_a_box_reaches_the_layout_without_the_member() {
+        // The template's data is the serialised block: an unticked paragraph is byte for byte what it was before.
+        let parsed =
+            validate_request(&request(json!([paragraph("plain"), ticked("box")]))).expect("valid");
+        let plain = serde_json::to_value(&parsed.blocks[0]).expect("serialises");
+        assert_eq!(
+            plain,
+            json!({ "type": "paragraph", "runs": [{ "text": "plain" }] })
+        );
+        let boxed = serde_json::to_value(&parsed.blocks[1]).expect("serialises");
+        assert_eq!(boxed["checkbox"], json!(true));
+    }
+}

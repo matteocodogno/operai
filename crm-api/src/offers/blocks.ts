@@ -93,6 +93,8 @@ export interface ContentParagraph {
   readonly type: "paragraph";
   readonly runs: readonly ContentRun[];
   readonly style?: ContentStyle;
+  /** A box the reader ticks by hand, drawn by the layout before the text (an option line). Never sent as false. */
+  readonly checkbox?: true;
 }
 
 export interface ContentHeading {
@@ -265,7 +267,16 @@ interface PrintedSection {
 }
 
 type PrintedCostRow =
-  | { readonly type: "line"; readonly position: string; readonly description: string; readonly unit: Figure; readonly quantity: Figure; readonly total: Figure }
+  | {
+      readonly type: "line";
+      readonly position: string;
+      readonly description: string;
+      /** An option line: printed with a box to tick, and never part of a total. */
+      readonly option: boolean;
+      readonly unit: Figure;
+      readonly quantity: Figure;
+      readonly total: Figure;
+    }
   | { readonly type: "total"; readonly label: string; readonly amount: string };
 
 /** A figure of the cost table: its text, or `null` when the draft has no value for it yet (a `missing` run). */
@@ -360,12 +371,13 @@ function lineRow(
   const discount = line.kind === "discount";
   const percent = discount && line.percentBp !== null;
   const sign = discount ? "- " : "";
-  const text = line.kind === "option" ? `${BALLOT_BOX} ${line.description}` : line.description;
+  const text = line.description;
   const description = percent && !columns.unit ? `${text} (${formatPercent(line.percentBp!)})` : text;
   return {
     type: "line",
     position: position === null ? "" : String(position),
     description,
+    option: line.kind === "option",
     unit: percent ? formatPercent(line.percentBp!) : line.unitCents === null ? null : `${sign}${formatAmount(line.unitCents, currency)}`,
     // A percentage discount has no quantity; any other line without one is not finished.
     quantity: percent ? "" : line.quantity === null ? null : String(line.quantity),
@@ -647,9 +659,11 @@ function costTable(costs: PrintedCosts, language: OfferLanguage): ContentTable {
       cells[cells.length - 1] = textCell(row.amount, { bold: true });
       return cells;
     }
+    const description = plainRuns(row.description);
     return [
       ...(columns.position ? [textCell(row.position)] : []),
-      cell(plainRuns(row.description)),
+      // An option line's box is the layout's drawing, never a character: no bundled font has one.
+      row.option ? [{ ...paragraph(description), checkbox: true as const }] : cell(description),
       ...(columns.unit ? [figureCell(row.unit), figureCell(row.quantity)] : []),
       figureCell(row.total),
     ];
@@ -726,7 +740,11 @@ function documentBlocks(offer: PrintedOffer): ContentBlock[] {
   // — sections —
   const sectionBlocks = (numbered: NumberedSection, source: { heading: string; body: string }, withCosts: boolean): void => {
     out.push({ type: "heading", level: 1, text: layoutText(numbered.heading), ...(hasMissing(source.heading) ? { style: "missing" as const } : {}) });
-    if (withCosts && offer.costs) out.push(costTable(offer.costs, offer.language));
+    if (withCosts && offer.costs) {
+      out.push(costTable(offer.costs, offer.language));
+      // A table with an option line says how to choose one (the options are never in a total).
+      if (offer.costs.rows.some((row) => row.type === "line" && row.option)) out.push(paragraph([run(t.optionsNote, { italic: true })]));
+    }
     out.push(...markupBlocks(parseMarkup(source.body), headingsOf(numbered.subheadings, source.body)));
   };
   offer.sections.forEach((section, index) => sectionBlocks(numbering.sections[index]!, section, section.costs));

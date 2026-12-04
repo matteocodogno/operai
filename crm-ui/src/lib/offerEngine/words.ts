@@ -45,6 +45,8 @@ const WORDS = {
     quantity: "Qt.",
     amount: (currency: string) => `Totale ${currency}`,
     vat: "P. IVA",
+    /** Printed under a cost table that has an option line: the reader ticks the options they take (never part of a total). */
+    optionsNote: "Barrare le voci opzionali desiderate. Le voci opzionali non sono comprese nel totale.",
   },
   en: {
     offer: "Offer",
@@ -71,6 +73,7 @@ const WORDS = {
     quantity: "Qty",
     amount: (currency: string) => `Total ${currency}`,
     vat: "VAT",
+    optionsNote: "Tick the optional items you want. Optional items are not included in the total.",
   },
 } satisfies Record<DocLanguage, unknown>;
 

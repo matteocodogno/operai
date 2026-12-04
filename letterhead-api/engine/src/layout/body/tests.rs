@@ -1528,3 +1528,86 @@ fn a_row_that_is_nearly_a_page_tall_never_overflows_whichever_way_it_is_judged()
         }
     }
 }
+
+// ─── a box to tick (`checkbox`) ─────────────────────────────────────────────
+
+/// The small square outlines of a page: the boxes to tick (a table's borders are long lines, never squares).
+fn tick_boxes(c: &Compiled, page: usize) -> Vec<Ink> {
+    ink(c, page)
+        .into_iter()
+        .filter(|i| {
+            let (w, h) = (i.right - i.left, i.bottom - i.top);
+            i.kind == InkKind::Shape && w > 3.0 && w < 15.0 && (w - h).abs() < 1.0
+        })
+        .collect()
+}
+
+fn ticked(text: &str) -> Value {
+    json!({ "type": "paragraph", "checkbox": true, "runs": [run(text)] })
+}
+
+#[test]
+fn a_box_to_tick_is_a_square_outline_before_the_text_and_its_wrapped_lines() {
+    let long = words("TICK", 60);
+    let c = bare(json!([ticked(&long)]));
+    let boxes = tick_boxes(&c, 1);
+    assert_eq!(boxes.len(), 1, "{boxes:?}");
+    let b = &boxes[0];
+    assert!(
+        (b.left - LEFT).abs() < 1.0,
+        "the box starts the paragraph: {b:?}"
+    );
+    let lines = lines_of(&c, 1);
+    assert!(lines.len() > 1, "the text wraps");
+    for line in &lines {
+        assert!(
+            line.left > b.right,
+            "a line starts beside the box: {line:?}"
+        );
+    }
+    // It stands on the first line's baseline, as tall as a capital letter.
+    assert!(
+        (b.bottom - lines[0].y).abs() < 1.0 && b.top < lines[0].y - 0.5 * lines[0].size,
+        "{b:?} {:?}",
+        lines[0]
+    );
+    assert_eq!(normalised(&all_text(&c)), long);
+    assert_eq!(inspect::unprintable_characters(&c.document.pages()[0]), 0);
+    assert_inside_body(&c);
+}
+
+#[test]
+fn a_box_to_tick_in_a_table_cell_sits_beside_its_text() {
+    let t = json!({
+        "type": "table", "columns": [5.0, 1.0],
+        "rows": [
+            [[ticked("OPTION-LINE")], cell("1500")],
+            [cell("PLAIN-LINE"), cell("2000")],
+        ],
+    });
+    let c = bare(json!([t]));
+    let boxes = tick_boxes(&c, 1);
+    assert_eq!(boxes.len(), 1, "{boxes:?}");
+    let lines = lines_of(&c, 1);
+    let option = lines
+        .iter()
+        .find(|l| l.text.contains("OPTION-LINE"))
+        .expect("the option's line");
+    let plain = lines
+        .iter()
+        .find(|l| l.text.contains("PLAIN-LINE"))
+        .expect("the plain line");
+    assert!(
+        option.left > boxes[0].right && boxes[0].left < plain.left + 1.0,
+        "{:?} {option:?} {plain:?}",
+        boxes[0]
+    );
+}
+
+#[test]
+fn a_paragraph_without_a_box_draws_none() {
+    let c = bare(
+        json!([para("NO-BOX"), { "type": "paragraph", "checkbox": false, "runs": [run("NO-BOX-EITHER")] }]),
+    );
+    assert!(tick_boxes(&c, 1).is_empty());
+}

@@ -1,6 +1,6 @@
 {
   "layout": 1,
-  "templateBytes": 26002,
-  "templateSha256": "db134e7ac35a1fd2cec34e27a910c6ebfdd23555a1dbb29ccbddb1ed1330cd9d",
+  "templateBytes": 27377,
+  "templateSha256": "11167d1638f0ae3f6d2ad0c7cf3758edd4a9d3810031428b79889d1ee07983f0",
   "typst": "0.15.1"
 }

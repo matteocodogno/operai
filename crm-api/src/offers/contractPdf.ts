@@ -731,6 +731,12 @@ class Flow {
       if (costs.showTotal) rows.push(totalRow(t.total, formatAmount(costs.oneOffCents, currency)));
     }
     this.table(widths, rows);
+    // A table with an option line says how to choose one (the options are never in a total).
+    const lines = costs.rows ? costs.rows.filter((row) => row.type === "line") : costs.lines;
+    if (lines.some((line) => line.kind === "option")) {
+      this.gap(SPACING.costTableAfter);
+      this.paragraph([{ text: winAnsi(t.optionsNote), bold: false, italic: true, underline: false }]);
+    }
     this.gap(SPACING.costTableAfter);
   }
 

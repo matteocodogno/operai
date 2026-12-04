@@ -42,6 +42,8 @@ const EFFORT: Scope = {
 
 type Variant = "defaults" | "everything" | "annexes";
 
+const OPTION = { id: "opt-1", description: "Modulo reportistica", kind: "option" as const, unitCents: 150_000, percentBp: null, quantity: 1 };
+
 async function run(code: WizardSeedCode, variant: Variant, mutate: (log: DrawnText[]) => void = () => undefined) {
   const seed = WELLD_CH_IT_V1.find((entry) => entry.code === code)!;
   const { ast } = parseTemplate(seed.source);
@@ -50,6 +52,8 @@ async function run(code: WizardSeedCode, variant: Variant, mutate: (log: DrawnTe
   if (variant !== "defaults") {
     const choiceOptions = new Set(ast.choices.flatMap((choice) => choice.options));
     for (const block of ast.blocks) if (!choiceOptions.has(block.name)) answers = setBlock(ast, answers, block.name, true);
+    // An option line, added as the wizard's "Add option line" does (no seed has one of its own).
+    answers = { ...answers, costs: { ...answers.costs, extra: [...answers.costs.extra, OPTION] } };
   }
   const resolved = resolveOffer(ast, answers, context, { reference: REFERENCE });
   expect(resolved.missing).toEqual([]);

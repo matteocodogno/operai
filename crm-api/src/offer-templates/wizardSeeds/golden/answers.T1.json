@@ -15,7 +15,6 @@
     "DURATA": "5 mesi",
     "MATERIALI_DATI_ACCESSI": "Accesso al sistema di fatturazione di test e alle linee guida grafiche del Cliente",
     "SECONDA_VOCE": "Fase 2 – integrazioni",
-    "VOCE_A_SCELTA_DEL_CLIENTE": "Modulo reportistica",
     "RATE": "30",
     "N_RATE": "6",
     "PIATTAFORME_SUPPORTATE": "iOS 17+, Android 14+",
@@ -31,7 +30,6 @@
     "ai": true,
     "voce2": true,
     "sconto": true,
-    "voce_scelta": true,
     "rate": true
   },
   "lists": {
@@ -89,8 +87,7 @@
   "c": {
     "52:1:unit": "48000",
     "52:2:unit": "12500.50",
-    "52:3:sconto": "2500",
-    "52:5:unit": "3900"
+    "52:3:sconto": "2500"
   },
   "x": {
     "52": [

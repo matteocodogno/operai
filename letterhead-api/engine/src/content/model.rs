@@ -216,6 +216,11 @@ pub struct Paragraph {
     pub runs: Vec<Run>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
+    /// A box a reader ticks by hand, drawn once before the text (an item they may choose). Drawn as a square
+    /// outline, so it prints in every font. Absent from the template's data when false, so a paragraph without
+    /// it reaches the layout exactly as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub checkbox: bool,
 }
 
 /// A run of text with its own emphasis. The text is data: it is never read as markup.

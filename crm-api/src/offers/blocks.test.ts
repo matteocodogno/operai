@@ -26,6 +26,8 @@ import {
   snapshotToBlocks,
   templateToBlocks,
   type ContentBlock,
+  type ContentParagraph,
+  type ContentTable,
   type DraftBlocks,
   type LetterheadContent,
   type LetterheadProfile,
@@ -38,6 +40,7 @@ import { numberOffer } from "./engine/numbering";
 import { BALLOT_BOX } from "./engine/printable";
 import { resolveOffer } from "./engine/resolve";
 import { parseTemplate, type TemplateAst } from "./engine/syntax";
+import { words } from "./engine/words";
 import type { Scope } from "./scope";
 
 // ─── The validator: letterhead-api/engine/src/content/validate.rs, in TypeScript ──────────────────────────────────────
@@ -67,7 +70,7 @@ const ROOT_MEMBERS = [...ROOT_MEMBERS_V1.slice(0, 3), "legalEntityVersion", ...R
 const ENTITY_DATA_MEMBERS = ["legalName", "addressLines", "vat", "iban", "contacts"];
 const MEMBERS: Record<string, string[]> = {
   heading: ["type", "level", "text", "style"],
-  paragraph: ["type", "runs", "style"],
+  paragraph: ["type", "runs", "style", "checkbox"],
   list: ["type", "ordered", "items", "style"],
   table: ["type", "columns", "align", "header", "rows", "style"],
   image: ["type", "data", "widthRatio", "style"],
@@ -141,6 +144,7 @@ export function validateContent(content: unknown): Verdict {
   const paragraph = (object: Record<string, unknown>, at: string): void => {
     unknownMembers(object, at, MEMBERS["paragraph"]!);
     optionalStyle(object, at);
+    optionalBool(object, "checkbox", at);
     const total = { n: 0 };
     if (!("runs" in object)) problem(`${at}/runs`, "missing_member");
     else runs(object["runs"], `${at}/runs`, total);
@@ -502,8 +506,11 @@ function textsOf(blocks: readonly ContentBlock[]): string[] {
   };
   const visit = (block: ContentBlock): void => {
     if (block.type === "heading") out.push(block.text);
-    else if (block.type === "paragraph") for (const run of block.runs) out.push(run.text);
-    else if (block.type === "list") for (const item of block.items) for (const run of item.runs) out.push(run.text);
+    else if (block.type === "paragraph") {
+      // A box to tick is drawn by the layout, not written: it reads as the ballot box the oracle prints.
+      if (block.checkbox) out.push(`${BALLOT_BOX} `);
+      for (const run of block.runs) out.push(run.text);
+    } else if (block.type === "list") for (const item of block.items) for (const run of item.runs) out.push(run.text);
     else if (block.type === "table") {
       for (const cell of block.header ?? []) cellBlocks(cell);
       for (const row of block.rows) for (const cell of row) cellBlocks(cell);
@@ -931,14 +938,25 @@ describe("what the content holds (AC-10.4, AC-10.10, G5)", () => {
     expect(plain.content.blocks.some((block) => block.type === "paragraph" && block.runs[0]?.text === "INDICE")).toBe(false);
   });
 
-  it("the ballot box of an option line is `[ ]` with a no-break space, and no character the fonts lack is introduced", () => {
-    const item = CASES.find((entry) => entry.name === "T1 everything")!;
+  it("an option line's box is the layout's drawing (`checkbox`), its note follows the table, and no character the fonts lack is introduced", () => {
+    const item = CASES.find((entry) => entry.name === "English everything")!;
     const built = draftOf(item);
     const all = JSON.stringify(built.content);
-    expect(all).not.toContain(BALLOT_BOX);
-    expect(all).toContain("[ ] ");
     // The characters of the document words and of the template text, as the bundled fonts hold them: no U+25A1.
     expect(all).not.toMatch(/[■-◿]/);
+    const at = built.content.blocks.findIndex((block) => block.type === "table" && JSON.stringify(block).includes("Optional training"));
+    const table = built.content.blocks[at] as ContentTable;
+    const boxed = table.rows.flatMap((row) => row.flat()).filter((cell) => cell.type === "paragraph" && cell.checkbox === true);
+    expect(boxed.map((cell) => (cell as ContentParagraph).runs.map((run) => run.text).join(""))).toEqual(["Optional training"]);
+    // No other cell, header or block carries one; the note is the next block, in the offer's language.
+    expect(all.match(/"checkbox"/g)).toHaveLength(1);
+    expect(built.content.blocks[at + 1]).toEqual({ type: "paragraph", runs: [{ text: words("en").optionsNote, italic: true }] });
+  });
+
+  it("a cost table without an option line has no box and no note", () => {
+    const all = JSON.stringify(draftOf(CASES.find((entry) => entry.name === "T1 everything")!).content);
+    expect(all).not.toContain('"checkbox"');
+    expect(all).not.toContain(words("it").optionsNote);
   });
 
   it("lists are lists when they can be, and paragraphs that keep their marker when they cannot", () => {

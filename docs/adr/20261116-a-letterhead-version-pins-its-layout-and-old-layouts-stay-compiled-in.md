@@ -118,3 +118,12 @@ This decision is revisited when any of these happens:
 - **Unbreakable stretches.** UAX#14 unbreakable stretches are set as boxed chains.
 - **Table header.** A header with no room for a body line becomes an ordinary first row.
 - **Frame geometry (layout 1).** The frame sits 3 mm from the body and 5 mm from the page edge (`FRAME_GAP_MM`, `FRAME_EDGE_MM` in `engine/src/layout/mod.rs`); fit = margin − 8 mm. Line model: a line is 1 em, baseline 1.2 × spacing × size. Changing any of these is a new layout.
+
+## Amendment (2026-12-04) — an additive element may join layout 1 when the whole golden corpus stays byte-identical
+
+Decided by the owner, 2026-12-04 (CRM option lines need a box the client can tick).
+
+- **What changed.** The content model gains `Paragraph.checkbox` (a box to tick, drawn before the text, as a square outline, so it prints in every font: no bundled font but Inter has a box glyph and layout 1 has `fallback: false`). Layout 1's template draws it in `render-paragraph`. The member is serialised only when true, so a request without it reaches the template byte for byte as before.
+- **Why layout 1 and not a layout 2.** Every letterhead version saved so far is on layout 1, so a layout 2 would leave every existing letterhead unable to draw the box until someone saved a new version for each entity. The rule this ADR protects is that no line of an existing document moves; a new element that no existing request contains cannot move one.
+- **The condition, and its proof.** An existing layout may gain an element only when the element is new to the content model (no request before it could contain it) AND the whole golden corpus stays byte-identical after the change, with only `layout.lock` re-recorded in the same commit. Here, `LETTERHEAD_GOLDEN_RECORD=all` rewrote `layout-1/layout.lock` alone. A change that alters any existing golden page is still a new layout.
+- **Deploy order.** letterhead-api before crm-api: an older letterhead-api refuses the unknown member (`unknown_member`), so a document is never printed without its box.

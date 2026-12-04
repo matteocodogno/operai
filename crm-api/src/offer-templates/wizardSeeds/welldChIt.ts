@@ -73,6 +73,13 @@ const seed = (
  */
 const COST_LINE_SPLIT = (revision1: string) => ({ revision: 2, previousRevisions: [revision1] });
 
+/**
+ * Revision 3 of T1 (2026-12-04): the "Voce a scelta del Cliente" block, its fixed option line and its note are gone. An
+ * option is added with the wizard's own "Add option line"; the document draws its box and prints the note under the
+ * table itself whenever the table has one (blocks.ts, contractPdf.ts). Revision 2 is commit 20046772's text.
+ */
+const OPTION_BLOCK_REMOVED = { revision: 3, previousRevisions: ["7f01c41c05ef3a74830f6029df2473db1744ee9fbef2c1dc000f7d1f29dfd097", "d15f37dbf4d702186c1c37a67f047b0a7d09ee4e66c66f0f641c11707a5ebc82"] };
+
 /** The seven seeds, in the mockup's order. */
 export const WELLD_CH_IT_V1: readonly WizardSeed[] = [
   seed(
@@ -82,7 +89,7 @@ export const WELLD_CH_IT_V1: readonly WizardSeed[] = [
     "Progetti, MVP, PoC ed evolutive a prezzo fisso, con collaudo e garanzia di 6 mesi.",
     ["Sviluppo", "MVP e PoC", "Evolutive"],
     welldChItT1Text,
-    COST_LINE_SPLIT("7f01c41c05ef3a74830f6029df2473db1744ee9fbef2c1dc000f7d1f29dfd097"),
+    OPTION_BLOCK_REMOVED,
   ),
   seed(
     "T2",

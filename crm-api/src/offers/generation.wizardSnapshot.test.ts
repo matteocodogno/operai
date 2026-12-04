@@ -40,8 +40,10 @@ function build(code: string, change: (ast: ReturnType<typeof parseTemplate>["ast
 /** Progetto a corpo with its optional lines, the option line and the annex all on. */
 const everything = (ast: ReturnType<typeof parseTemplate>["ast"], answers: WizardAnswers) => {
   let next = answers;
-  for (const name of ["voce2", "sconto", "voce_scelta", "allegato_a"]) next = setBlock(ast, next, name, true);
-  return next;
+  for (const name of ["voce2", "sconto", "allegato_a"]) next = setBlock(ast, next, name, true);
+  // An option line, added as the wizard's "Add option line" does.
+  const option = { id: "opt-1", description: "Modulo reportistica", kind: "option" as const, unitCents: 150_000, percentBp: null, quantity: 1 };
+  return { ...next, costs: { ...next.costs, extra: [...next.costs.extra, option] } };
 };
 
 describe("wizardSnapshotOf", () => {

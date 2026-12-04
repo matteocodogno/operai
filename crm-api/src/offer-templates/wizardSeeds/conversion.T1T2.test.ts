@@ -264,7 +264,6 @@ const T1_EXPECT: Expectation = {
     "VALUTA": field({ source: "currency" }),
     "MATERIALI_DATI_ACCESSI": field({ label: "Materiali, dati e accessi necessari", hint: "Se vuoto, resta l'impegno generico a fornire quanto necessario.", kind: "longtext" }),
     "SECONDA_VOCE": field({ label: "Seconda voce", example: "es. Fase 2 – integrazioni", kind: "text" }),
-    "VOCE_A_SCELTA_DEL_CLIENTE": field({ label: "Voce a scelta", example: "es. Modulo reportistica", kind: "text" }),
     "VALIDITA_GIORNI": field({ label: "Validità dell'offerta (giorni)", kind: "number", source: "validityDays" }),
     "ACCONTO": field({ label: "Acconto (%)", kind: "percentage", default: "50" }),
     "RATE": field({ label: "Quota in rate (%)", kind: "percentage" }),
@@ -344,11 +343,6 @@ const T1_EXPECT: Expectation = {
       "explain": "Aggiunge la riga di sconto, come importo.",
       "default": false
     },
-    "voce_scelta": {
-      "label": "Voce a scelta del Cliente",
-      "explain": "Voce che il Cliente può barrare; non entra nel totale.",
-      "default": false
-    },
     "rate": {
       "label": "Rate mensili",
       "explain": "Una parte dell'importo in rate mensili, tra acconto e saldo.",
@@ -417,8 +411,6 @@ const T1_EXPECT: Expectation = {
         "block:voce2",
         "block:voce2 > field:SECONDA_VOCE",
         "block:sconto",
-        "block:voce_scelta",
-        "block:voce_scelta > field:VOCE_A_SCELTA_DEL_CLIENTE",
         "field:VALIDITA_GIORNI",
         "field:ACCONTO",
         "block:rate",
@@ -457,7 +449,6 @@ const T1_EXPECT: Expectation = {
       "ai": false,
       "voce2": false,
       "sconto": false,
-      "voce_scelta": false,
       "rate": false
     },
     "fields": {
@@ -604,8 +595,9 @@ describe("T1: the cost table (DD-13, AC-4.7)", () => {
   const costs = ast.sections.find((section) => section.costs)!.costs!;
   const costTable = () => outline(ast, null).steps.find((step) => step.key === "costs")!.items.find((item) => item.type === "costTable")!;
 
-  it("has the lines of the mockup, the voce a scelta an option line after the last total", () => {
-    expect(costItems(ast)).toEqual(["oggetto:one_off", "voce2:one_off", "sconto:discount", "total", "scelta:option"]);
+  // Revision 3 (2026-12-04): the mockup's "voce a scelta" option line is gone; an option is added in the wizard.
+  it("has the lines of the mockup, without the voce a scelta (revision 3)", () => {
+    expect(costItems(ast)).toEqual(["oggetto:one_off", "voce2:one_off", "sconto:discount", "total"]);
   });
 
   it("prefills the first line from the deal and takes the others as typed; the discount is typed, not a percentage", () => {
@@ -614,7 +606,6 @@ describe("T1: the cost table (DD-13, AC-4.7)", () => {
       ["oggetto", "deal", 1],
       ["voce2", "entered", 1],
       ["sconto", "entered", null],
-      ["scelta", "entered", 1],
     ]);
   });
 
@@ -624,13 +615,12 @@ describe("T1: the cost table (DD-13, AC-4.7)", () => {
     expect(costs.columns).toEqual({ position: true, unit: true });
   });
 
-  it("puts the second line, the discount and the option line behind the mockup's blocks", () => {
+  it("puts the second line and the discount behind the mockup's blocks", () => {
     const table = costTable();
     expect(table.type === "costTable" && table.lines.map((line) => [line.key, line.block])).toEqual([
       ["oggetto", null],
       ["voce2", "voce2"],
       ["sconto", "sconto"],
-      ["scelta", "voce_scelta"],
     ]);
   });
 });

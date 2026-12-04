@@ -115,15 +115,11 @@ La manutenzione successiva alla messa in produzione è regolata da un contratto 
 @@line sconto discount | Scontistica accordata | unit=?
 @@OPT_END
 @@total **TOTALE**
-@@OPT_START voce_scelta
-@@line scelta option | **[VOCE_A_SCELTA_DEL_CLIENTE]** (barrare se desiderata) | unit=? | qty=1
-@@OPT_END
 @@end
 
 **Note:**
 
 - I costi si intendono IVA esclusa.
-- {{voce_scelta::Le voci contrassegnate con □ non sono comprese nel totale.}}
 
 ## VALIDITÀ DELL'OFFERTA
 La presente offerta è valida per **[VALIDITA_GIORNI]** giorni solari.
@@ -245,10 +241,6 @@ kind: longtext
 label: Seconda voce
 example: es. Fase 2 – integrazioni
 
-@@field VOCE_A_SCELTA_DEL_CLIENTE
-label: Voce a scelta
-example: es. Modulo reportistica
-
 @@field VALIDITA_GIORNI
 label: Validità dell'offerta (giorni)
 kind: number
@@ -351,10 +343,6 @@ explain: Una seconda voce o fase a corpo nella tabella costi.
 @@block sconto
 label: Scontistica accordata
 explain: Aggiunge la riga di sconto, come importo.
-
-@@block voce_scelta
-label: Voce a scelta del Cliente
-explain: Voce che il Cliente può barrare; non entra nel totale.
 
 @@block rate
 label: Rate mensili
