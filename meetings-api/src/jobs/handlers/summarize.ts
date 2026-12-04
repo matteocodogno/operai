@@ -108,6 +108,20 @@ async function loadTranscript(
   }
 }
 
+/**
+ * The shape of a refused reply, in numbers only: how many sections it had against how many the template
+ * asked for, and its longest body. Nothing the model wrote reaches the log (AC-4.10).
+ */
+export function replyShape(reply: unknown, expected: number): string {
+  const sections = typeof reply === "object" && reply !== null ? (reply as { sections?: unknown }).sections : undefined;
+  if (!Array.isArray(sections)) return `expected=${expected} sections=none`;
+  const longest = sections.reduce<number>((max, entry) => {
+    const body = typeof entry === "object" && entry !== null ? (entry as { body?: unknown }).body : undefined;
+    return typeof body === "string" ? Math.max(max, body.length) : max;
+  }, 0);
+  return `expected=${expected} sections=${sections.length} longestBody=${longest}`;
+}
+
 export function createSummarizeHandler(overrides: Partial<SummarizeDeps> = {}): JobHandler {
   const deps: SummarizeDeps = { db: defaultDb, model: languageModel, announce: defaultAnnounce, now: () => new Date(), storage: requireStorage, ...overrides };
 
@@ -178,7 +192,9 @@ export function createSummarizeHandler(overrides: Partial<SummarizeDeps> = {}): 
         const reply = await completeWithDocuments(model, request, schema, ctx.signal);
         const checked = validateSummaryOutput(reply, input);
         if (checked.ok) return finish({ status: "ready", sections: checked.value, transcriptVersion, gaps });
-        // A rejected reply is sampled again, once; its reason is not kept (it is never the model's words, but nor is it needed).
+        // A rejected reply is sampled again, once. Its reason is logged as the closed code plus counts and lengths
+        // (never the model's words): without it a summary that fails twice cannot be diagnosed (2026-12-04).
+        console.warn(`[summaries] invalid_output id=${summary.id} sample=${sample} reason=${checked.reason} ${replyShape(reply, input.template.sections.length)}`);
       } catch (error) {
         if (error instanceof LanguageModelError) {
           if (error.code === "invalid_output") continue;

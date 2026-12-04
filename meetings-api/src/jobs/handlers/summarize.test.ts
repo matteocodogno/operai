@@ -239,6 +239,24 @@ describe("a failed run leaves no partial text (AC-7.9)", () => {
     expect(pushed.map((e) => e.kind)).toEqual(["summary_failed"]);
   });
 
+  it("logs why each reply was refused, in codes and numbers only, never the model's words", async () => {
+    const { summary } = await setup();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    warn.mockClear(); // the suite's own spy has recorded earlier tests' warnings
+    const secret = "CNRY-body-words";
+    model.respondWith(
+      { sections: [{ index: 0, body: secret, notDiscussed: false }] },
+      { sections: valid(["a", "b"]).sections.map((s, i) => (i === 0 ? { ...s, body: "y".repeat(8_001) } : s)) },
+    );
+    await run(summary.id);
+    const lines = warn.mock.calls.map((call) => call.join(" ")).filter((line) => line.startsWith("[summaries]"));
+    expect(lines).toEqual([
+      `[summaries] invalid_output id=${summary.id} sample=1 reason=wrong_section_count expected=2 sections=1 longestBody=${secret.length}`,
+      `[summaries] invalid_output id=${summary.id} sample=2 reason=body_too_long expected=2 sections=2 longestBody=8001`,
+    ]);
+    expect(lines.join("\n")).not.toContain(secret);
+  });
+
   it("a valid second answer rescues it: still one run, one push", async () => {
     const { summary } = await setup();
     model.respondWith({ sections: [] }, valid(["a", "b"]));
