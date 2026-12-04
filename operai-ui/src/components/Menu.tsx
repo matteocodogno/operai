@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { ButtonHTMLAttributes, CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { cx } from '../lib/cx'
 
 export type MenuProps = {
@@ -11,6 +11,11 @@ export type MenuProps = {
   triggerTitle?: string
   /** `round` for an avatar trigger. */
   triggerShape?: 'square' | 'round'
+  /**
+   * `plain` (default): the trigger is its content (a logo, an avatar). `icon`: a
+   * small secondary icon button, for a "more actions" trigger beside other buttons.
+   */
+  triggerVariant?: 'plain' | 'icon'
   /** Which edge of the trigger the menu lines up with. */
   align?: 'start' | 'end'
   /** Context above the items (who is signed in); not focusable. */
@@ -25,6 +30,30 @@ export type MenuProps = {
 }
 
 const ITEM_SELECTOR = '[role="menuitem"]:not([aria-disabled="true"])'
+/** Gap between the trigger and the list, and the least distance kept from the window's edges. */
+const GAP = 8
+
+/**
+ * Where the open list goes, in window coordinates (it is `position: fixed`, so no
+ * scrolling ancestor clips it and no neighbouring panel such as the shell's sidebar
+ * covers it): below the trigger, lined up with its `align` edge, moved back inside
+ * the window when it would cross an edge, and above the trigger when it does not
+ * fit below.
+ */
+export function placeMenu(
+  trigger: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>,
+  list: { width: number; height: number },
+  viewport: { width: number; height: number },
+  align: 'start' | 'end',
+): { top: number; left: number } {
+  const wanted = align === 'end' ? trigger.right - list.width : trigger.left
+  const left = Math.max(GAP, Math.min(wanted, viewport.width - GAP - list.width))
+  const below = trigger.bottom + GAP
+  const fitsBelow = below + list.height <= viewport.height - GAP
+  const above = trigger.top - GAP - list.height
+  const top = fitsBelow || above < GAP ? below : above
+  return { top, left }
+}
 
 /**
  * Menu — a button that opens a short list of actions or links (the header's
@@ -38,6 +67,7 @@ export function Menu({
   triggerLabel,
   triggerTitle,
   triggerShape = 'square',
+  triggerVariant = 'plain',
   align = 'start',
   header,
   children,
@@ -48,8 +78,34 @@ export function Menu({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
+  const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' })
 
   const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? [])
+
+  // Placed before paint (so a reopened list never shows at its last place), and again
+  // whenever anything scrolls or the window resizes, so the list follows its trigger.
+  useLayoutEffect(() => {
+    if (!open) return
+    function place() {
+      const trigger = triggerRef.current
+      const list = menuRef.current
+      if (!trigger || !list) return
+      const { top, left } = placeMenu(
+        trigger.getBoundingClientRect(),
+        { width: list.offsetWidth, height: list.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+        align,
+      )
+      setPosition({ top, left })
+    }
+    place()
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+    }
+  }, [open, align])
 
   useEffect(() => {
     if (!open) return
@@ -97,7 +153,11 @@ export function Menu({
       <button
         ref={triggerRef}
         type="button"
-        className={cx('menu-trigger', triggerShape === 'round' && 'menu-trigger-round')}
+        className={cx(
+          'menu-trigger',
+          triggerShape === 'round' && 'menu-trigger-round',
+          triggerVariant === 'icon' && 'btn btn-secondary btn-sm btn-icon',
+        )}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -113,7 +173,8 @@ export function Menu({
           id={menuId}
           ref={menuRef}
           role="menu"
-          className={cx('menu-list', align === 'end' && 'menu-list-end')}
+          className="menu-list"
+          style={position}
           onKeyDown={onMenuKeyDown}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('[role="menuitem"]')) setOpen(false)

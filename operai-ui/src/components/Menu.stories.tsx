@@ -61,7 +61,7 @@ export const UserMenu: Story = {
 export const AppMenu: Story = {
   name: 'Icon trigger',
   render: () => (
-    <Menu triggerLabel="Catalogue menu" trigger={<Icon name="more" />}>
+    <Menu triggerLabel="Catalogue menu" triggerVariant="icon" trigger={<Icon name="more" />}>
       <MenuItem onClick={onSelect}>About the catalogue</MenuItem>
       <MenuItem onClick={onSelect}>Keyboard shortcuts</MenuItem>
     </Menu>

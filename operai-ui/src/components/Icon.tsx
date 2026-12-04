@@ -127,7 +127,14 @@ const PATHS = {
       <path d="M5 15V5a1 1 0 0 1 1-1h10" />
     </>
   ),
-  more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
+  // Solid dots, large enough to read at text size (stroked 1-px dots were barely visible).
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.5" fill="currentColor" />
+    </>
+  ),
   filter: <path d="M4 5h16l-6 8v6l-4-2v-4L4 5z" />,
   settings: (
     <>

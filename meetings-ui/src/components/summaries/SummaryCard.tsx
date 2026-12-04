@@ -230,6 +230,7 @@ export function SummaryCard({
             <Menu
               trigger={<Icon name="more" />}
               triggerLabel={t.moreActions}
+              triggerVariant="icon"
               align="end"
               testIdPrefix={`meetings-summary-menu-${summary.id}`}
             >

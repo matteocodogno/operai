@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Menu, MenuItem } from './Menu'
+import { Menu, MenuItem, placeMenu } from './Menu'
 
 afterEach(cleanup)
 
@@ -79,5 +79,44 @@ describe('Menu', () => {
     await user.click(trigger)
     await user.tab()
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('placeMenu', () => {
+  const viewport = { width: 1000, height: 800 }
+  const list = { width: 160, height: 100 }
+  const trigger = { top: 100, bottom: 128, left: 400, right: 428 }
+
+  it('opens below the trigger, lined up with its start or end edge', () => {
+    expect(placeMenu(trigger, list, viewport, 'start')).toEqual({ top: 136, left: 400 })
+    expect(placeMenu(trigger, list, viewport, 'end')).toEqual({ top: 136, left: 268 })
+  })
+
+  it('stays inside the window on either side, whatever the alignment asks', () => {
+    const nearLeft = { ...trigger, left: 20, right: 48 }
+    expect(placeMenu(nearLeft, list, viewport, 'end').left).toBe(8)
+    const nearRight = { ...trigger, left: 980, right: 996 }
+    expect(placeMenu(nearRight, list, viewport, 'start').left).toBe(1000 - 8 - 160)
+  })
+
+  it('opens above when it does not fit below, and below when it fits nowhere', () => {
+    const low = { top: 740, bottom: 768, left: 400, right: 428 }
+    expect(placeMenu(low, list, viewport, 'start').top).toBe(740 - 8 - 100)
+    expect(placeMenu(low, { width: 160, height: 790 }, viewport, 'start').top).toBe(776)
+  })
+})
+
+describe('Menu — icon trigger', () => {
+  it('renders the trigger as a small secondary icon button and the list as a fixed panel', async () => {
+    const user = userEvent.setup()
+    render(
+      <Menu triggerLabel="More actions" triggerVariant="icon" trigger="…">
+        <MenuItem>Delete</MenuItem>
+      </Menu>,
+    )
+    const trigger = screen.getByRole('button', { name: 'More actions' })
+    expect(trigger).toHaveClass('btn', 'btn-secondary', 'btn-sm', 'btn-icon')
+    await user.click(trigger)
+    expect(screen.getByRole('menu').style.top).not.toBe('')
   })
 })

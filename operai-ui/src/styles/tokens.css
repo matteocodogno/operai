@@ -1018,23 +1018,18 @@ select:not([multiple]):not([size]) {
     border-radius: 9999px;
   }
 
+  /* Fixed and placed by <Menu> from the trigger's position (top/left inline), so a
+     scrolling ancestor (the shell's <main>) never clips it and the sidebar never covers it. */
   .menu-list {
-    position: absolute;
-    left: 0;
+    position: fixed;
     z-index: 50;
     min-width: 10rem;
     max-width: 15rem;
-    margin-top: 8px;
     padding: 4px 0;
     border: 1px solid var(--rule);
     border-radius: 8px;
     background: var(--ink-soft);
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-  }
-
-  .menu-list-end {
-    left: auto;
-    right: 0;
   }
 
   .tooltip {
