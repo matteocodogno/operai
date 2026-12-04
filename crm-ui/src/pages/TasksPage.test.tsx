@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { RouterProvider } from '@tanstack/react-router'
 import { createAppRouter } from '../router'
 import { companySummary, fakeApi, page } from '../test-support/fakeApi'
+import { todayIso } from '../lib/dates'
 
 const ADA_REF = { id: 'u-ada', name: 'Ada Lovelace', status: 'active' as const }
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -65,6 +66,33 @@ describe('TasksPage — Assigned to', () => {
     fireEvent.change(filter, { target: { value: 'u-bob' } })
     await waitFor(() => expect(assignees).toEqual(['me', 'any', 'u-bob']))
     expect(await screen.findByText('No open tasks for this filter.')).not.toBeNull()
+  })
+})
+
+describe('TasksPage — Only overdue', () => {
+  it("sends today's date as dueBefore on open work, shows its own empty state, and is not offered on Done", async () => {
+    const calls: { status: string | null; dueBefore: string | null }[] = []
+    apiFetch.mockImplementation(
+      fakeApi({
+        'GET /tasks': (url) => {
+          calls.push({ status: url.searchParams.get('status'), dueBefore: url.searchParams.get('dueBefore') })
+          return { status: 200, body: page([]) }
+        },
+        'GET /tasks/assignees': () => ({ status: 200, body: { items: [] } }),
+      }),
+    )
+    window.history.pushState(null, '', '/tasks')
+    render(<RouterProvider router={createAppRouter()} />)
+    await screen.findByRole('heading', { level: 2, name: 'Tasks' })
+    await waitFor(() => expect(calls).toEqual([{ status: 'open', dueBefore: null }]))
+
+    fireEvent.click(screen.getByLabelText('Only overdue'))
+    await waitFor(() => expect(calls.at(-1)).toEqual({ status: 'open', dueBefore: todayIso() }))
+    expect(await screen.findByText('Nothing overdue')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Done' }))
+    await waitFor(() => expect(calls.at(-1)).toEqual({ status: 'done', dueBefore: null }))
+    expect(screen.queryByLabelText('Only overdue')).toBeNull()
   })
 })
 

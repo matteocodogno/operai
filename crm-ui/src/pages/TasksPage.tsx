@@ -9,6 +9,7 @@ import { personName } from '../lib/people'
 import type { Activity } from '../lib/types'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useResource } from '../hooks/useResource'
+import { todayIso } from '../lib/dates'
 import { strings } from '../strings'
 
 const PAGE_SIZE = 25
@@ -22,7 +23,9 @@ type View = 'open' | 'in_progress' | 'done'
  * colleagues come from `GET /tasks/assignees` — people tasks were assigned to);
  * open (earliest due first, no due date last — the server's order) or done
  * (most recent first), switched with `Tabs` (views of the same page, no
- * navigation). Overdue tasks carry the attention badge (ActivityItem). Marking
+ * navigation). Overdue tasks carry the attention badge (ActivityItem); "Only overdue"
+ * narrows the open and in-progress views to them (`dueBefore` = the browser's today, the
+ * badge's own rule), and is not offered on Done. Marking
  * one done or reopening it moves it to the other view, so the page reloads.
  * "New task" opens the activity dialog with the type fixed to task and a
  * company picker, since a task always belongs to a company.
@@ -37,15 +40,18 @@ export default function TasksPage() {
   const [creating, setCreating] = useState(false)
   /** `me`, `any`, or a colleague's user id — passed to the API as is. */
   const [assignee, setAssignee] = useState('me')
+  const [overdueOnly, setOverdueOnly] = useState(false)
+  /** The filter applies to open work only; Done keeps the choice for when the person comes back. */
+  const dueBefore = overdueOnly && view !== 'done' ? todayIso() : undefined
   const currentUserId = useCurrentUserId()
   const people = useResource(loadAssignees)
   const colleagues = (people.data?.items ?? []).filter((person) => person.id !== currentUserId)
 
   const load = useCallback(
-    (signal: AbortSignal) => listTasks({ status: view, assignee, page, pageSize: PAGE_SIZE }, { signal }),
-    [view, assignee, page],
+    (signal: AbortSignal) => listTasks({ status: view, assignee, dueBefore, page, pageSize: PAGE_SIZE }, { signal }),
+    [view, assignee, dueBefore, page],
   )
-  const tasks = useResource(load, { cacheKey: `crm-tasks:${JSON.stringify([view, assignee, page])}` })
+  const tasks = useResource(load, { cacheKey: `crm-tasks:${JSON.stringify([view, assignee, dueBefore, page])}` })
 
   const changed = (message: string) => {
     setSaved(message)
@@ -71,7 +77,9 @@ export default function TasksPage() {
   else if (tasks.status === 'error') content = <ActivityLoadFailure error={tasks.error} onRetry={tasks.retry} />
   else if (tasks.data!.total === 0)
     content =
-      view === 'open' ? (
+      dueBefore !== undefined ? (
+        <StatePanel title={t.emptyOverdueTitle}>{t.emptyOverdueBody}</StatePanel>
+      ) : view === 'open' ? (
         <StatePanel title={t.emptyOpenTitle}>{assignee === 'me' ? t.emptyOpenBody : t.emptyOthersOpenBody}</StatePanel>
       ) : view === 'in_progress' ? (
         <StatePanel title={t.emptyInProgressTitle}>
@@ -129,31 +137,47 @@ export default function TasksPage() {
         }
       />
       <div className="flex flex-col gap-4">
-        <div className="max-w-xs">
-          <Field label={t.assigneeFilter} testId="crm-tasks-assignee">
-            {(control) => (
-              <select
-                {...control}
-                value={assignee}
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="w-full max-w-xs">
+            <Field label={t.assigneeFilter} testId="crm-tasks-assignee">
+              {(control) => (
+                <select
+                  {...control}
+                  value={assignee}
+                  onChange={(event) => {
+                    setAssignee(event.target.value)
+                    setPage(1)
+                  }}
+                >
+                  <option value="me">{t.assigneeMe}</option>
+                  <option value="any">{t.assigneeAny}</option>
+                  {colleagues.length > 0 && (
+                    <optgroup label={t.colleaguesGroup}>
+                      {colleagues.map((person) => (
+                        <option key={person.id} value={person.id}>
+                          {personName(person)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              )}
+            </Field>
+          </div>
+          {view !== 'done' && (
+            <label className="flex items-center gap-2 pb-2 text-sm text-text">
+              <input
+                type="checkbox"
+                checked={overdueOnly}
                 onChange={(event) => {
-                  setAssignee(event.target.value)
+                  setOverdueOnly(event.target.checked)
                   setPage(1)
                 }}
-              >
-                <option value="me">{t.assigneeMe}</option>
-                <option value="any">{t.assigneeAny}</option>
-                {colleagues.length > 0 && (
-                  <optgroup label={t.colleaguesGroup}>
-                    {colleagues.map((person) => (
-                      <option key={person.id} value={person.id}>
-                        {personName(person)}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            )}
-          </Field>
+                data-testid="crm-tasks-overdue"
+              />
+              {t.overdueOnly}
+            </label>
+          )}
         </div>
         <Tabs
           label={t.viewsLabel}

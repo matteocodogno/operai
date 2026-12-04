@@ -21,7 +21,7 @@ import { HostSession } from "../activities/access";
 import { ACTIVITY_KINDS, ActivitySchema, toViews, withRefs } from "../activities/view";
 import { db } from "../lib/db";
 import type { Prisma } from "../lib/generated/prisma/client";
-import { PersonRefSchema, commonErrors, idText, pageOf, pageQuery, skipTake } from "../lib/http";
+import { DateOnlySchema, PersonRefSchema, commonErrors, fromDateOnly, idText, pageOf, pageQuery, skipTake } from "../lib/http";
 import { loadPeople } from "../lib/people";
 import { ProblemError, unprocessable, validationHook } from "../lib/problem";
 import type { ActivityHost, ActivityKind, HostApp } from "../hosts/registry";
@@ -47,6 +47,11 @@ const ListTasksQuery = z.object({
       description:
         "ISO 8601 date-time. With `status=done`, only the tasks completed at or after it are listed and counted; with any other status the request is 422 `completed_since_only_for_done`.",
     }),
+  /** Open tasks due strictly before this day: the overdue ones, when the caller sends its own today. Not with `status=done`. */
+  dueBefore: DateOnlySchema.optional().openapi({
+    description:
+      "YYYY-MM-DD. Only the tasks whose due date is before this day (exclusive) are listed and counted; tasks with no due date are left out. With `status=done` the request is 422 `due_before_not_for_done`.",
+  }),
   /** `me` (default; a person's tasks are those assigned to them and those they take part in, 017 US-8), `any`, or a user id. */
   assignee: IdParam.optional(),
   ...pageQuery(),
@@ -117,11 +122,15 @@ const orderOf = (status: "open" | "in_progress" | "done"): Prisma.ActivityOrderB
 
 tasksRouter.openapi(tasksRoute, async (c) => {
   const query = c.req.valid("query");
-  const { projectId, status, completedSince, page, pageSize } = query;
+  const { projectId, status, completedSince, dueBefore, page, pageSize } = query;
   const session = new HostSession(authorizationOf(c));
 
   if (completedSince !== undefined && status !== "done") {
     throw unprocessable("Only done tasks are listed by completion date", { field: "completedSince" }, "completed_since_only_for_done");
+  }
+
+  if (dueBefore !== undefined && status === "done") {
+    throw unprocessable("Only open tasks are listed by due date", { field: "dueBefore" }, "due_before_not_for_done");
   }
 
   if (projectId !== undefined && query.kind !== undefined && query.kind !== "operational") {
@@ -169,6 +178,7 @@ tasksRouter.openapi(tasksRoute, async (c) => {
         ? { completedAt: completedSince !== undefined ? { gte: new Date(completedSince) } : { not: null } }
         : { completedAt: null }),
       ...(status === "in_progress" ? { startedAt: { not: null } } : {}),
+      ...(dueBefore !== undefined ? { dueDate: { lt: fromDateOnly(dueBefore)! } } : {}),
       ...(projectHost ? { hostApp: projectHost.app, hostType: projectHost.entityType, hostId: projectId! } : {}),
       ...(assignee === "any" ? {} : personsTasks(assignee === "me" ? c.get("userId") : assignee)),
     };

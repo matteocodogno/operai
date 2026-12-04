@@ -177,6 +177,27 @@ describe("GET /tasks — the CRM Tasks page (ported from crm-api, specs/20261101
     expect((await call("GET", "/tasks?kind=pre_sales&status=done&completedSince=yesterday")).status).toBe(422);
   });
 
+  it("dueBefore keeps the open tasks due before that day (the overdue ones), counted; never with status=done", async () => {
+    const co = makeCompany();
+    const host = { app: "crm", id: co.id } as const;
+    await seed({ subject: "Late", host, dueDate: "2026-11-01" });
+    await seed({ subject: "Due today", host, dueDate: "2026-11-20" });
+    await seed({ subject: "Later", host, dueDate: "2026-12-01" });
+    await seed({ subject: "No date", host });
+    await seed({ subject: "Late but done", host, dueDate: "2026-10-01", completedAt: "2026-10-02T10:00:00Z" });
+
+    const late = await call("GET", "/tasks?kind=pre_sales&status=open&dueBefore=2026-11-20", { as: "consultant" });
+    expect(late.status).toBe(200);
+    expect(subjects(late)).toEqual(["Late"]);
+    expect(late.json.total).toBe(1);
+    expect((await call("GET", "/tasks?kind=pre_sales&status=open", { as: "consultant" })).json.total).toBe(4);
+
+    const done = await call("GET", "/tasks?kind=pre_sales&status=done&dueBefore=2026-11-20", { as: "consultant" });
+    expect(done.status).toBe(422);
+    expect(done.json.code).toBe("due_before_not_for_done");
+    expect((await call("GET", "/tasks?kind=pre_sales&dueBefore=2026-02-30")).status).toBe(422);
+  });
+
   it("needs a signed-in caller", async () => {
     expect((await call("GET", "/tasks?kind=pre_sales", { as: null })).status).toBe(401);
     expect((await call("GET", "/tasks/assignees", { as: null })).status).toBe(401);
