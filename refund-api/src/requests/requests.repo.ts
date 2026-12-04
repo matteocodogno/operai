@@ -9,6 +9,7 @@
 
 import { Effect } from "effect";
 import { db } from "../lib/db";
+import { isForeignKeyRefusal } from "../lib/dbErrors";
 import { ConflictError, DatabaseError, NotFoundError } from "../lib/errors";
 import type { RequestRow } from "./requests.service";
 
@@ -114,7 +115,7 @@ export function findRequestWithLines(
 // rows (AC-2.2/8.1). `RefundAuditEntry.request` is `onDelete: Restrict`
 // (ADR 20260716-immutable-financial-audit-trail-refund) — a currently-`draft` request with prior audit history will pass
 // the application-level status guard here but still be refused by the
-// database's foreign-key constraint (Postgres P2003). That FK violation is
+// database's foreign-key constraint (SQLSTATE 23503 or 23001, see lib/dbErrors). That FK violation is
 // caught below and mapped to 409, not a 500 — but it means AC-1.4's "a draft
 // is entirely disposable working state" does not literally hold for a
 // withdrawn-then-draft request, only for one that was NEVER submitted. This
@@ -133,13 +134,10 @@ const attemptDeleteMany = (
         where: { id, ownerUserId, status: "draft" },
       }),
     catch: (cause: unknown) => {
-      // P2003 = FK violation (ADR 20260716-immutable-financial-audit-trail-refund onDelete: Restrict) — a draft with
-      // prior audit history (submitted-then-withdrawn). Not a crash.
-      const isFkViolation =
-        typeof cause === "object" &&
-        cause !== null &&
-        "code" in cause &&
-        (cause as { code?: unknown }).code === "P2003";
+      // A foreign key refused the delete (ADR 20260716-immutable-financial-audit-trail-refund onDelete: Restrict): a draft
+      // with prior audit history (submitted-then-withdrawn). Not a crash. `isForeignKeyRefusal`
+      // knows both shapes Prisma reports it in (P2003, or the adapter's unmapped SQLSTATE 23001).
+      const isFkViolation = isForeignKeyRefusal(cause);
       if (isFkViolation) {
         return new ConflictError({
           message:

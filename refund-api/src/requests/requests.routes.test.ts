@@ -949,6 +949,36 @@ describe("DELETE /requests/:id (draft-only — AC-1.4/2.3)", () => {
   // test above already covers. Drives the fixture through the REAL
   // submit/withdraw repo functions (T10) — the same code path the
   // lifecycle HTTP routes use — then exercises the actual DELETE route.
+  // Newer Postgres answers a refused ON DELETE RESTRICT with SQLSTATE 23001, which Prisma's pg
+  // adapter does not map to P2003 (production, 2026-12-04: a 500 instead of this 409). The
+  // local stack runs a Postgres that answers 23503, so a trigger raises 23001 the way the newer
+  // one does, and the route must still answer 409.
+  it("(AC-1.4/2.2/8.4) the refusal is a 409 also when Postgres reports it as a RESTRICT violation (SQLSTATE 23001)", async () => {
+    const request = await db.refundRequest.create({
+      data: { ownerUserId: "emp-1", ownerEmail: "emp1@x.com", status: "draft" },
+    });
+    await db.$executeRawUnsafe(
+      `CREATE OR REPLACE FUNCTION test_restrict_violation() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'violates RESTRICT setting' USING ERRCODE = '23001'; END $$ LANGUAGE plpgsql`,
+    );
+    await db.$executeRawUnsafe(
+      `CREATE TRIGGER test_restrict_violation BEFORE DELETE ON refund_request FOR EACH ROW EXECUTE FUNCTION test_restrict_violation()`,
+    );
+    try {
+      harness.setResolve(async () => EMPLOYEE_PERMS);
+      const token = await harness.signToken({ sub: "emp-1", email: "emp1@x.com" });
+      const res = await requestsRouter.request(`/requests/${request.id}`, {
+        method: "DELETE",
+        headers: authHeaders(token),
+      });
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { detail: string }).detail).toMatch(/prior submission history/i);
+    } finally {
+      await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS test_restrict_violation ON refund_request`);
+      await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS test_restrict_violation()`);
+    }
+    expect(await db.refundRequest.findUnique({ where: { id: request.id } })).not.toBeNull();
+  });
+
   it("(AC-1.4/2.2/8.4) a draft that was submitted-then-withdrawn still cannot be hard-deleted — 409, not 204", async () => {
     const request = await db.refundRequest.create({
       data: { ownerUserId: "emp-1", ownerEmail: "emp1@x.com", status: "draft" },
