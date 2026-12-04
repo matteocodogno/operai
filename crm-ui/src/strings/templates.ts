@@ -369,7 +369,7 @@ const en = {
               'Keys: label, hint, example, kind (text, longtext, number, percentage, date, amount), default, options: a | b, fills option: FIELD = value, source, compute, step.',
             ],
             ['@@list NAME', 'Keys: label, hint, step. A bullet holding only [NAME] prints one bullet per item.'],
-            ['@@table NAME', 'Keys: label, hint, columns: NAME, COL2, step. Lines naming a column repeat per row.'],
+            ['@@table NAME', 'Keys: label, hint, columns: NAME, COL2, step. Lines naming a column repeat per row. source: epics starts one row per epic of the linked estimate; days: COL (a number column) starts each with the epic\'s man-days.'],
             ['@@block name', 'Keys: label (required), explain, default: on|off, fills: FIELD = value, step.'],
             ['@@choice name', 'Keys: label, options: block_a | block_b, default, step.'],
           ],
@@ -750,7 +750,7 @@ const it: typeof en = {
             ['@@list NOME', 'Chiavi: label, hint, step. Un punto elenco con solo [NOME] stampa un punto per voce.'],
             [
               '@@table NOME',
-              'Chiavi: label, hint, columns: NOME, COL2, step. Le righe che citano una colonna si ripetono per riga.',
+              'Chiavi: label, hint, columns: NOME, COL2, step. Le righe che citano una colonna si ripetono per riga. source: epics parte con una riga per epic della stima collegata; days: COL (una colonna numerica) parte con i giorni/uomo di ciascuna epic.',
             ],
             ['@@block nome', 'Chiavi: label (obbligatoria), explain, default: on|off, fills: CAMPO = valore, step.'],
             ['@@choice nome', 'Chiavi: label, options: blocco_a | blocco_b, default, step.'],

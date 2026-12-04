@@ -28,7 +28,7 @@ Oggetto della fornitura è **[OGGETTO_A_CORPO]**{{?DESCRIZIONE_IN_UNA_FRASE::: *
 
 - {{?FUNZIONALITÀ_O_DELIVERABLE::**[FUNZIONALITÀ_O_DELIVERABLE]**}}
 
-{{allegato_a::Il perimetro funzionale{{?VOCE_DI_STIMA:: e le stime}} {{?VOCE_DI_STIMA::sono dettagliati}}{{!VOCE_DI_STIMA::è dettagliato}} nell'**Allegato A**, parte integrante del presente contratto.}}
+{{allegato_a::Il perimetro funzionale è dettagliato{{allegato_a_gg::, con le relative stime,}} nell'**Allegato A**, parte integrante del presente contratto.}}
 
 {{?FUNZIONALITÀ_RINVIATE::Le seguenti funzionalità non sono comprese nella presente fornitura e potranno essere sviluppate in una fase successiva, con stima dedicata: **[FUNZIONALITÀ_RINVIATE]**.}}
 
@@ -166,7 +166,7 @@ Per qualsiasi controversia che dovesse sorgere in relazione al presente contratt
 Nell'eventualità in cui una qualsiasi clausola del presente contratto dovesse in seguito risultare inefficace per un qualsiasi motivo giuridico, ciò non inficerà la validità delle restanti clausole. In luogo della norma inefficace si considererà come voluta e dichiarata quella regolamentazione giuridicamente valida che maggiormente si avvicinerà al senso e allo scopo della clausola inefficace e del contratto nel suo insieme, tenendo in considerazione la buona fede, l'usanza commerciale nonché gli usi e i costumi del settore. Eventuali lacune contrattuali saranno trattate analogamente.
 
 @@OPT_START allegato_a
-@@annex A Perimetro funzionale{{?VOCE_DI_STIMA:: e stime}}
+@@annex A Perimetro funzionale{{allegato_a_gg:: e stime}}
 @@subtitle [RIF]
 
 Il presente allegato integra il par. 2 del contratto di fornitura Rif. **[RIF]**. Per il contenuto della fornitura e la sua accettazione fa fede il presente allegato; per tutto il resto fa fede il contratto.
@@ -176,7 +176,7 @@ Il presente allegato integra il par. 2 del contratto di fornitura Rif. **[RIF]**
 |---|---|---|
 | **[FUNZIONALITÀ]** | **[DESCRIZIONE]** | **[CRITERIO]** |
 
-@@OPT_START ?VOCE_DI_STIMA
+@@OPT_START allegato_a_gg
 ## Stime
 | Attività | Profilo | Giorni/uomo |
 |---|---|---|
@@ -313,16 +313,26 @@ label: Esclusioni
 
 @@table FUNZIONALITÀ
 label: Funzionalità o deliverable
+hint: Parte dalle epic della stima collegata: modificale, aggiungine o toglile.
 columns: FUNZIONALITÀ, DESCRIZIONE, CRITERIO
+source: epics
 
 @@table VOCE_DI_STIMA
 label: Attività
+hint: Parte dalle epic della stima collegata, con i loro giorni/uomo.
 columns: VOCE_DI_STIMA, PROFILO_RISORSA, GG
 step: annexes
+source: epics
+days: GG
 
 @@block allegato_a
 label: Allegato A
 explain: Perimetro funzionale e stime in allegato.
+
+@@block allegato_a_gg
+label: Giorni/uomo per voce
+explain: Nell'Allegato A, le stime in giorni/uomo di ciascuna voce del perimetro.
+step: annexes
 
 @@block collaudo_fasi
 label: Collaudo per fase

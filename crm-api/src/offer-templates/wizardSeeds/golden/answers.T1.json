@@ -25,6 +25,7 @@
   },
   "g": {
     "allegato_a": true,
+    "allegato_a_gg": true,
     "collaudo_fasi": true,
     "preprod": true,
     "ai": true,

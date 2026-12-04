@@ -160,7 +160,7 @@ describe("parseTemplate declarations", () => {
 
   it("reads lists, tables, blocks and choices", () => {
     expect(ast.lists).toEqual([{ name: "ELENCO", line: 52, label: "Elenco", hint: "Uno per riga", step: "scope" }]);
-    expect(ast.tables).toEqual([{ name: "SERVIZI", line: 57, label: "Servizi", hint: null, columns: ["SERVIZI", "PREZZO"], step: null }]);
+    expect(ast.tables).toEqual([{ name: "SERVIZI", line: 57, label: "Servizi", hint: null, columns: ["SERVIZI", "PREZZO"], step: null, source: null, days: null }]);
     expect(ast.blocks).toEqual([
       { name: "blocco", line: 61, label: "Blocco", explain: "Spiega", default: true, fills: [{ name: "IMPORTO", value: "100" }], step: "costs" },
       { name: "altro", line: 68, label: "Altro", explain: null, default: false, fills: [], step: null },

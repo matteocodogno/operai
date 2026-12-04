@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { buildScope, expectedOf, pert } from "./scope";
+import { buildScope, epicManDays, expectedOf, pert } from "./scope";
 import { formatManDays, formatPrice, winAnsi } from "./pdf";
 import type { EstimateDocument } from "../lib/estimai";
 
@@ -51,6 +51,32 @@ describe("offer scope arithmetic (specs/20261101-crm-sales-flow AC-4.1)", () => 
     expect(scope.releases[2]!.epics[0]).toEqual({ epic: "General", manDaysTenths: 10 });
     // 1 + 10.5833 + 5 + 1 = 17.5833 → 176 tenths (summed unrounded).
     expect(scope.manDaysTenths).toBe(176);
+  });
+
+  it("sums an epic across releases, first-seen in release order, rounding once per epic", () => {
+    const estimate: EstimateDocument = {
+      id: "e",
+      name: "E",
+      content: {
+        params: {},
+        releases: [
+          { id: "r1", name: "MVP" },
+          { id: "r2", name: "Release 2" },
+        ],
+        acts: [
+          { id: "1", epic: "Reports", ml: 10, release: "r2" }, // 10.5833…
+          { id: "2", epic: "Auth", ml: 10, release: "r1" }, // 10.5833…
+          { id: "3", epic: "Auth", ml: 10, release: "r2" }, // 10.5833…
+          { id: "4", epic: "", ml: 1, o: 1, p: 1, release: "r1" }, // 1.0
+        ],
+      },
+    };
+    // Auth: 21.1666 → 212 tenths from the unrounded sum (two rounded halves would give 106 + 106 = 212 here too, Reports 106).
+    expect(epicManDays(estimate, { aiAssisted: false, unassignedLabel: "Other", noEpicLabel: "General" })).toEqual([
+      { epic: "Auth", manDaysTenths: 212 },
+      { epic: "General", manDaysTenths: 10 },
+      { epic: "Reports", manDaysTenths: 106 },
+    ]);
   });
 });
 

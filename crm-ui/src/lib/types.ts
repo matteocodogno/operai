@@ -444,6 +444,8 @@ export type WizardContextResponse = {
     phases: { release: string; epics: string[] }[]
     timeline: { it: string; en: string }
     releases: { name: string; manDays: number }[]
+    /** Expected man-days per epic, in tenths: the rows of a `source: epics` table. Absent from an older crm-api. */
+    epicDays?: { epic: string; manDaysTenths: number }[]
     annex: { it: AnnexScope; en: AnnexScope; itAi: AnnexScope; enAi: AnnexScope } | null
   }
   latestOffer: { id: string; reference: string; sent: boolean; version: number; origin: OfferOrigin } | null

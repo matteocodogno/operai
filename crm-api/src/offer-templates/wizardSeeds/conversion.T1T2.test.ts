@@ -207,6 +207,7 @@ function describeConversion(text: string, expected: Expectation): void {
       const first = mockupSteps(text);
       const declared = new Map<string, string>();
       for (const table of ast.tables) if (table.step) declared.set(table.name, table.step);
+      for (const block of ast.blocks) if (block.step) declared.set(block.name, block.step);
       const choiceStep = (name: string): string | undefined => {
         const options = ast.choices.find((choice) => choice.name === name)?.options ?? [];
         return options.map((option) => first.get(option)).filter((use) => use !== undefined).sort((a, b) => a!.at - b!.at)[0]?.step;
@@ -316,6 +317,11 @@ const T1_EXPECT: Expectation = {
     "allegato_a": {
       "label": "Allegato A",
       "explain": "Perimetro funzionale e stime in allegato.",
+      "default": false
+    },
+    "allegato_a_gg": {
+      "label": "Giorni/uomo per voce",
+      "explain": "Nell'Allegato A, le stime in giorni/uomo di ciascuna voce del perimetro.",
       "default": false
     },
     "collaudo_fasi": {
@@ -429,9 +435,10 @@ const T1_EXPECT: Expectation = {
         "A: Responsabilità"
       ],
       "items": [
-        "table:VOCE_DI_STIMA",
+        "block:allegato_a_gg",
+        "block:allegato_a_gg > table:VOCE_DI_STIMA",
+        "block:allegato_a_gg > field:TOTALE_GG",
         "table:FUNZIONALITÀ",
-        "field:TOTALE_GG",
         "field:PIATTAFORME_SUPPORTATE",
         "field:INTEGRAZIONI",
         "field:AMBIENTI",
@@ -444,6 +451,7 @@ const T1_EXPECT: Expectation = {
   start: {
     "blocks": {
       "allegato_a": false,
+      "allegato_a_gg": false,
       "collaudo_fasi": false,
       "preprod": false,
       "ai": false,
@@ -638,6 +646,14 @@ describe("T1: the annex, the lists and the derived figures (DD-2, DD-5)", () => 
     expect(welldChItT1Text).not.toMatch(/\[[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ0-9_]*_\d\]/);
     expect(ast.lists.map((list) => list.name)).toEqual(["FUNZIONALITÀ_O_DELIVERABLE", "ATTIVITÀ", "ESCLUSIONE"]);
     expect(ast.tables.map((table) => table.name)).toEqual(["FUNZIONALITÀ", "VOCE_DI_STIMA"]);
+  });
+
+  it("starts both annex tables from the estimate's epics, the estimate table with their man-days, shown only by choice", () => {
+    expect(ast.tables.map(({ name, source, days }) => ({ name, source, days }))).toEqual([
+      { name: "FUNZIONALITÀ", source: "epics", days: null },
+      { name: "VOCE_DI_STIMA", source: "epics", days: "GG" },
+    ]);
+    expect(welldChItT1Text).toContain("@@OPT_START allegato_a_gg\n## Stime");
   });
 
   it("totals the estimate from its rows and works out the balance of the payment plan", () => {

@@ -169,5 +169,21 @@ export function releaseManDays(
   return groupByRelease(estimate, options).map((group) => ({ name: group.name, manDays: sum(group.epics.values()) }));
 }
 
+/**
+ * Expected man-days per epic across every release (an epic in two releases is one entry), in first-seen order
+ * (release order, then activity order), each rounded half up ONCE to tenths from its unrounded sum: the macro-chapters
+ * of an offer's functional scope. Activities without an epic are one entry under `noEpicLabel`.
+ */
+export function epicManDays(
+  estimate: EstimateDocument,
+  options: { aiAssisted: boolean; unassignedLabel: string; noEpicLabel: string },
+): { epic: string; manDaysTenths: number }[] {
+  const byEpic = new Map<string, number>();
+  for (const group of groupByRelease(estimate, options)) {
+    for (const [epic, manDays] of group.epics) byEpic.set(epic, (byEpic.get(epic) ?? 0) + manDays);
+  }
+  return [...byEpic.entries()].map(([epic, manDays]) => ({ epic, manDaysTenths: tenths(manDays) }));
+}
+
 /** Round half up to a whole number, once (ADR 20260720-mileage-rate-money-precision-integer-micros posture). */
 export const roundHalfUp = (value: number): number => Math.round(value + Number.EPSILON);

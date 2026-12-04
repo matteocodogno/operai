@@ -80,6 +80,16 @@ const COST_LINE_SPLIT = (revision1: string) => ({ revision: 2, previousRevisions
  */
 const OPTION_BLOCK_REMOVED = { revision: 3, previousRevisions: ["7f01c41c05ef3a74830f6029df2473db1744ee9fbef2c1dc000f7d1f29dfd097", "d15f37dbf4d702186c1c37a67f047b0a7d09ee4e66c66f0f641c11707a5ebc82"] };
 
+/**
+ * Revision 4 of T1 (2026-12-04): Allegato A starts from the linked estimate's epics (`source: epics` on both tables, the
+ * estimate table with each epic's man-days), and its "Stime" section is the person's choice (block `allegato_a_gg`,
+ * off by default) instead of showing whenever the table has rows. Revision 3 is commit 3fbc8719's text.
+ */
+const ANNEX_A_FROM_ESTIMATE = {
+  revision: 4,
+  previousRevisions: [...OPTION_BLOCK_REMOVED.previousRevisions, "ef052fa97b76922aada0a4092853b7998136cf802094320cb48503baa42f1bad"],
+};
+
 /** The seven seeds, in the mockup's order. */
 export const WELLD_CH_IT_V1: readonly WizardSeed[] = [
   seed(
@@ -89,7 +99,7 @@ export const WELLD_CH_IT_V1: readonly WizardSeed[] = [
     "Progetti, MVP, PoC ed evolutive a prezzo fisso, con collaudo e garanzia di 6 mesi.",
     ["Sviluppo", "MVP e PoC", "Evolutive"],
     welldChItT1Text,
-    OPTION_BLOCK_REMOVED,
+    ANNEX_A_FROM_ESTIMATE,
   ),
   seed(
     "T2",

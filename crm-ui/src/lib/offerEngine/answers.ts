@@ -21,6 +21,7 @@ import {
   type FieldDecl,
   type StepKey,
   type SystemSource,
+  type TableDecl,
   type TemplateAst,
 } from "./syntax";
 import { REFERENCE_TOKEN } from "./markup";
@@ -50,6 +51,8 @@ export interface WizardContext {
     readonly phases: readonly { readonly release: string; readonly epics: readonly string[] }[];
     readonly timeline: { readonly it: string; readonly en: string };
     readonly releases: readonly { readonly name: string; readonly manDays: number }[];
+    /** Expected man-days per epic, in tenths (the rows of a `source: epics` table). Absent from an older crm-api: no man-days. */
+    readonly epicDays?: readonly { readonly epic: string; readonly manDaysTenths: number }[];
   } | null;
 }
 
@@ -258,6 +261,36 @@ function systemValue(source: SystemSource, context: WizardContext): string {
   }
 }
 
+/** The most rows a table holds (the draft schema's bound). */
+const MAX_TABLE_ROWS = 50;
+/** The most characters of an epic name copied into a cell. */
+const MAX_EPIC_NAME = 500;
+
+/** Tenths of a man-day as a number answer: `125` → "12.5", `120` → "12". */
+const tenthsAnswer = (tenths: number): string => (tenths % 10 === 0 ? String(tenths / 10) : (tenths / 10).toFixed(1));
+
+/**
+ * The rows a `source: epics` table starts from: one per epic of the estimate, its name in the first column and, with
+ * `days:`, its man-days in that column; empty without an estimate. Man-days come from `epicDays`, else from nothing.
+ */
+function epicRows(table: TableDecl, context: WizardContext): WizardAnswers["tables"][string] {
+  const estimate = context.estimate;
+  if (!estimate) return [];
+  const days = new Map((estimate.epicDays ?? []).map((entry) => [entry.epic, entry.manDaysTenths]));
+  const names = estimate.epicDays ? estimate.epicDays.map((entry) => entry.epic) : estimate.epics;
+  const rows: WizardAnswers["tables"][string] = [];
+  for (const name of names) {
+    // characters a typed answer may not hold (`checkAnswers`) are dropped, so a prefilled row is never refused
+    const text = name.replace(new RegExp(RESERVED.source, "g"), "").replace(new RegExp(REFERENCE_BRACKETS.source, "g"), "").trim().slice(0, MAX_EPIC_NAME);
+    if (text === "" || rows.length >= MAX_TABLE_ROWS) continue;
+    const cells: Record<string, string | number> = { [table.columns[0]!]: text };
+    const tenths = days.get(name);
+    if (table.days !== null && tenths !== undefined) cells[table.days] = tenthsAnswer(tenths);
+    rows.push({ id: `epic${rows.length + 1}`, cells });
+  }
+  return rows;
+}
+
 /** The answers a person starts from: the deal's client block, the template's defaults and the estimate's values (AC-2.1, AC-2.3). */
 export function initialAnswers(ast: TemplateAst, context: WizardContext): WizardAnswers {
   const shape = shapeOf(ast);
@@ -298,7 +331,7 @@ export function initialAnswers(ast: TemplateAst, context: WizardContext): Wizard
     }
   }
   for (const list of ast.lists) answers.lists[list.name] = [];
-  for (const table of ast.tables) answers.tables[table.name] = [];
+  for (const table of ast.tables) answers.tables[table.name] = table.source === "epics" ? epicRows(table, context) : [];
   for (const block of ast.blocks) if (!shape.choiceOptions.has(block.name)) answers.blocks[block.name] = block.default;
   for (const choice of ast.choices) chooseDefault(answers, choice);
 
@@ -482,6 +515,7 @@ export function sampleContext(language: OfferLanguage): WizardContext {
       manDaysAi: 30,
       epics: [language === "it" ? "Epic di esempio" : "Sample epic"],
       phases: [{ release: "Release 1", epics: [language === "it" ? "Epic di esempio" : "Sample epic"] }],
+      epicDays: [{ epic: language === "it" ? "Epic di esempio" : "Sample epic", manDaysTenths: 400 }],
       timeline: { it: "| Fase | Durata |\n| Release 1 | 4 settimane |", en: "| Phase | Duration |\n| Release 1 | 4 weeks |" },
       releases: [
         { name: "Release 1", manDays: 20 },

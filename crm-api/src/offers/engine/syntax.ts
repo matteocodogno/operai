@@ -196,7 +196,18 @@ export interface TableDecl {
   /** The first column is the table's own name (the row key); the others are declared fields. */
   readonly columns: string[];
   readonly step: StepKey | null;
+  /**
+   * `source: epics`: the rows the wizard starts from are the linked estimate's epics, one per epic, its name in the
+   * first column; the person edits, adds and removes them like typed rows. Null: the table starts empty.
+   */
+  readonly source: TableSource | null;
+  /** `days: COLUMN` (only with a source): the number column that starts with each epic's man-days. */
+  readonly days: string | null;
 }
+
+/** What a table's rows can start from. */
+export type TableSource = "epics";
+export const TABLE_SOURCES: readonly TableSource[] = ["epics"];
 
 export interface BlockDecl {
   readonly name: string;
@@ -792,7 +803,7 @@ const MAX_OPTIONS = 20;
 const ALLOWED_KEYS: Record<DeclarationKind, readonly string[]> = {
   field: ["label", "hint", "example", "kind", "default", "options", "fills", "source", "compute", "step"],
   list: ["label", "hint", "step"],
-  table: ["label", "hint", "columns", "step"],
+  table: ["label", "hint", "columns", "step", "source", "days"],
   block: ["label", "explain", "default", "fills", "step"],
   choice: ["label", "options", "default", "step"],
 };
@@ -847,6 +858,7 @@ function interpretDeclarations(
   const fills: { line: number; option: string | null; target: string; from: string }[] = [];
   const fieldFillOptions: { line: number; option: string; options: string[] | null }[] = [];
   const columnLines = new Map<string, number>(); // table → its `columns:` line
+  const tableDaysLines = new Map<string, number>(); // table → its `days:` line
   const computeLines = new Map<string, number>();
   const choiceLines = new Map<string, { options: number; default: number }>();
 
@@ -963,7 +975,24 @@ function interpretDeclarations(
           else columns = list;
           columnLines.set(decl.name, columnsEntry.line);
         }
-        declared.tables.push({ name: decl.name, line: decl.line, label, hint: text("hint", MAX_HINT), columns, step: stepOf() });
+        let tableSource: TableSource | null = null;
+        const tableSourceEntry = entries.get("source");
+        if (tableSourceEntry) {
+          if ((TABLE_SOURCES as readonly string[]).includes(tableSourceEntry.value)) tableSource = tableSourceEntry.value as TableSource;
+          else report.add(tableSourceEntry.line, "source_unknown", tableSourceEntry.value);
+        }
+        const daysEntry = entries.get("days");
+        let days: string | null = null;
+        if (daysEntry) {
+          if (tableSource === null || !columns.slice(1).includes(daysEntry.value)) report.add(daysEntry.line, "declaration_invalid", "days");
+          else {
+            days = daysEntry.value;
+            tableDaysLines.set(decl.name, daysEntry.line);
+          }
+        }
+        declared.tables.push({
+          name: decl.name, line: decl.line, label, hint: text("hint", MAX_HINT), columns, step: stepOf(), source: tableSource, days,
+        });
         break;
       }
       case "block": {
@@ -1035,6 +1064,11 @@ function interpretDeclarations(
         tableColumns.add(column);
       }
     });
+    // `days:` names a column that holds a number the estimate gives, never one the template computes or the system fills
+    if (table.days !== null) {
+      const field = fieldByName.get(table.days);
+      if (field && (field.kind !== "number" || field.compute !== null || field.source !== null)) report.add(tableDaysLines.get(table.name)!, "declaration_invalid", "days");
+    }
   }
 
   // derived fields: names declared, sums over table columns, no cycle

@@ -14,7 +14,7 @@ Oggetto della fornitura è la progettazione e lo sviluppo dell'app mobile «Alpi
 - Login e profilo
 - Consumi e fatture
 - Segnalazioni guasti
-Il perimetro funzionale e le stime sono dettagliati nell'Allegato A, parte integrante del presente contratto.
+Il perimetro funzionale è dettagliato, con le relative stime, nell'Allegato A, parte integrante del presente contratto.
 Le seguenti funzionalità non sono comprese nella presente fornitura e potranno essere sviluppate in una fase successiva, con stima dedicata: Pagamento in app e notifiche push personalizzate.
 3. ATTIVITÀ E TEMPISTICHE
 Per la realizzazione di quanto in oggetto il Fornitore condurrà le seguenti attività:

@@ -16,7 +16,7 @@ import type { WizardContext } from "../offers/engine/answers";
 import { estimateLinkOf, isoDate, loadDealInScope, loadIssuer, loadProfile, offerOrigin, latestOffer, type StoredSnapshot } from "../offers/generation";
 import type { LegalEntityDetails } from "../lib/legalEntities";
 import { scopeLabels } from "../offers/pdf";
-import { buildScope, releaseManDays, roundHalfUp, totalManDays, type Scope } from "../offers/scope";
+import { buildScope, epicManDays, releaseManDays, roundHalfUp, totalManDays, type Scope } from "../offers/scope";
 import { buildTimeline, timelineTable } from "../offers/timeline";
 
 const DEFAULT_PLACE = "Lugano";
@@ -29,7 +29,7 @@ type EstimateState = "ready" | "override" | "missing";
 /** The estimate's figures in one offer language (the labels of an unassigned release and of a missing epic). */
 export function estimateFacts(estimate: EstimateDocument | null, language: OfferLanguage) {
   if (!estimate) {
-    return { manDays: 0, manDaysAi: 0, epics: [] as string[], phases: [] as { release: string; epics: string[] }[], timeline: { it: "", en: "" }, releases: [] as { name: string; manDays: number }[] };
+    return { manDays: 0, manDaysAi: 0, epics: [] as string[], phases: [] as { release: string; epics: string[] }[], timeline: { it: "", en: "" }, releases: [] as { name: string; manDays: number }[], epicDays: [] as { epic: string; manDaysTenths: number }[] };
   }
   const options = { aiAssisted: false, ...scopeLabels(language) };
   const scope = buildScope(estimate, options);
@@ -41,6 +41,7 @@ export function estimateFacts(estimate: EstimateDocument | null, language: Offer
     phases: scope.releases.map((release) => ({ release: release.name, epics: release.epics.map((epic) => epic.epic) })),
     timeline: { it: timelineTable(timeline, "it"), en: timelineTable(timeline, "en") },
     releases: releaseManDays(estimate, options),
+    epicDays: epicManDays(estimate, options),
   };
 }
 
