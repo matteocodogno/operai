@@ -21,12 +21,14 @@ export interface Person {
  * - `meetings`: meeting titles, read as the viewer (`GET /meetings?ids=`);
  * - `meeting-deals`: a meeting's current deal, read with hours-api's own credential (`GET /system/meetings/hosts`),
  *   which fails independently of `meetings` (scope, deploy order, R7);
+ * - `meeting-projects`: a meeting's current project, from the SAME read as `meeting-deals` (one host, one call), so the two fail together
+ *   whenever a read needed both; a read that needed only one names only that one (specs/20261112-project-hours D78, AC-4.10);
  * - `identities`: people's names (`auth POST /authz/users/identities`).
  */
-export type SourceName = "projects" | "crm" | "activities" | "meetings" | "meeting-deals" | "identities";
+export type SourceName = "projects" | "crm" | "activities" | "meetings" | "meeting-deals" | "meeting-projects" | "identities";
 
 /** The order a read names its unavailable sources in, as the plan's `Unavailable` type lists them. */
-export const SOURCE_ORDER: readonly SourceName[] = ["projects", "crm", "activities", "meetings", "meeting-deals", "identities"];
+export const SOURCE_ORDER: readonly SourceName[] = ["projects", "crm", "activities", "meetings", "meeting-deals", "meeting-projects", "identities"];
 
 export type UnavailableSources = SourceName[];
 
@@ -43,15 +45,25 @@ export interface ActivityLabel {
 }
 
 /**
- * The deal a meeting entry's hours count for (AC-2.6, AC-4.5). Read live on every request, never stored
- * on the entry. A `linked` deal carries its id only with `visibility: "visible"`: the link was read with
- * hours-api's own credential, and a viewer who cannot read the deal must not learn which deal a meeting
- * is linked to (ADR 20261104-meetings-tool-shape-visibility-by-participation, ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route).
+ * The record — a deal or a project — a meeting entry's hours count for (AC-2.6, AC-4.5; specs/20261112-project-hours AC-4.7, D78). Read live on
+ * every request, never stored on the entry. A `linked` record carries its id only with `visibility: "visible"`: the link was read with
+ * hours-api's own credential, and a viewer who cannot read the deal or the project must not learn which one a meeting is linked to
+ * (ADR 20261104-meetings-tool-shape-visibility-by-participation, ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route).
+ * The wire twin is `src/entries/view.ts` `MeetingLinkSchema`.
  */
-export type MeetingDeal =
+export type MeetingLink =
   | { readonly state: "linked"; readonly visibility: "visible"; readonly id: string; readonly label: string; readonly href: string }
   | { readonly state: "linked"; readonly visibility: "hidden" | "unavailable" }
-  /** meetings-api answered: linked to no deal (or to a host that is not a CRM deal), or the meeting no longer exists. */
+  /** meetings-api answered: linked to no record of this kind (another kind, another host, no host), or the meeting no longer exists. */
   | { readonly state: "none" }
-  /** The system route did not answer: `meeting-deals` is in `unavailable`. */
+  /** The system route did not answer: `meeting-deals` (or `meeting-projects`) is in `unavailable`. */
   | { readonly state: "unknown" };
+
+/** The deal a meeting entry's hours count for: `none` when it is linked to no deal or to a host that is not a CRM deal; `unknown` names `meeting-deals`. */
+export type MeetingDeal = MeetingLink;
+
+/**
+ * The project a meeting entry's hours count for (specs/20261112-project-hours AC-4.7, D78): `none` when it is linked to a deal, another host or
+ * none; `unknown` names `meeting-projects`. A meeting has ONE host, so at most one of its `MeetingDeal` and `MeetingProject` is `linked`.
+ */
+export type MeetingProject = MeetingLink;

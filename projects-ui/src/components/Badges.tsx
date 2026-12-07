@@ -50,6 +50,18 @@ export function TeamArchivedBadge({ testId }: { testId?: string }) {
   )
 }
 
+/**
+ * A capacity hour package past its expiry (specs/20261112-project-hours AC-1.9): it ended and is no longer in effect, `voided`
+ * in the suite's dictionary like an archived team, through this one map.
+ */
+export function PackageExpiredBadge({ testId }: { testId?: string }) {
+  return (
+    <StatusBadge status="voided" data-testid={testId}>
+      {strings.project.consumption.expired}
+    </StatusBadge>
+  )
+}
+
 export function MemberDeactivatedBadge({ testId }: { testId?: string }) {
   return (
     <StatusBadge status="voided" data-testid={testId}>
