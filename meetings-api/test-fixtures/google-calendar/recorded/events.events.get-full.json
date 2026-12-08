@@ -1,0 +1,106 @@
+{
+  "scope": "calendar.events",
+  "call": "events.get-full",
+  "request": {
+    "method": "GET",
+    "path": "/calendars/primary/events/{eventId}"
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "etag",
+      "expires",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "kind": "calendar#event",
+      "etag": "[scrubbed]",
+      "id": "opspkmeedh5d2hl7had22hcg3",
+      "status": "confirmed",
+      "htmlLink": "[scrubbed]",
+      "created": "2026-12-08T17:15:01.000Z",
+      "updated": "2026-12-08T17:15:01.876Z",
+      "summary": "[scrubbed]",
+      "description": "[scrubbed]",
+      "creator": {
+        "email": "person-1@example.test",
+        "self": true
+      },
+      "organizer": {
+        "email": "person-1@example.test",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-10T19:00:00+01:00",
+        "timeZone": "UTC"
+      },
+      "end": {
+        "dateTime": "2026-12-10T19:30:00+01:00",
+        "timeZone": "UTC"
+      },
+      "transparency": "transparent",
+      "iCalUID": "[scrubbed]",
+      "sequence": 0,
+      "extendedProperties": {
+        "private": {
+          "operaiRequestId": "[scrubbed]",
+          "operaiMeetingId": "[scrubbed]"
+        }
+      },
+      "hangoutLink": "[scrubbed]",
+      "conferenceData": {
+        "createRequest": {
+          "requestId": "[scrubbed]",
+          "conferenceSolutionKey": {
+            "type": "hangoutsMeet"
+          },
+          "status": {
+            "statusCode": "success"
+          }
+        },
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "uri": "[scrubbed]",
+            "label": "[scrubbed]"
+          },
+          {
+            "entryPointType": "more",
+            "uri": "[scrubbed]",
+            "pin": "[scrubbed]"
+          },
+          {
+            "regionCode": "[scrubbed]",
+            "entryPointType": "phone",
+            "uri": "[scrubbed]",
+            "label": "[scrubbed]",
+            "pin": "[scrubbed]"
+          }
+        ],
+        "conferenceSolution": {
+          "key": {
+            "type": "hangoutsMeet"
+          },
+          "name": "[scrubbed]",
+          "iconUri": "[scrubbed]"
+        },
+        "conferenceId": "[scrubbed]"
+      },
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    }
+  }
+}

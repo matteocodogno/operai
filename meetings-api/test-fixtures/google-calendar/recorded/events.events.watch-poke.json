@@ -1,0 +1,34 @@
+{
+  "scope": "calendar.events",
+  "call": "events.watch-poke",
+  "request": {
+    "method": "PATCH",
+    "path": "/calendars/primary/events/{eventId}"
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "etag",
+      "expires",
+      "pragma",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "etag": "[scrubbed]",
+      "id": "opspkmeedh5d2hl7had22hcg3",
+      "status": "confirmed",
+      "updated": "2026-12-08T17:15:04.922Z"
+    }
+  }
+}

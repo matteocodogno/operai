@@ -1,0 +1,27 @@
+{
+  "scope": "calendar.events.owned",
+  "call": "channels.stop",
+  "request": {
+    "method": "POST",
+    "path": "/channels/stop"
+  },
+  "response": {
+    "status": 204,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-length",
+      "content-type",
+      "date",
+      "expires",
+      "pragma",
+      "server",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": null
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "scope": "calendar.events",
+  "call": "events.list-410",
+  "request": {
+    "method": "GET",
+    "path": "/calendars/primary/events"
+  },
+  "response": {
+    "status": 410,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "expires",
+      "pragma",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "error": {
+        "errors": [
+          {
+            "domain": "calendar",
+            "reason": "fullSyncRequired",
+            "message": "[scrubbed]",
+            "locationType": "[scrubbed]",
+            "location": "[scrubbed]"
+          }
+        ],
+        "code": 410,
+        "message": "[scrubbed]"
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "scope": "calendar.freebusy",
+  "call": "freebusy.query",
+  "request": {
+    "method": "POST",
+    "path": "/freeBusy"
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "expires",
+      "pragma",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "calendars": {
+        "person-2@example.test": {
+          "busy": [
+            {
+              "start": "1970-01-01T00:00:00Z",
+              "end": "1970-01-01T00:00:00Z"
+            },
+            {
+              "start": "1970-01-01T00:00:00Z",
+              "end": "1970-01-01T00:00:00Z"
+            },
+            {
+              "start": "1970-01-01T00:00:00Z",
+              "end": "1970-01-01T00:00:00Z"
+            },
+            {
+              "start": "1970-01-01T00:00:00Z",
+              "end": "1970-01-01T00:00:00Z"
+            },
+            {
+              "start": "1970-01-01T00:00:00Z",
+              "end": "1970-01-01T00:00:00Z"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

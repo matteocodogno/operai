@@ -1,0 +1,32 @@
+{
+  "scope": "calendar.events",
+  "call": "events.watch",
+  "request": {
+    "method": "POST",
+    "path": "/calendars/primary/events/watch"
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "expires",
+      "pragma",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "id": "[scrubbed]",
+      "resourceId": "[scrubbed]",
+      "expiration": "1796750703000"
+    }
+  }
+}

@@ -785,7 +785,22 @@ availability of a colleague, Calendar page, and the scopes actually granted.
 | R9 | A Google-side change produces a planned time that breaks Operai's rules (start in the past, longer than 3 h) or makes the event recurring. | PA-4; the sync applies time changes as they are except recurrence (a recurring event is treated as detached: ignored and logged). |
 | R10 | Deactivation is detected by polling auth, not pushed. | 20-minute cadence; auth outage retried; ADR candidate C5 (the route is minimal: status only). |
 | R11 | 60 s polling from open meeting pages (N14). | `schedule-state` is DB-only with 304; host resolve only for host readers. |
-| R12 | Meet link creation is asynchronous and could fail on the Workspace side. | Insert response `createRequest.status` checked; `failure` is logged and the event kept (in_person-like); M checks it. |
+| R12 | Meet link creation is asynchronous and could fail on the Workspace side. | Insert response `createRequest.status` checked; `failure` is logged and the event kept (in_person-like); M checks it.
+
+**Spike outcome, 2026-12-08 (T1, R1/R2/R12).** Owner run of `meetings-api/scripts/spike-google-calendar.ts` as a disposable test user of
+the wellD Workspace, all four candidate scopes delegated; two runs, identical matrix (`meetings-api/test-fixtures/google-calendar/recorded/matrix.md`).
+
+- R1: under `calendar.events.owned` every method passes **except `events.patch` with `If-Match`**, which answers `412 failedPrecondition` in
+  both runs although the etag read just before is current (the second run records "etag changed between insert and get: no"). The change
+  path (AC-3.x) needs that conditional patch, so the preferred events scope is out. Under `calendar.events` every method passes.
+  `freebusy.query` on a colleague passes under both `calendar.events.freebusy` and `calendar.freebusy`.
+- **Chosen pair: `calendar.events` (fallback) + `calendar.events.freebusy` (preferred).** The wider events scope also reaches calendars the
+  impersonated person may write but does not own; the code only ever addresses `primary` (`googleCalendar.ts`), so the confinement of the
+  ADR is kept by code, not by the scope. T60 makes this pair the default; the Admin console grant is reduced to exactly these two.
+- R2: Google registered a watch channel on `https://meetings-api.operai.welld.io/google/calendar/v1/notifications` with no domain
+  verification error under both events scopes, so the Search Console step (owner-steps § 4) is not needed. Actual delivery to the host is
+  not observable before the receiving route is deployed; it is checked in the T63 smoke (push latency item).
+- R12: Meet `createRequest` answered `success` on the insert itself in both runs; the unmasked get carries `conferenceData` with 3 entry points. |
 
 ## Security
 

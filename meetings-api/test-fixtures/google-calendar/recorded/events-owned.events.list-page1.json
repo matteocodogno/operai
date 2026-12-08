@@ -1,0 +1,29 @@
+{
+  "scope": "calendar.events.owned",
+  "call": "events.list-page1",
+  "request": {
+    "method": "GET",
+    "path": "/calendars/primary/events"
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "expires",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "nextSyncToken": "[scrubbed]"
+    }
+  }
+}

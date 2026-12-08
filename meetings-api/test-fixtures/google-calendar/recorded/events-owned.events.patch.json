@@ -1,0 +1,41 @@
+{
+  "scope": "calendar.events.owned",
+  "call": "events.patch",
+  "request": {
+    "method": "PATCH",
+    "path": "/calendars/primary/events/{eventId}"
+  },
+  "response": {
+    "status": 412,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "expires",
+      "pragma",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "error": {
+        "code": 412,
+        "message": "[scrubbed]",
+        "errors": [
+          {
+            "message": "[scrubbed]",
+            "domain": "global",
+            "reason": "failedPrecondition"
+          }
+        ],
+        "status": "FAILED_PRECONDITION"
+      }
+    }
+  }
+}

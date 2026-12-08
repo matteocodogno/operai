@@ -1,0 +1,48 @@
+{
+  "scope": "calendar.events.owned",
+  "call": "events.get",
+  "request": {
+    "method": "GET",
+    "path": "/calendars/primary/events/{eventId}"
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      "alt-svc",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "date",
+      "etag",
+      "expires",
+      "server",
+      "transfer-encoding",
+      "vary",
+      "x-content-type-options",
+      "x-frame-options",
+      "x-l2-request-path",
+      "x-xss-protection"
+    ],
+    "body": {
+      "etag": "[scrubbed]",
+      "id": "opspkbg4lioo6tmsc5i93vkc1",
+      "status": "confirmed",
+      "updated": "2026-12-08T17:14:47.045Z",
+      "summary": "[scrubbed]",
+      "start": {
+        "dateTime": "2026-12-10T19:00:00+01:00",
+        "timeZone": "UTC"
+      },
+      "end": {
+        "dateTime": "2026-12-10T19:30:00+01:00",
+        "timeZone": "UTC"
+      },
+      "extendedProperties": {
+        "private": {
+          "operaiRequestId": "[scrubbed]",
+          "operaiMeetingId": "[scrubbed]"
+        }
+      }
+    }
+  }
+}
