@@ -116,6 +116,10 @@ Rejected:
 
   The Admin console grant lists exactly the two scopes chosen (owner step); the code refuses at startup a configured scope outside this
   table (`MEETINGS_CALENDAR_SCOPES`, default the preferred pair).
+
+  **Amended 2026-12-08 (T1 spike, see § Risks):** `calendar.events.owned` refuses the conditional `events.patch` (412), so the events
+  row uses the fallback. The chosen and default pair is `calendar.events` + `calendar.events.freebusy`; the `.owned` and
+  `calendar.freebusy` scopes stay accepted by the startup check but are not granted.
 - **Calendar.** Always `calendars/primary` of the subject. No other calendar id is ever built (static test).
 - **Domains.** `MEETINGS_CALENDAR_DOMAINS=welld.ch,welld.it`: a caller whose JWT email is outside them is `calendar_not_available`
   (AC-1.9) without any Google call.
