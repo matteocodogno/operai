@@ -1,5 +1,23 @@
 # Operai — suite changelog
 
+## operai 0.17.0 — 2026-12-08
+
+- @operai/accounting-api → 0.1.2 (patch)
+- @operai/activities-api → 0.6.0 (minor)
+- @operai/admin-ui → 0.4.1 (patch)
+- @operai/auth → 0.12.0 (minor)
+- @operai/crm-api → 0.10.0 (minor)
+- @operai/crm-ui → 0.11.0 (minor)
+- @operai/hours-api → 0.2.2 (patch)
+- @operai/letterhead-api → 0.4.0 (minor)
+- @operai/meetings-api → 0.6.0 (minor)
+- @operai/meetings-ui → 0.5.0 (minor)
+- @operai/projects-api → 0.7.0 (minor)
+- @operai/projects-ui → 0.10.0 (minor)
+- @operai/refund-api → 0.8.2 (patch)
+- @operai/shell → 0.8.0 (minor)
+- @operai/ui → 0.12.0 (minor)
+
 ## operai 0.16.0 — 2026-11-27
 
 - @operai/accounting-api → 0.1.1 (patch)

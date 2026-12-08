@@ -1,5 +1,11 @@
 # @operai/letterhead-api
 
+## 0.4.0
+
+### Minor Changes
+
+- 3fbc871: A paragraph may carry `checkbox: true`: layout 1 draws a box to tick before its text, as a square outline, so it prints in every bundled font. A paragraph without it is laid out exactly as before (the golden corpus is byte-identical). Deploy before crm-api.
+
 ## 0.3.0
 
 ### Minor Changes

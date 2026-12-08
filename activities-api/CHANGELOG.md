@@ -1,5 +1,13 @@
 # @operai/activities-api
 
+## 0.6.0
+
+### Minor Changes
+
+- 89521aa: The meeting mirror files a company-hosted meeting (no deal) on its company, keeps a cancelled meeting's activity with a cancelled flag, and stores whether it was planned in Operai. The meeting on an activity now carries `scheduled` and `cancelled`. Adds the tables behind the task's planned-meeting lines.
+- 287aeaa: Adds `PUT`/`DELETE /system/v1/task-meetings/{meetingId}` for meetings-api (scope `task-meetings.write`), ordered by seq with a tombstone, and `scheduledMeetings: [{ meetingId, plannedStart, cancelled }]` on every task in every payload, by planned start and without a title.
+- 22263f0: CRM Tasks: an "Only overdue" filter on the open and in-progress views. activities-api's `GET /tasks` takes `dueBefore=YYYY-MM-DD` (open tasks due before that day; 422 `due_before_not_for_done` with `status=done`).
+
 ## 0.5.1
 
 ### Patch Changes

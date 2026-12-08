@@ -1,5 +1,11 @@
 # @operai/admin-ui
 
+## 0.4.1
+
+### Patch Changes
+
+- d865dec: Team detail: the Add button lines up with the member search field instead of its hint text.
+
 ## 0.4.0
 
 ### Minor Changes

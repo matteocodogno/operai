@@ -1,5 +1,14 @@
 # @operai/crm-api
 
+## 0.10.0
+
+### Minor Changes
+
+- 0554ff9: Offer templates: a table can start from the linked estimate's epics (`source: epics`, and `days: COLUMN` for each epic's man-days). T1's Allegato A now starts its functional scope and its estimates from the estimate's epics, and the "Stime" section with man-days per item is the salesperson's choice ("Giorni/uomo per voce", off by default). T1 seed revision 4, applied only to unedited templates.
+- a2a2b6e: The meeting host contract accepts a company as a meeting's host: `resolve` answers `open` (name, `/crm/companies/<id>`, financials visibility), `closed` or `missing` for it, and notices accept `entity.type: "company"`, the `cancelled` event and `meeting.scheduled`, forwarding a company meeting to the activities mirror without a deal.
+- 6c972c0: New `POST /meeting-host/v1/invitees` (the caller's own JWT) for a deal or a company: answers the organisation name and up to 200 non-archived contacts that have an email, `closed` for a caller without `crm:access` (never a name or an address) and `missing` for an unknown id. The contacts are copied by meetings-api; nothing links a meeting to a contact.
+- 3fbc871: An offer's option line is printed with a drawn box to tick, and a cost table that has one is followed by a note asking the client to tick the optional items they want (never part of the total). The T1 template ("Progetto a corpo") loses its "Voce a scelta del Cliente" block: an option is added with the wizard's "Add option line". Unedited T1 templates take the new text (revision 3); edited ones keep theirs. Needs letterhead-api with `checkbox` deployed first.
+
 ## 0.9.1
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @operai/accounting-api
 
+## 0.1.2
+
+### Patch Changes
+
+- 5f4f14b: Problem JSON titles now cover `412`, `501` and `504` through `titleFor` (unknown statuses fall back to `Error`), and the error handler never echoes an error message into the response.
+
 ## 0.1.1
 
 ### Patch Changes

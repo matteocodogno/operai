@@ -1,5 +1,16 @@
 # @operai/meetings-api
 
+## 0.6.0
+
+### Minor Changes
+
+- 98199f3: Calendar scheduling is configured by environment and ships dark: `MEETINGS_CALENDAR` (`off` by default and in the production template), `MEETINGS_CALENDAR_PROVIDER` (`fake` refused in production), `MEETINGS_CALENDAR_SA_KEY` (secret, set on Railway only), `MEETINGS_CALENDAR_SCOPES`, `MEETINGS_CALENDAR_DOMAINS`, `MEETINGS_CALENDAR_WEBHOOK_URL`, `MEETINGS_CALENDAR_WEBHOOK_HOSTS`, `SUITE_PUBLIC_URL` and `ACTIVITIES_API_URL`. The service client `meetings-api` at auth now needs the scopes `notifications.push host-notices.send users.status.read task-meetings.write`; the env-doctor manifest and production templates check both sides.
+
+### Patch Changes
+
+- 00733b1: A summary no longer fails when the model leaves out a section's "not discussed" flag or writes it as text: absent reads as "the section is empty", "true"/"false" as the booleans. Any other wrong member is still refused, now with a precise code in the log (`section_extra_member`, `section_missing_member`, `body_not_string`, `not_discussed_not_boolean`).
+- 5d51aee: A summary reply refused by the validator is logged with its closed reason and its shape in numbers (`[summaries] invalid_output id=… sample=… reason=… expected=… sections=… longestBody=…`), never the model's words, so a summary that fails twice can be diagnosed.
+
 ## 0.5.1
 
 ### Patch Changes
