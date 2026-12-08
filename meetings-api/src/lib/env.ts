@@ -37,7 +37,8 @@ const PRODUCTION_REQUIRED_KEYS = [...NOTIFY_KEYS, "CRM_API_URL"] as const;
 
 // ─── Calendar group (specs/20261126-meeting-scheduling, plan § Google client and § Public webhook) ───────────────────
 // The only scopes the service may ever ask Google for: plan § Google client, "Scopes, minimal, per call". The first two are
-// the preferred pair (default); the other two are the fallbacks the early spike (R1) may select without a code change.
+// the preferred ones as the plan wrote them; all four stay accepted. The default pair is the one the spike passed (T1/T60, plan § Risks,
+// "Spike outcome, 2026-12-08"): `calendar.events` (the `.owned` scope answers 412 to a conditional patch) and `calendar.events.freebusy`.
 export const CALENDAR_EVENT_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events.owned",
   "https://www.googleapis.com/auth/calendar.events",
@@ -47,7 +48,7 @@ export const CALENDAR_FREEBUSY_SCOPES = [
   "https://www.googleapis.com/auth/calendar.freebusy",
 ] as const;
 export const CALENDAR_SCOPE_TABLE: readonly string[] = [...CALENDAR_EVENT_SCOPES, ...CALENDAR_FREEBUSY_SCOPES];
-export const DEFAULT_CALENDAR_SCOPES: readonly string[] = [CALENDAR_EVENT_SCOPES[0], CALENDAR_FREEBUSY_SCOPES[0]];
+export const DEFAULT_CALENDAR_SCOPES: readonly string[] = [CALENDAR_EVENT_SCOPES[1], CALENDAR_FREEBUSY_SCOPES[0]];
 
 /** The variables that must all be set with `MEETINGS_CALENDAR=on` (SA key: see the superRefine, it follows the provider). */
 const CALENDAR_REQUIRED_KEYS = [
@@ -168,7 +169,7 @@ const envSchema = z
     MEETINGS_CALENDAR_PROVIDER: oneOf(["real", "fake"], "MEETINGS_CALENDAR_PROVIDER").default("real"),
     // Base64 of the calendar service account's JSON key, a different account from the AI one. SECRET: never logged, never echoed.
     MEETINGS_CALENDAR_SA_KEY: optionalString(),
-    // Comma separated, each one of CALENDAR_SCOPE_TABLE; unset = the preferred pair.
+    // Comma separated, each one of CALENDAR_SCOPE_TABLE; unset = DEFAULT_CALENDAR_SCOPES (the spike's pair).
     MEETINGS_CALENDAR_SCOPES: listOf(false).transform((v) => (v.length === 0 ? [...DEFAULT_CALENDAR_SCOPES] : v)),
     // Domains whose users may use the calendar (AC-1.9), e.g. `welld.ch,welld.it`.
     MEETINGS_CALENDAR_DOMAINS: listOf(true),

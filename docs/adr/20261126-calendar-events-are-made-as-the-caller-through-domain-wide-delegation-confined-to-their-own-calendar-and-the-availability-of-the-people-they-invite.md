@@ -87,3 +87,29 @@ Operai credential; it must be told apart from a forgery.
   free/busy.
 - Another feature asks for calendar access beyond the caller's own primary calendar.
 - The key can be replaced by keyless federation from the hosting platform.
+
+## Amendment 2026-12-08 — the spike chose `calendar.events` for the events scope (T1, T60)
+
+Decision 5 named `calendar.events.owned` as the preferred events scope and `calendar.events` as the pre-decided fallback. The owner's
+spike (T1, run 2026-12-08 as a test user of the Workspace; plan § Risks, "Spike outcome, 2026-12-08"; recordings in
+`meetings-api/test-fixtures/google-calendar/recorded/`) showed that under `calendar.events.owned` every method passes **except
+`events.patch` with `If-Match`**, which answers `412 failedPrecondition` in both runs although the etag had just been read. The change
+path (the move and edit of a meeting) needs that conditional patch, so the preferred scope is out. Under `calendar.events` every method
+passes; `freebusy.query` on a colleague passes under `calendar.events.freebusy` (kept, preferred).
+
+The scope paragraph of decision 5 therefore reads, from this date: **`calendar.events` for events and channels, `calendar.events.freebusy`
+for availability**; the other two scopes of the table stay accepted by the code but are not granted. The Admin console grant is reduced
+to exactly this pair, and it is the default of `MEETINGS_CALENDAR_SCOPES` (`meetings-api/src/lib/env.ts`), so production sets nothing.
+
+What this costs, and what keeps the rest of the decision whole: `calendar.events` also reaches calendars the impersonated person may
+write but does not own (a shared team calendar, for example), which `.owned` would have refused. The confinement of decision 3 is
+therefore enforced **in code, not by the scope**: `meetings-api/src/calendar/googleCalendar.ts` builds only `calendars/primary/…` and
+`/channels/stop` paths, never another calendar id (a static test pins every path, and the event id is percent-encoded so it cannot add a
+segment). A leak of the key stays bounded to the two granted scopes, but that bound is now wider for events (every calendar the
+subject can write, not only their own); the OWASP review (T62, surface 1) covers it. The "Revisit when" entry on a narrower scope
+stands, with this refusal as the reason to look again: if Google lets `.owned` accept a conditional patch, the narrower scope returns
+without a code change (set `MEETINGS_CALENDAR_SCOPES`, and change the grant).
+
+Also from the spike: Google registered the watch channel on `meetings-api.operai.welld.io` with no domain verification error, so
+the domain verification step is not needed (runbook step 4 stays as a fallback only); and the Meet `createRequest` answered `success`
+on the insert itself.

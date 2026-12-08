@@ -15,8 +15,8 @@ Fixed names used below:
 |---|---|
 | Calendar service account | `<calendar-sa>@<gcp-project>.iam.gserviceaccount.com`, **a new account, never the Speech/Vertex one** (`MEETINGS_GCP_SERVICE_ACCOUNT_KEY`) |
 | Secret | Railway variable `MEETINGS_CALENDAR_SA_KEY` on meetings-api only (base64 of the JSON key) |
-| Preferred scopes | `https://www.googleapis.com/auth/calendar.events.owned`, `https://www.googleapis.com/auth/calendar.events.freebusy` |
-| Fallback scopes (if the T1 spike shows a method is not covered) | `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.freebusy` |
+| Scopes (the pair the T1 spike passed, 2026-12-08, [plan § Risks](plan.md#risks)) | `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.events.freebusy` |
+| Scopes rejected by the spike | `calendar.events.owned` (refuses the conditional patch with `412`), `calendar.freebusy` (not needed); meetings-api still accepts all four names, but neither is part of the grant |
 | Domains | `welld.ch` and `welld.it` (one Workspace, O2) |
 | Webhook | `https://meetings-api.operai.welld.io/google/calendar/v1/notifications` (a path on the existing domain; no new domain) |
 | auth scopes for meetings-api | `notifications.push host-notices.send users.status.read task-meetings.write` |
@@ -72,28 +72,34 @@ Done by a Workspace super administrator in the Admin console (Security, Access a
 `welld.ch` and `welld.it` are the same Workspace, so **one** grant covers both domains; no second grant is needed, and no other domain
 is ever added.
 
-1. [ ] Decide the scope pair. Until the T1 spike (step 6) has run, grant the **preferred** pair. If the spike shows a method is not
-   covered, replace the grant with the **fallback** pair (changing scopes is an Admin console change, not only a deploy).
-   Grant exactly the two scopes of the chosen pair and nothing more:
-   - preferred: `https://www.googleapis.com/auth/calendar.events.owned` and `https://www.googleapis.com/auth/calendar.events.freebusy`
-   - fallback: `https://www.googleapis.com/auth/calendar.events` and `https://www.googleapis.com/auth/calendar.freebusy`
+1. [ ] Grant exactly the pair the T1 spike chose ([plan § Risks, "Spike outcome, 2026-12-08"](plan.md#risks)) and nothing more:
+   `https://www.googleapis.com/auth/calendar.events` and `https://www.googleapis.com/auth/calendar.events.freebusy`
+   (`.owned` refuses the conditional patch the change path needs, so the wider events scope is used; the code only ever addresses the
+   caller's `primary` calendar, so the confinement of the ADR is kept by code, not by the scope). If the spike's temporary grant of
+   the other two scopes is still in place (step 6.1), reduce it to this pair now: changing scopes is an Admin console change, not only a deploy.
 2. [ ] Add new API client: client id = the number from step 2.3, scopes = the comma-separated pair above, then authorise.
    - Verify: the delegation list shows exactly one entry for that client id with exactly the two scopes and no others (compare
      character by character with the table; a stray `calendar` or `calendar.readonly` scope is a defect, remove it).
-3. [ ] If the fallback pair is chosen, set `MEETINGS_CALENDAR_SCOPES=<the two fallback scopes, comma separated>` on meetings-api
-   (step 5). Unset means the default pair in `src/lib/env.ts`, which T60 sets to the pair the spike passed. The code refuses at
-   startup any scope outside the four it knows, and with `on` it needs one events scope and one free/busy scope.
-   - Verify: with `MEETINGS_CALENDAR=on` and the variable set, meetings-api starts; an unknown scope makes it exit 1 naming the variable, not its value.
+3. [ ] Do **not** set `MEETINGS_CALENDAR_SCOPES` on meetings-api: unset means the default pair in `src/lib/env.ts`, which T60 set to the
+   pair of step 3.1. Set it only if a later change of the grant needs another of the four known scopes (comma separated). The code
+   refuses at startup any scope outside the four it knows, and with `on` it needs one events scope and one free/busy scope.
+   - Verify: with `MEETINGS_CALENDAR=on` and the variable unset, meetings-api starts and asks Google for exactly the two scopes of step
+     3.1; an unknown scope in the variable makes it exit 1 naming the variable, not its value.
 
 Rollback: remove the client id entry in the Admin console (immediate; every calendar call then maps to `not_available`), and set
 `MEETINGS_CALENDAR=off`.
 
-## 4. Webhook domain verification, only if Google asks (R2)
+## 4. Webhook domain verification: not needed per the spike, kept as a fallback (R2)
+
+**Outcome of the spike (2026-12-08, [plan § Risks](plan.md#risks)): not needed.** Google registered the watch channel on
+`meetings-api.operai.welld.io` with no domain verification error, under both events scopes. Skip this step. Actual push delivery to the
+host cannot be observed before the receiving route is deployed; it is checked in the T63 smoke (the push latency item). Do the steps
+below only if T63 shows that pushes do not arrive and Google reports a domain verification problem.
 
 Google pushes changes to `https://meetings-api.operai.welld.io/google/calendar/v1/notifications`. It may refuse a channel on a host whose
-domain is not verified for the Cloud project. The T1 spike registers a real watch channel on that host and tells you.
+domain is not verified for the Cloud project.
 
-1. [ ] If the spike reports a domain verification error for `meetings-api.operai.welld.io`: verify the domain `operai.welld.io` (or the
+1. [ ] If a domain verification error is reported for `meetings-api.operai.welld.io` (the spike reported none): verify the domain `operai.welld.io` (or the
    host, as Google offers) in Google Search Console, with the account that is an owner of the Cloud project, then add the verified
    domain under the Cloud project's "Domain verification" (APIs and Services, Domain verification, the "Add domain" page). The
    DNS TXT record Google gives you is added by whoever manages the `welld.io` DNS zone. No new domain or service is created.
@@ -119,7 +125,7 @@ Set on **meetings-api** (the names below are the contract of `tools/env-doctor/t
    - `MEETINGS_CALENDAR_WEBHOOK_HOSTS=meetings-api.operai.welld.io`
    - `SUITE_PUBLIC_URL=https://operai.welld.io`
    - `ACTIVITIES_API_URL=http://${{activities-api.RAILWAY_PRIVATE_DOMAIN}}:${{activities-api.PORT}}`
-   - `MEETINGS_CALENDAR_SCOPES` unset (default pair) unless step 3.3 chose the fallback
+   - `MEETINGS_CALENDAR_SCOPES` unset (the default is the spike's pair, step 3.1)
    - `MEETINGS_TEST_HOSTS` NOT set (refused in production)
    - Verify: Railway Variables tab of meetings-api lists these names; `mise run env:doctor` passes against the template.
 3. [ ] **Only after the new auth (step 1.1) is live**: edit auth's `SERVICE_CLIENTS` so the `meetings-api` entry reads scope
@@ -139,8 +145,8 @@ tolerates the narrower set while `off`).
 
 ### 6.1 Prerequisites (owner)
 
-- Steps 2 and 3 are done with the **preferred** pair granted in the first pass; the fallback pair is also granted temporarily, only for the
-  spike, then reduced to the final pair (the spike must run each method under each scope).
+- Steps 2 and 3 are done; for the spike all four candidate scopes were granted temporarily (the spike runs each method under each
+  scope), and the grant is reduced to the final pair of step 3.1 afterwards.
 - A **test user** in the Workspace (not a person's account), and a second test or colleague account for free/busy and invitation answers.
 - The key is provided to the script through the process environment only, from your password manager, never on a command line,
   in a file of the checkout or in shell history.
@@ -157,10 +163,12 @@ tolerates the narrower set while `off`).
 2. [ ] The `watch` row registers a channel on `meetings-api.operai.welld.io`. Observe push delivery to the host, or the verification
    error that step 4 resolves.
    - Verify: matrix row `watch` passes and a notification arrives (or step 4 is done and the row is re-run).
-3. [ ] Choose the pair: the preferred pair if every method passes under it; otherwise the fallback for the failing group. Write it, dated,
+3. [x] Choose the pair: the preferred pair if every method passes under it; otherwise the fallback for the failing group. Write it, dated,
    as the plan note under § Risks R1/R2 (via the orchestrator; T1's touch list). Then T60 adopts the recordings and sets the default
    `MEETINGS_CALENDAR_SCOPES`; T60 also names the pair in this file.
-   - Verify: the plan note exists and the scope pair in step 3.2 of this runbook equals it. Reduce the Admin console grant to exactly that pair.
+   **Done 2026-12-08** ([plan § Risks, "Spike outcome, 2026-12-08"](plan.md#risks)): `calendar.events` + `calendar.events.freebusy`; T60
+   adopted the recordings and made the pair the default.
+   - Verify: the plan note exists and the scope pair in step 3.1 of this runbook equals it. Reduce the Admin console grant to exactly that pair.
 
 Rollback: delete the spike's test events and stop its channels (`channels.stop`; the script does so on exit); remove the temporary
 extra scopes from the delegation.
@@ -176,7 +184,7 @@ after this passes.
    latency, cancel and delete from Operai, a colleague's availability, the Calendar page, the scopes actually granted, deactivation
    of a test user (R5, step 8).
    - Verify: `qe-manual.md` records, dated, a pass per M item, the observed push latency (at most 5 minutes) and the granted scopes
-     (equal to step 3.2), and your written go for `MEETINGS_CALENDAR=on`.
+     (equal to step 3.1), and your written go for `MEETINGS_CALENDAR=on`.
 
 Rollback: cancel the test events from Operai (or in the test user's calendar), and `MEETINGS_CALENDAR=off`.
 

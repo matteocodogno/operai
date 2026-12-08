@@ -3,6 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CALENDAR_EVENT_SCOPES,
+  CALENDAR_FREEBUSY_SCOPES,
   CALENDAR_SCOPE_TABLE,
   DEFAULT_CALENDAR_SCOPES,
   parseEnv,
@@ -405,7 +407,7 @@ const errorKeys = (source: Record<string, string>): string[] => {
 };
 
 describe("the calendar group: off by default", () => {
-  it("starts with nothing set, MEETINGS_CALENDAR=off, the real provider and the preferred scope pair", async () => {
+  it("starts with nothing set, MEETINGS_CALENDAR=off, the real provider and the spike's scope pair (T1/T60)", async () => {
     expect((await spawnEnv(dev())).code).toBe(0);
     expect((await spawnEnv(prod())).code).toBe(0);
     const r = parseEnv(dev());
@@ -413,11 +415,15 @@ describe("the calendar group: off by default", () => {
     if (!r.ok) return;
     expect(r.env.MEETINGS_CALENDAR).toBe("off");
     expect(r.env.MEETINGS_CALENDAR_PROVIDER).toBe("real");
+    // The pair the spike passed (plan § Risks, "Spike outcome, 2026-12-08"): `.owned` refuses the conditional patch, so the events scope is the wider one.
     expect(r.env.MEETINGS_CALENDAR_SCOPES).toEqual([
-      "https://www.googleapis.com/auth/calendar.events.owned",
+      "https://www.googleapis.com/auth/calendar.events",
       "https://www.googleapis.com/auth/calendar.events.freebusy",
     ]);
     expect(r.env.MEETINGS_CALENDAR_SCOPES).toEqual([...DEFAULT_CALENDAR_SCOPES]);
+    // The same default when the variable is set but empty (a blank Railway value must not switch the scopes off).
+    const blank = parseEnv({ ...dev(), MEETINGS_CALENDAR_SCOPES: "" });
+    expect(blank.ok && blank.env.MEETINGS_CALENDAR_SCOPES).toEqual([...DEFAULT_CALENDAR_SCOPES]);
     expect(r.env.MEETINGS_CALENDAR_DOMAINS).toEqual([]);
     expect(r.env.SUITE_PUBLIC_URL).toBeUndefined();
   });
@@ -521,14 +527,20 @@ describe("the calendar group: refusals", () => {
     expect(output).not.toContain("googleapis");
   });
 
-  it("accepts either fallback pair, and refuses a set with no events scope or no free/busy scope when on", () => {
-    expect(
-      parseEnv({
-        ...dev(),
-        ...calendarOn(),
-        MEETINGS_CALENDAR_SCOPES: "https://www.googleapis.com/auth/calendar.events,https://www.googleapis.com/auth/calendar.freebusy",
-      }).ok,
-    ).toBe(true);
+  it("accepts all four known scopes in every events x free/busy pairing, and refuses a set with no events scope or no free/busy scope when on", () => {
+    expect(CALENDAR_SCOPE_TABLE).toEqual([
+      "https://www.googleapis.com/auth/calendar.events.owned",
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.events.freebusy",
+      "https://www.googleapis.com/auth/calendar.freebusy",
+    ]);
+    for (const events of CALENDAR_EVENT_SCOPES) {
+      for (const freeBusy of CALENDAR_FREEBUSY_SCOPES) {
+        const r = parseEnv({ ...dev(), ...calendarOn(), MEETINGS_CALENDAR_SCOPES: `${events},${freeBusy}` });
+        expect(r.ok).toBe(true);
+        if (r.ok) expect(r.env.MEETINGS_CALENDAR_SCOPES).toEqual([events, freeBusy]);
+      }
+    }
     for (const only of ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.freebusy"]) {
       expect(errorKeys({ ...dev(), ...calendarOn(), MEETINGS_CALENDAR_SCOPES: only })).toEqual(["MEETINGS_CALENDAR_SCOPES"]);
     }

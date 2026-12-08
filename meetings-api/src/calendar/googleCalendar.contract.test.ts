@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CALENDAR_EVENT_SCOPES, CALENDAR_FREEBUSY_SCOPES } from "../lib/env";
+import { CALENDAR_EVENT_SCOPES, CALENDAR_FREEBUSY_SCOPES, DEFAULT_CALENDAR_SCOPES } from "../lib/env";
 import { hostOfFetchTarget, isGoogleApisHost, takeGoogleNetworkViolations } from "../test-support/noGoogleNetwork";
 import { CalendarError, type InsertEventInput } from "./calendarClient";
 import {
@@ -21,19 +21,47 @@ import {
   type GoogleCalendar,
 } from "./googleCalendar";
 
-// Contract tests of the real adapter against a STUBBED `fetch` and hand-built fixtures (test-fixtures/google-calendar/README.md).
-// Nothing here reaches Google: the stub answers the token exchange and every API call, and the suite-wide guard
+// Contract tests of the real adapter against a STUBBED `fetch`. The answers are the scrubbed RECORDINGS of the owner's spike
+// (T1, `test-fixtures/google-calendar/recorded/`, adopted by T60) wherever one exists; the few answers Google was not made to
+// produce in the spike are hand-built fixtures, each listed as such in test-fixtures/google-calendar/README.md (a test below
+// pins that list). Nothing here reaches Google: the stub answers the token exchange and every API call, and the suite-wide guard
 // (src/test-support/noGoogleNetwork.ts) fails the test that tries.
 
 const FIXTURES = join(import.meta.dir, "../../test-fixtures/google-calendar");
+const RECORDED = join(FIXTURES, "recorded");
+/** A hand-built fixture (README § hand-built): an answer Google was not made to produce in the spike. */
 const fixture = async (name: string): Promise<unknown> => Bun.file(join(FIXTURES, `${name}.json`)).json();
+
+interface Recording {
+  readonly scope: string;
+  readonly call: string;
+  readonly response: { readonly status: number; readonly body: unknown };
+}
+/** A scrubbed recording of the spike, whole: `<scope>.<call>` as the files are named. */
+const recording = async (name: string): Promise<Recording> => Bun.file(join(RECORDED, `${name}.json`)).json() as Promise<Recording>;
+/** The recorded answer as the `Response` Google gave: its status and its body (`null` is a 204). `derive` edits a copy of the body. */
+async function replay(name: string, derive?: (body: Record<string, unknown>) => Record<string, unknown>): Promise<Response> {
+  const { response } = await recording(name);
+  if (response.body === null) return new Response(null, { status: response.status });
+  const body = derive ? derive(structuredClone(response.body as Record<string, unknown>)) : response.body;
+  return json(body, response.status);
+}
+/** The Google error body of a recording with the free text it would carry in life put back (the spike's scrubber blanked it). */
+const LEAK = "Alice Example <alice.rossi@example.test> asked about 'Board review Q4'";
+const withLeakedText = (body: Record<string, unknown>): Record<string, unknown> => {
+  const error = body["error"] as { message?: string; errors?: { message?: string }[] };
+  error.message = LEAK;
+  for (const entry of error.errors ?? []) entry.message = LEAK;
+  return body;
+};
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const key = { projectId: "operai-calendar-test", clientEmail: "calendar-sa@operai-calendar-test.iam.gserviceaccount.com", privateKey };
 
 const ORGANISER = "organiser@example.test";
-const EVENTS_SCOPE = CALENDAR_EVENT_SCOPES[0];
-const FREEBUSY_SCOPE = CALENDAR_FREEBUSY_SCOPES[0];
+// The default pair (T60): what an adapter built with no `scopes` asks Google for.
+const EVENTS_SCOPE = DEFAULT_CALENDAR_SCOPES[0]!;
+const FREEBUSY_SCOPE = DEFAULT_CALENDAR_SCOPES[1]!;
 
 interface Seen {
   readonly url: URL;
@@ -47,7 +75,6 @@ interface Seen {
 type Answer = Response | Error | ((seen: Seen) => Response | Promise<Response>);
 
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const noContent = (): Response => new Response(null, { status: 204 });
 
 /** A `fetch` stub: the token endpoint answers by `tokenAnswers`, every other URL by the queue `answers`. */
 function stub(options: { tokenAnswers?: Answer[]; answers?: Answer[] } = {}) {
@@ -113,11 +140,44 @@ const catchError = async (p: Promise<unknown>): Promise<CalendarError> => {
   throw new Error("expected the call to fail");
 };
 
+// ─── The fixtures themselves ─────────────────────────────────────────────────────────────────────────────────────────
+
+describe("fixtures: recordings adopted, hand-built ones accounted for", () => {
+  it("the scope pair is the one the spike chose (matrix.md), and the adopted recordings were made under it", async () => {
+    const matrix = await Bun.file(join(RECORDED, "matrix.md")).text();
+    const events = /^- events: (calendar\.[a-z.]+)/m.exec(matrix)?.[1];
+    const freeBusy = /^- free\/busy: (calendar\.[a-z.]+)/m.exec(matrix)?.[1];
+    expect([events, freeBusy]).toEqual(DEFAULT_CALENDAR_SCOPES.map((scope) => scope.replace("https://www.googleapis.com/auth/", "")));
+    expect((await recording("events.events.insert")).scope).toBe(events!);
+    expect((await recording("events-freebusy.freebusy.query")).scope).toBe(freeBusy!);
+    // The one adopted recording of the rejected scope is the failed precondition (the matrix's FAIL cell).
+    expect((await recording("events-owned.events.patch")).scope).toBe("calendar.events.owned");
+    expect(matrix).toMatch(/events\.patch \| FAIL 412 failedPrecondition \| pass/);
+  });
+
+  it("every recording the test replays is of the chosen events scope, or of the one named exception", async () => {
+    for (const name of ["insert", "patch", "get", "get-full", "delete", "list-page1", "list-sync-page1", "list-410", "watch", "channels.stop"]) {
+      const file = name === "channels.stop" ? "events.channels.stop" : `events.events.${name}`;
+      expect((await recording(file)).scope).toBe("calendar.events");
+    }
+  });
+
+  it("README.md lists every hand-built fixture, and every name it lists is a file (no fixture unmarked, none stale)", async () => {
+    const readme = await Bun.file(join(FIXTURES, "README.md")).text();
+    const section = readme.split("## Hand-built fixtures")[1]?.split("\n## ")[0] ?? "";
+    const listed = [...section.matchAll(/`([a-z0-9*-]+\.json)`/g)].map((m) => m[1]!);
+    const patterns = listed.map((name) => new RegExp(`^${name.replaceAll(".", "\\.").replaceAll("*", ".*")}$`));
+    const files = readdirSync(FIXTURES).filter((f) => f.endsWith(".json"));
+    expect(files.filter((f) => !patterns.some((p) => p.test(f)))).toEqual([]);
+    expect(listed.filter((name) => !files.some((f) => new RegExp(`^${name.replaceAll(".", "\\.").replaceAll("*", ".*")}$`).test(f)))).toEqual([]);
+  });
+});
+
 // ─── events.insert ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("events.insert", () => {
   it("an online meeting: sendUpdates=all, conferenceDataVersion=1, a hangoutsMeet createRequest, the plan's body and mask", async () => {
-    const s = stub({ answers: [json(await fixture("insert-online-response"))] });
+    const s = stub({ answers: [await replay("events.events.insert")] });
     const result = await make(s).insertEvent(ORGANISER, insertInput());
 
     const [req] = s.api();
@@ -136,17 +196,27 @@ describe("events.insert", () => {
     expect(body.extendedProperties).toEqual({ private: { operaiMeetingId: "cmeetingfixture01" } });
     expect(body.start).toEqual({ dateTime: "2026-12-01T09:00:00Z", timeZone: "Europe/Rome" });
     expect(body.attendees).toEqual([{ email: ORGANISER }, { email: "guest@example.test", displayName: "Guest Example" }]);
+    // The recorded answer: Google had already made the Meet (`success`) on the insert itself (plan R12). Its etag is scrubbed.
     expect(result).toEqual({
-      id: "opdeadbeef0meeting1",
-      etag: '"3501000000000000"',
-      updated: "2026-11-26T09:00:01.234Z",
+      id: "opspkmeedh5d2hl7had22hcg3",
+      etag: "[scrubbed]",
+      updated: "2026-12-08T17:15:01.876Z",
       status: "confirmed",
-      conferenceData: { createRequest: { requestId: "cmeetingfixture01-1", status: { statusCode: "pending" } } },
+      conferenceData: { createRequest: { requestId: "cmeetingfixture01-1", status: { statusCode: "success" } } },
     });
   });
 
+  it("the other Meet answers Google can give on an insert (`pending`, `failure`), derived from the recording, are carried as they are", async () => {
+    for (const statusCode of ["pending", "failure"] as const) {
+      const s = stub({ answers: [await replay("events.events.insert", (b) => ({ ...b, conferenceData: { createRequest: { status: { statusCode } } } }))] });
+      const result = await make(s).insertEvent(ORGANISER, insertInput());
+      expect(result.conferenceData?.createRequest?.status?.statusCode).toBe(statusCode);
+    }
+  });
+
   it("an in-person meeting carries no conferenceData at all", async () => {
-    const s = stub({ answers: [json(await fixture("insert-in-person-response"))] });
+    // No Meet was asked for, so the masked answer has no `conferenceData`: the recording without it.
+    const s = stub({ answers: [await replay("events.events.insert", ({ conferenceData: _meet, ...rest }) => rest)] });
     const { conference: _omitted, ...rest } = insertInput();
     const result = await make(s).insertEvent(ORGANISER, rest);
     const [req] = s.api();
@@ -179,7 +249,7 @@ describe("events.insert", () => {
 
 describe("events.patch, delete, get", () => {
   it("patch sends only the keys present, If-Match, sendUpdates=all, and the same mask as insert", async () => {
-    const s = stub({ answers: [json(await fixture("patch-response"))] });
+    const s = stub({ answers: [await replay("events.events.patch")] });
     const result = await make(s).patchEvent(ORGANISER, "opdeadbeef0meeting1", { summary: "New title", ifMatch: '"3501000000000000"', sendUpdates: "all" });
     const [req] = s.api();
     expect(req!.method).toBe("PATCH");
@@ -188,11 +258,11 @@ describe("events.patch, delete, get", () => {
     expect(req!.url.searchParams.get("sendUpdates")).toBe("all");
     expect(req!.url.searchParams.get("fields")).toBe(WRITE_FIELDS);
     expect(JSON.parse(req!.body)).toEqual({ summary: "New title" });
-    expect(result.etag).toBe('"3501000000000002"');
+    expect(result).toEqual({ id: "opspkmeedh5d2hl7had22hcg3", etag: "[scrubbed]", updated: "2026-12-08T17:15:03.120Z", status: "confirmed" });
   });
 
   it("patch with no ifMatch sends no If-Match; a conference request adds a Meet; null removes it", async () => {
-    const s = stub({ answers: [json(await fixture("patch-response"))] });
+    const s = stub({ answers: [await replay("events.events.patch")] });
     const calendar = make(s);
     await calendar.patchEvent(ORGANISER, "opdeadbeef0meeting1", { conference: { requestId: "cmeetingfixture01-2", type: "hangoutsMeet" }, sendUpdates: "all" });
     await calendar.patchEvent(ORGANISER, "opdeadbeef0meeting1", { conference: null, attendees: [{ email: ORGANISER }], sendUpdates: "all" });
@@ -202,14 +272,18 @@ describe("events.patch, delete, get", () => {
     expect(JSON.parse(remove!.body)).toEqual({ conferenceData: null, attendees: [{ email: ORGANISER }] });
   });
 
-  it("a stale If-Match (412) is `changed`", async () => {
-    const s = stub({ answers: [json(await fixture("error-precondition-failed"), 412)] });
+  it("a failed If-Match precondition (412) is `changed`: the answer Google really gave (recorded under the rejected `.owned` scope)", async () => {
+    // events-owned.events.patch: the spike's conditional patch with the etag it had just read, refused with `failedPrecondition`.
+    const recorded = await recording("events-owned.events.patch");
+    expect(recorded.response.status).toBe(412);
+    const s = stub({ answers: [await replay("events-owned.events.patch")] });
     const error = await catchError(make(s).patchEvent(ORGANISER, "opdeadbeef0meeting1", { summary: "x", ifMatch: '"old"', sendUpdates: "all" }));
     expect([error.code, error.status]).toEqual(["changed", 412]);
+    expect(s.api()).toHaveLength(1);
   });
 
   it("delete sends sendUpdates and treats 404 / 410 as `refused` with that status (isGone)", async () => {
-    const s = stub({ answers: [noContent(), json(await fixture("error-not-found"), 404), json(await fixture("error-gone"), 410)] });
+    const s = stub({ answers: [await replay("events.events.delete"), json(await fixture("error-not-found"), 404), json(await fixture("error-gone"), 410)] });
     const calendar = make(s);
     await calendar.deleteEvent(ORGANISER, "opdeadbeef0meeting1", "all");
     const missing = await catchError(calendar.deleteEvent(ORGANISER, "opdeadbeef0meeting1", "all"));
@@ -222,7 +296,7 @@ describe("events.patch, delete, get", () => {
   });
 
   it("get asks for the item mask (recurrence and recurringEventId included) plus our private properties", async () => {
-    const s = stub({ answers: [json(await fixture("event-get"))] });
+    const s = stub({ answers: [await replay("events.events.get")] });
     const event = await make(s).getEvent(ORGANISER, "opdeadbeef0meeting1");
     const [req] = s.api();
     expect(req!.url.searchParams.get("fields")).toBe(GET_FIELDS);
@@ -232,24 +306,29 @@ describe("events.patch, delete, get", () => {
     expect(fields).toBe(
       "id,etag,status,updated,summary,start,end,recurrence,recurringEventId,attendees(email,responseStatus,self,organizer),extendedProperties(private)",
     );
+    // The recorded masked get: no attendees (the spike's event had none) and no recurrence; summary and the private ids are scrubbed.
     expect(event).toEqual({
-      id: "opdeadbeef0meeting1",
-      etag: '"3501000000000002"',
-      updated: "2026-11-26T09:05:00.000Z",
+      id: "opspkmeedh5d2hl7had22hcg3",
+      etag: "[scrubbed]",
+      updated: "2026-12-08T17:15:01.876Z",
       status: "confirmed",
-      summary: "Kick-off Example Srl",
-      start: { dateTime: "2026-12-01T10:00:00+01:00", timeZone: "Europe/Rome" },
-      end: { dateTime: "2026-12-01T11:00:00+01:00", timeZone: "Europe/Rome" },
-      attendees: [
-        { email: ORGANISER, organizer: true, self: true, responseStatus: "accepted" },
-        { email: "guest@example.test", displayName: "Guest Example", responseStatus: "needsAction" },
-      ],
-      extendedProperties: { private: { operaiMeetingId: "cmeetingfixture01" } },
+      summary: "[scrubbed]",
+      start: { dateTime: "2026-12-10T19:00:00+01:00", timeZone: "UTC" },
+      end: { dateTime: "2026-12-10T19:30:00+01:00", timeZone: "UTC" },
+      extendedProperties: { private: { operaiRequestId: "[scrubbed]", operaiMeetingId: "[scrubbed]" } },
     });
   });
 
+  it("an unmasked get (the recorded full resource: Meet entry points, creator, links, reminders) copies only the known keys", async () => {
+    const s = stub({ answers: [await replay("events.events.get-full")] });
+    const event = await make(s).getEvent(ORGANISER, "opdeadbeef0meeting1");
+    expect(Object.keys(event).sort()).toEqual(["end", "etag", "extendedProperties", "id", "start", "status", "summary", "updated"]);
+    expect(JSON.stringify(event)).not.toContain("entryPoints");
+    expect(JSON.stringify(event)).not.toContain("person-1@example.test");
+  });
+
   it("an event id is percent-encoded into the path: it can never add a segment, a query or another calendar", async () => {
-    const s = stub({ answers: [json(await fixture("event-get"))] });
+    const s = stub({ answers: [await replay("events.events.get")] });
     await make(s).getEvent(ORGANISER, "x/../../calendars/other@example.test/events/y?z=1");
     const [req] = s.api();
     expect(req!.url.pathname.startsWith("/calendar/v3/calendars/primary/events/")).toBe(true);
@@ -267,8 +346,8 @@ describe("events.patch, delete, get", () => {
 // ─── events.list ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("events.list", () => {
-  it("an incremental sync asks for the plan's mask (recurrence and recurringEventId included), showDeleted and 250", async () => {
-    const s = stub({ answers: [json(await fixture("events-list-sync"))] });
+  it("an incremental sync asks for the plan's mask (recurrence and recurringEventId included), showDeleted and 250; the recorded answer is read", async () => {
+    const s = stub({ answers: [await replay("events.events.list-sync-page1")] });
     const result = await make(s).listEvents(ORGANISER, { syncToken: "SYNC-TOKEN-1", showDeleted: true });
     const [req] = s.api();
     expect(req!.method).toBe("GET");
@@ -284,8 +363,20 @@ describe("events.list", () => {
     );
     expect(fields).toContain("recurrence");
     expect(fields).toContain("recurringEventId");
-    expect(result.nextSyncToken).toBe("SYNC-TOKEN-2");
+    // The recorded page: one changed event of ours (the spike's), the next sync token (scrubbed), no further page.
+    expect(result.nextSyncToken).toBe("[scrubbed]");
     expect(result.nextPageToken).toBeUndefined();
+    expect(result.items).toEqual([
+      {
+        id: "opspkmeedh5d2hl7had22hcg3",
+        etag: "[scrubbed]",
+        updated: "2026-12-08T17:15:03.120Z",
+        status: "confirmed",
+        summary: "[scrubbed]",
+        start: { dateTime: "2026-12-10T19:00:00+01:00", timeZone: "UTC" },
+        end: { dateTime: "2026-12-10T19:30:00+01:00", timeZone: "UTC" },
+      },
+    ]);
   });
 
   it("maps the shapes the sync must survive: changed, recurring master, instance, id-only deletion, all-day", async () => {
@@ -317,7 +408,8 @@ describe("events.list", () => {
   });
 
   it("no sync token: only the token is asked for (no event content is read), and pages are followed by pageToken", async () => {
-    const s = stub({ answers: [json(await fixture("events-list-first-page")), json(await fixture("events-list-last-page"))] });
+    // The first page is hand-built (the spike's one event never filled a page); the last is the recorded token-only answer.
+    const s = stub({ answers: [json(await fixture("events-list-first-page")), await replay("events.events.list-page1")] });
     const calendar = make(s);
     const first = await calendar.listEvents(ORGANISER, { showDeleted: false, maxResults: 2500 });
     const last = await calendar.listEvents(ORGANISER, { pageToken: first.nextPageToken! });
@@ -326,11 +418,11 @@ describe("events.list", () => {
     expect(a!.url.searchParams.get("maxResults")).toBe("2500");
     expect(a!.url.searchParams.get("showDeleted")).toBe("false");
     expect(b!.url.searchParams.get("pageToken")).toBe("PAGE-TOKEN-2");
-    expect([first.items, first.nextPageToken, last.nextSyncToken]).toEqual([[], "PAGE-TOKEN-2", "SYNC-TOKEN-1"]);
+    expect([first.items, first.nextPageToken, last.items, last.nextPageToken, last.nextSyncToken]).toEqual([[], "PAGE-TOKEN-2", [], undefined, "[scrubbed]"]);
   });
 
-  it("an invalidated sync token (410) is `refused` with status 410 (isGone)", async () => {
-    const s = stub({ answers: [json(await fixture("error-gone-sync-token"), 410)] });
+  it("an invalidated sync token (410 fullSyncRequired, as recorded) is `refused` with status 410 (isGone)", async () => {
+    const s = stub({ answers: [await replay("events.events.list-410")] });
     const error = await catchError(make(s).listEvents(ORGANISER, { syncToken: "old" }));
     expect([error.code, error.status, error.isGone]).toEqual(["refused", 410, true]);
   });
@@ -594,7 +686,7 @@ describe("events.list of a window (listWindow)", () => {
 
 describe("watch and stop", () => {
   it("watch posts a web_hook channel with the token and ttl as a string; expiration comes back as a number", async () => {
-    const s = stub({ answers: [json(await fixture("watch-response"))] });
+    const s = stub({ answers: [await replay("events.events.watch")] });
     const result = await make(s).watchEvents(ORGANISER, {
       id: "4f2a9c1e-0d57-4a55-9b1d-6f6f2a5c0b11",
       address: "https://meetings-api.test.example/google/calendar/v1/notifications",
@@ -611,7 +703,8 @@ describe("watch and stop", () => {
       token: "channel-token",
       params: { ttl: "604800" },
     });
-    expect(result).toEqual({ id: "4f2a9c1e-0d57-4a55-9b1d-6f6f2a5c0b11", resourceId: "fixture-resource-id", expiration: 1795600000000 });
+    // The recorded answer: id and resourceId scrubbed, `expiration` a string of epoch milliseconds.
+    expect(result).toEqual({ id: "[scrubbed]", resourceId: "[scrubbed]", expiration: 1796750703000 });
   });
 
   it("a watch answer without a usable resourceId or expiration is `unavailable`", async () => {
@@ -623,7 +716,7 @@ describe("watch and stop", () => {
   });
 
   it("stopChannel posts the channel id and resource id to channels/stop; an unknown channel (404) is `refused` and gone", async () => {
-    const s = stub({ answers: [noContent(), json(await fixture("error-not-found"), 404)] });
+    const s = stub({ answers: [await replay("events.channels.stop"), json(await fixture("error-not-found"), 404)] });
     const calendar = make(s);
     await calendar.stopChannel(ORGANISER, { id: "chan-1", resourceId: "res-1" });
     const error = await catchError(calendar.stopChannel(ORGANISER, { id: "chan-1", resourceId: "res-1" }));
@@ -638,12 +731,14 @@ describe("watch and stop", () => {
 // ─── freebusy.query ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("freebusy.query", () => {
-  it("asks for the colleagues' calendars in the body as the caller, with the free/busy scope only", async () => {
-    const s = stub({ answers: [json(await fixture("freebusy-response"))] });
+  it("asks for the colleague's calendar in the body as the caller, with the free/busy scope only; the recorded answer is read", async () => {
+    // events-freebusy.freebusy.query: the answer under `calendar.events.freebusy`, the chosen free/busy scope.
+    expect((await recording("events-freebusy.freebusy.query")).scope).toBe("calendar.events.freebusy");
+    const s = stub({ answers: [await replay("events-freebusy.freebusy.query")] });
     const result = await make(s).freeBusy(ORGANISER, {
       timeMin: "2026-12-01T00:00:00Z",
       timeMax: "2026-12-02T00:00:00Z",
-      calendars: ["colleague@example.test", "missing@example.test", "odd@example.test"],
+      calendars: ["person-2@example.test"],
     });
     const [req] = s.api();
     expect(req!.method).toBe("POST");
@@ -651,9 +746,21 @@ describe("freebusy.query", () => {
     expect(JSON.parse(req!.body)).toEqual({
       timeMin: "2026-12-01T00:00:00Z",
       timeMax: "2026-12-02T00:00:00Z",
-      items: [{ id: "colleague@example.test" }, { id: "missing@example.test" }, { id: "odd@example.test" }],
+      items: [{ id: "person-2@example.test" }],
     });
     expect(assertionOf(s.tokens()[0]!)).toMatchObject({ sub: ORGANISER, scope: FREEBUSY_SCOPE });
+    // Five busy intervals, as recorded (the spike's scrubber zeroed their times); no `errors` key when Google sent none.
+    const busy = { start: "1970-01-01T00:00:00Z", end: "1970-01-01T00:00:00Z" };
+    expect(result).toEqual({ calendars: { "person-2@example.test": { busy: [busy, busy, busy, busy, busy] } } });
+  });
+
+  it("per-calendar errors keep only short machine codes (hand-built: the spike asked for no calendar Google could not read)", async () => {
+    const s = stub({ answers: [json(await fixture("freebusy-errors"))] });
+    const result = await make(s).freeBusy(ORGANISER, {
+      timeMin: "2026-12-01T00:00:00Z",
+      timeMax: "2026-12-02T00:00:00Z",
+      calendars: ["colleague@example.test", "missing@example.test", "odd@example.test"],
+    });
     expect(result.calendars["colleague@example.test"]).toEqual({
       busy: [
         { start: "2026-12-01T09:00:00Z", end: "2026-12-01T10:00:00Z" },
@@ -680,7 +787,7 @@ describe("freebusy.query", () => {
 
 describe("delegation: subject, scopes, calendar", () => {
   it("the assertion's sub is the subject passed (lower-cased), iss is the service account, and scope is only that call's set", async () => {
-    const s = stub({ answers: [json(await fixture("event-get"))] });
+    const s = stub({ answers: [await replay("events.events.get")] });
     await make(s).getEvent("  Organiser@Example.TEST ", "opdeadbeef0meeting1");
     const [token] = s.tokens();
     expect(token!.url.href).toBe("https://oauth2.googleapis.com/token");
@@ -693,7 +800,16 @@ describe("delegation: subject, scopes, calendar", () => {
 
   it("every method asks for exactly one scope: events methods the events scope, freebusy the free/busy scope", async () => {
     const s = stub({
-      answers: [json(await fixture("insert-online-response")), json(await fixture("event-get")), json(await fixture("patch-response")), noContent(), json(await fixture("events-list-last-page")), json(await fixture("watch-response")), noContent(), json(await fixture("freebusy-response"))],
+      answers: [
+        await replay("events.events.insert"),
+        await replay("events.events.get"),
+        await replay("events.events.patch"),
+        await replay("events.events.delete"),
+        await replay("events.events.list-sync-page1"),
+        await replay("events.events.watch"),
+        await replay("events.channels.stop"),
+        await replay("events-freebusy.freebusy.query"),
+      ],
     });
     const calendar = make(s);
     await calendar.insertEvent(ORGANISER, insertInput());
@@ -713,7 +829,14 @@ describe("delegation: subject, scopes, calendar", () => {
 
   it("every events path is calendars/primary/…; no email or other calendar id is ever put in a path", async () => {
     const s = stub({
-      answers: [json(await fixture("insert-online-response")), json(await fixture("event-get")), json(await fixture("patch-response")), noContent(), json(await fixture("events-list-last-page")), json(await fixture("watch-response"))],
+      answers: [
+        await replay("events.events.insert"),
+        await replay("events.events.get"),
+        await replay("events.events.patch"),
+        await replay("events.events.delete"),
+        await replay("events.events.list-sync-page1"),
+        await replay("events.events.watch"),
+      ],
     });
     const calendar = make(s);
     await calendar.insertEvent(ORGANISER, insertInput());
@@ -731,7 +854,7 @@ describe("delegation: subject, scopes, calendar", () => {
   });
 
   it("a token is exchanged once per (subject, scope) and reused; another subject is another client", async () => {
-    const s = stub({ answers: [json(await fixture("event-get"))] });
+    const s = stub({ answers: [await replay("events.events.get")] });
     const calendar = make(s);
     await calendar.getEvent(ORGANISER, "opdeadbeef0meeting1");
     await calendar.getEvent(ORGANISER, "opdeadbeef0meeting1");
@@ -752,7 +875,7 @@ describe("delegation: subject, scopes, calendar", () => {
     expect(() => new Lru(0)).toThrow();
 
     // Through the adapter: three subjects through a cache of two re-exchange the evicted one.
-    const s = stub({ answers: [json(await fixture("event-get"))] });
+    const s = stub({ answers: [await replay("events.events.get")] });
     const calendar = make(s, { maxClients: 2 });
     for (const who of ["a@example.test", "b@example.test", "c@example.test", "a@example.test"]) await calendar.getEvent(who, "opdeadbeef0meeting1");
     expect(calendar.cachedClients()).toBe(2);
@@ -760,7 +883,7 @@ describe("delegation: subject, scopes, calendar", () => {
   });
 
   it("a 401 from the API drops the cached client, so the next call exchanges a fresh assertion", async () => {
-    const s = stub({ answers: [json(await fixture("error-unauthorized"), 401), json(await fixture("event-get"))] });
+    const s = stub({ answers: [json(await fixture("error-unauthorized"), 401), await replay("events.events.get")] });
     const calendar = make(s);
     expect((await catchError(calendar.getEvent(ORGANISER, "opdeadbeef0meeting1"))).code).toBe("not_available");
     await calendar.getEvent(ORGANISER, "opdeadbeef0meeting1");
@@ -776,12 +899,17 @@ describe("delegation: subject, scopes, calendar", () => {
     expect(s.requests).toHaveLength(0);
   });
 
-  it("the fallback scopes are honoured, one per call; a set without an events and a free/busy scope is refused at construction", async () => {
-    const s = stub({ answers: [json(await fixture("event-get")), json(await fixture("freebusy-response"))] });
-    const calendar = make(s, { scopes: [CALENDAR_EVENT_SCOPES[1], CALENDAR_FREEBUSY_SCOPES[1]] });
+  it("the default pair is the spike's: `calendar.events` and `calendar.events.freebusy`, and the rejected `.owned` is never asked for unless configured", () => {
+    expect(DEFAULT_CALENDAR_SCOPES).toEqual(["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.events.freebusy"]);
+    expect(EVENTS_SCOPE).not.toBe(CALENDAR_EVENT_SCOPES[0]);
+  });
+
+  it("a configured (non-default) pair is honoured, one scope per call; a set without an events and a free/busy scope is refused at construction", async () => {
+    const s = stub({ answers: [await replay("events.events.get"), await replay("events-freebusy.freebusy.query")] });
+    const calendar = make(s, { scopes: [CALENDAR_EVENT_SCOPES[0], CALENDAR_FREEBUSY_SCOPES[1]] });
     await calendar.getEvent(ORGANISER, "opdeadbeef0meeting1");
-    await calendar.freeBusy(ORGANISER, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-02T00:00:00Z", calendars: ["colleague@example.test"] });
-    expect(s.tokens().map((t) => assertionOf(t).scope)).toEqual([CALENDAR_EVENT_SCOPES[1], CALENDAR_FREEBUSY_SCOPES[1]]);
+    await calendar.freeBusy(ORGANISER, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-02T00:00:00Z", calendars: ["person-2@example.test"] });
+    expect(s.tokens().map((t) => assertionOf(t).scope)).toEqual([CALENDAR_EVENT_SCOPES[0], CALENDAR_FREEBUSY_SCOPES[1]]);
     expect(() => createGoogleCalendar({ key, scopes: [CALENDAR_EVENT_SCOPES[0]] })).toThrow();
     expect(() => createGoogleCalendar({ key, scopes: [] })).toThrow();
   });
@@ -801,6 +929,17 @@ function expectNoGoogleText(error: unknown): void {
 }
 
 describe("error table", () => {
+  /**
+   * The answer of a row: `recorded:<file>` is a recording of the spike (its own status; its free text put back by `withLeakedText`,
+   * so the "no Google text" check still has something to catch); any other name is a hand-built fixture at the row's status.
+   */
+  const answerOf = async (name: string, status: number): Promise<Response> => {
+    if (!name.startsWith("recorded:")) return json(await fixture(name), status);
+    const file = name.slice("recorded:".length);
+    expect((await recording(file)).response.status).toBe(status);
+    return replay(file, withLeakedText);
+  };
+
   const apiRows: readonly [string, number, string, number][] = [
     // [fixture, HTTP status, closed code, status kept]
     ["error-unauthorized", 401, "not_available", 401],
@@ -816,12 +955,14 @@ describe("error table", () => {
     ["error-not-found", 404, "refused", 404],
     ["error-duplicate", 409, "refused", 409],
     ["error-gone", 410, "refused", 410],
-    ["error-precondition-failed", 412, "changed", 412],
+    // Recorded: the 410 of an invalidated sync token (`fullSyncRequired`) and the 412 of a failed precondition (`failedPrecondition`).
+    ["recorded:events.events.list-410", 410, "refused", 410],
+    ["recorded:events-owned.events.patch", 412, "changed", 412],
   ];
 
   for (const [name, status, code, kept] of apiRows) {
     it(`${status} ${name} -> ${code}, no Google text`, async () => {
-      const s = stub({ answers: [json(await fixture(name), status)] });
+      const s = stub({ answers: [await answerOf(name, status)] });
       const error = await catchError(make(s).getEvent(ORGANISER, "opdeadbeef0meeting1"));
       expect([error.code as string, error.status]).toEqual([code, kept]);
       expectNoGoogleText(error);
@@ -832,7 +973,7 @@ describe("error table", () => {
 
   for (const [name, status, code, kept] of apiRows) {
     it(`listWindow: ${status} ${name} -> ${code}, no Google text`, async () => {
-      const s = stub({ answers: [json(await fixture(name), status)] });
+      const s = stub({ answers: [await answerOf(name, status)] });
       const error = await catchError(make(s).listWindow(ORGANISER, { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-08T00:00:00Z" }));
       expect([error.code as string, error.status]).toEqual([code, kept]);
       expectNoGoogleText(error);
@@ -853,7 +994,7 @@ describe("error table", () => {
   });
 
   it("listWindow: 412 and 409 cannot come from a read, but map like the rest (changed / refused), and a network failure is `unavailable`", async () => {
-    const s = stub({ answers: [json(await fixture("error-precondition-failed"), 412), json(await fixture("error-duplicate"), 409), new Error("connect ECONNREFUSED alice.rossi@example.test")] });
+    const s = stub({ answers: [await replay("events-owned.events.patch", withLeakedText), json(await fixture("error-duplicate"), 409), new Error("connect ECONNREFUSED alice.rossi@example.test")] });
     const calendar = make(s);
     const window = { timeMin: "2026-12-01T00:00:00Z", timeMax: "2026-12-08T00:00:00Z" };
     expect((await catchError(calendar.listWindow(ORGANISER, window))).code).toBe("changed");
@@ -973,13 +1114,13 @@ describe("timeouts", () => {
 
   it("the token exchange has a 10 s deadline", async () => {
     expect(TOKEN_TIMEOUT_MS).toBe(10_000);
-    const s = stub({ tokenAnswers: [json({ access_token: "t", expires_in: 3599 })], answers: [json(await fixture("event-get"))] });
+    const s = stub({ tokenAnswers: [json({ access_token: "t", expires_in: 3599 })], answers: [await replay("events.events.get")] });
     await make(s).getEvent(ORGANISER, "opdeadbeef0meeting1");
     expect(asked).toContain(10_000);
   });
 
   it("requests follow no redirect", async () => {
-    const s = stub({ answers: [json(await fixture("event-get"))] });
+    const s = stub({ answers: [await replay("events.events.get")] });
     await make(s).getEvent(ORGANISER, "opdeadbeef0meeting1");
     expect(s.api()[0]!.redirect).toBe("error");
   });
@@ -994,10 +1135,10 @@ describe("default fetch", () => {
   });
 
   it("with no fetchImpl the adapter uses whatever globalThis.fetch is at call time", async () => {
-    const s = stub({ answers: [json(await fixture("event-get"))] });
+    const s = stub({ answers: [await replay("events.events.get")] });
     globalThis.fetch = s.impl;
     const event = await createGoogleCalendar({ key }).getEvent(ORGANISER, "opdeadbeef0meeting1");
-    expect(event.id).toBe("opdeadbeef0meeting1");
+    expect(event.id).toBe("opspkmeedh5d2hl7had22hcg3");
     expect(s.tokens()).toHaveLength(1);
   });
 
