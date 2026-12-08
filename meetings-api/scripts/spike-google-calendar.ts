@@ -766,6 +766,13 @@ async function runEventsScope(deps: Deps, cfg: SpikeConfig, spec: ScopeSpec, sin
       const r = await api({ label: "events.get", method: "GET", path: eventPath(st.eventId), template: EVENT_TEMPLATE, query: { fields: GET_FIELDS } });
       if (!isOk(r)) return failed(r);
       if (!isRecord(r.body) || r.body["id"] !== st.eventId) return { outcome: "fail", detail: "unexpected_id" };
+      // Google may rewrite the event right after the insert (the Meet attaching), which changes its etag: the patch below must
+      // carry the CURRENT etag, or a 412 would read as a scope failure. Whether it changed is itself a finding (R12).
+      const fresh = typeof r.body["etag"] === "string" ? r.body["etag"] : undefined;
+      if (fresh !== undefined) {
+        sink.notes.push(`${scopeLabel(spec)}: etag changed between insert and get: ${st.etag !== undefined && fresh !== st.etag ? "yes" : "no"}`);
+        st.etag = fresh;
+      }
       // The unmasked event, recorded once for T60 (conference data shape); only counts reach the notes.
       const full = await api({ label: "events.get-full", method: "GET", path: eventPath(st.eventId), template: EVENT_TEMPLATE });
       if (isOk(full) && isRecord(full.body)) {

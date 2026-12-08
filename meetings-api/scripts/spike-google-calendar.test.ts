@@ -429,6 +429,8 @@ class FakeCalendarApi {
   hook: Hook = () => undefined;
   pages = 1;
   watchRefused = false;
+  /** Google rewrites the event just after the insert (the Meet attaching): its etag moves on before the spike reads it. */
+  bumpAfterInsert = false;
   private counter = 0;
 
   readonly fetch = (async (input: URL | string | Request, init?: RequestInit): Promise<Response> => {
@@ -465,7 +467,9 @@ class FakeCalendarApi {
       const id = req.body.id as string;
       if (this.events.has(id)) return json({ error: { code: 409, errors: [{ domain: "global", reason: "duplicate" }] } }, 409);
       this.events.set(id, { etag: 1, summary: req.body.summary, changed: true });
-      return json({ id, etag: `"${this.events.get(id)!.etag}"`, updated: "2026-11-27T10:00:00.000Z", status: "confirmed", conferenceData: { createRequest: { status: { statusCode: "pending" } } } }, 200);
+      const inserted = `"1"`;
+      if (this.bumpAfterInsert) this.events.get(id)!.etag += 1;
+      return json({ id, etag: inserted, updated: "2026-11-27T10:00:00.000Z", status: "confirmed", conferenceData: { createRequest: { status: { statusCode: "pending" } } } }, 200);
     }
     if (req.path === "/calendars/primary/events" && m === "GET") {
       const sync = req.url.searchParams.get("syncToken");
@@ -486,6 +490,8 @@ class FakeCalendarApi {
     if (idMatch && m === "PATCH") {
       const e = this.events.get(decodeURIComponent(idMatch[1]!));
       if (!e) return json({ error: { code: 404, errors: [{ domain: "global", reason: "notFound" }] } }, 404);
+      const ifMatch = req.headers.get("if-match");
+      if (ifMatch !== null && ifMatch !== `"${e.etag}"`) return json({ error: { code: 412, errors: [{ domain: "global", reason: "failedPrecondition" }] } }, 412);
       e.etag += 1;
       e.changed = true;
       return json({ id: decodeURIComponent(idMatch[1]!), etag: `"${e.etag}"`, updated: "2026-11-27T10:00:02.000Z", status: "confirmed" });
@@ -599,6 +605,15 @@ describe("the run against a fake Calendar API (T1)", () => {
     expect(h.slept).toEqual([10_000, 10_000]);
     // the patch carries If-Match from the insert's etag
     expect(h.api.requests.find((r) => r.method === "PATCH")!.headers.get("if-match")).toBe('"1"');
+  });
+
+  it("patches with the etag the get read, so Google rewriting the event after the insert is a note, not a scope failure", async () => {
+    const h = harness();
+    h.api.bumpAfterInsert = true;
+    const report = await runSpike(h.deps, config());
+    expect(cell(report.cells, "events.patch", "events-owned").outcome).toBe("pass");
+    expect(h.api.requests.find((r) => r.method === "PATCH")!.headers.get("if-match")).toBe('"2"');
+    expect(report.notes).toContain("calendar.events.owned: etag changed between insert and get: yes");
   });
 
   it("walks a multi-page first sync until it finds the sync token", async () => {
