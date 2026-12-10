@@ -5,7 +5,9 @@
  * Responsibilities:
  *   • Detect legacy `estimai_project_*` keys via projects.ts `loadProjects()`.
  *   • Offer only the local estimates not yet in the account (AC-5.1): it waits
- *     for the account list and remembers, in localStorage, what it imported.
+ *     for the account list and remembers, in localStorage, what it imported;
+ *     an estimate recorded there is never offered again, even if its copy is
+ *     later deleted or renamed in the account.
  *   • Check (and set) the session-scoped dismissal flag in sessionStorage.
  *   • Drive the 3-phase modal (offer → importing → results) through local state.
  *   • Call `estimatesApi.importEstimates` with the fully-assembled payloads.
@@ -25,7 +27,7 @@ import * as estimatesApi from '../lib/estimatesApi'
 import type { EstimateImportResult, EstimateListItem } from '../lib/estimatesApi'
 import type { ProjectMeta } from '../types'
 import type { ImportPhase } from '../components/ImportOfferModal'
-import { strings } from '../strings'
+import { en, it, strings } from '../strings'
 
 /** sessionStorage key used to remember "offer dismissed this session" (AC-5.3). */
 export const OFFER_DISMISSED_KEY = 'import_offer_dismissed'
@@ -37,6 +39,9 @@ export const OFFER_DISMISSED_KEY = 'import_offer_dismissed'
 export const IMPORTED_KEY = 'estimai_imported'
 
 type ImportedRecord = Record<string, string[]>
+
+/** The names an unnamed local estimate is imported under: each language's untitled fallback. */
+const UNTITLED_NAMES = [en.estimatesList.untitled, it.estimatesList.untitled]
 
 const readImported = (): ImportedRecord => {
   try {
@@ -58,19 +63,24 @@ const recordImported = (results: EstimateImportResult[]) => {
 
 /**
  * The local estimates not yet in the account (AC-5.1): one is already there
- * when a copy this browser imported is still in the list, or, for imports made
- * before that was recorded, when the account has an estimate with its name.
+ * when this browser recorded importing it (whatever became of that copy since:
+ * renamed, deleted, or not in this list), or, for imports made before that was
+ * recorded, when the account has an estimate with its name. An unnamed local
+ * estimate is imported under the untitled fallback of the language the browser
+ * had then, so it matches either language's fallback.
  */
 export const pendingImports = (
   local: ProjectMeta[],
   account: EstimateListItem[],
   imported: ImportedRecord,
 ): ProjectMeta[] => {
-  const ids = new Set(account.map((item) => item.id))
   const names = new Set(account.map((item) => item.name.trim()))
-  return local.filter(
-    (meta) => !(imported[meta.id] ?? []).some((id) => ids.has(id)) && !names.has(meta.name.trim()),
-  )
+  return local.filter((meta) => {
+    const recorded = imported[meta.id]
+    if (Array.isArray(recorded) && recorded.length > 0) return false
+    const name = meta.name.trim()
+    return !(name ? names.has(name) : UNTITLED_NAMES.some((untitled) => names.has(untitled)))
+  })
 }
 
 export type UseImportOfferReturn = {

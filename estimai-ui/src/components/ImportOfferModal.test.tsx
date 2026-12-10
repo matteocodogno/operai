@@ -95,6 +95,7 @@ import * as projects from '../lib/projects'
 import * as estimatesApi from '../lib/estimatesApi'
 import type { EstimateListItem } from '../lib/estimatesApi'
 import { IMPORTED_KEY } from '../hooks/useImportOffer'
+import { en, it as itStrings } from '../strings'
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -440,6 +441,32 @@ describe('ImportOfferModal (T12, specs/20260606-estimate-persistence)', () => {
       expect(screen.getByText('Beta Local')).toBeDefined()
     })
 
+    it('accept, then the imported copy is deleted from the account: no offer on the next visit, local data kept', async () => {
+      arrange()
+      vi.mocked(estimatesApi.importEstimates).mockResolvedValue({
+        results: [
+          { localId: 'local-1', status: 'imported', id: 'api-id-1' },
+          { localId: 'local-2', status: 'imported', id: 'api-id-2' },
+        ],
+      })
+
+      render(<EstimatesPage />)
+      await waitFor(() => expect(screen.getByTestId('import-offer-modal')).toBeDefined())
+      fireEvent.click(screen.getByRole('button', { name: /Import all/i }))
+      await waitFor(() => expect(screen.getByText(/2 of 2 imported successfully/i)).toBeDefined())
+      cleanup()
+
+      // New session; the user deleted both copies, so the account list is empty again.
+      sessionStorage.clear()
+      vi.mocked(estimatesApi.list).mockResolvedValue([])
+      render(<EstimatesPage />)
+
+      await waitFor(() => expect(estimatesApi.list).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByTestId('skeleton-list-rows')).toBeNull())
+      expect(screen.queryByTestId('import-offer-modal')).toBeNull()
+      expect(projects.loadProjects()).toEqual(localMeta)
+    })
+
     it('does not offer a local estimate whose name is already in the account', async () => {
       arrange()
       vi.mocked(estimatesApi.list).mockResolvedValue([
@@ -453,16 +480,56 @@ describe('ImportOfferModal (T12, specs/20260606-estimate-persistence)', () => {
       expect(screen.queryByTestId('import-offer-modal')).toBeNull()
     })
 
-    it('offers it again when the imported copy was deleted from the account', async () => {
+    it('never offers again a local estimate this browser imported, whatever became of its copy', async () => {
       arrange()
+      // local-1 was imported as 'gone' and that account copy has since been deleted;
+      // local-2's copy is still there, under a new name.
       localStorage.setItem(IMPORTED_KEY, JSON.stringify({ 'local-1': ['gone'], 'local-2': ['api-b'] }))
       vi.mocked(estimatesApi.list).mockResolvedValue([inAccount('api-b', 'Beta renamed')])
 
       render(<EstimatesPage />)
 
-      await waitFor(() => expect(screen.getByTestId('import-offer-modal')).toBeDefined())
-      expect(screen.getByText('Alpha Local')).toBeDefined()
-      expect(screen.queryByText('Beta Local')).toBeNull()
+      await waitFor(() => expect(estimatesApi.list).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByTestId('skeleton-list-rows')).toBeNull())
+      expect(screen.queryByTestId('import-offer-modal')).toBeNull()
+    })
+
+    describe('an unnamed local estimate (name "") is imported under the untitled fallback', () => {
+      // handleAccept sends `strings.estimatesList.untitled`, in the language the browser
+      // had at that time, so the account may hold either language's fallback.
+      const arrangeUnnamed = () => {
+        const unnamed: ProjectMeta = {
+          id: 'local-u',
+          name: '',
+          author: 'Consultant',
+          updatedAt: '2026-01-03T00:00:00.000Z',
+        }
+        vi.mocked(projects.loadProjects).mockReturnValue([unnamed])
+        vi.mocked(projects.loadProject).mockReturnValue({ ...localData1, id: 'local-u', name: '' })
+      }
+
+      it.each([
+        ['English', en.estimatesList.untitled],
+        ['Italian', itStrings.estimatesList.untitled],
+      ])('is not offered again when the account has it as the %s fallback "%s"', async (_language, fallback) => {
+        arrangeUnnamed()
+        vi.mocked(estimatesApi.list).mockResolvedValue([inAccount('api-u', fallback)])
+
+        render(<EstimatesPage />)
+
+        await waitFor(() => expect(estimatesApi.list).toHaveBeenCalled())
+        await waitFor(() => expect(screen.queryByTestId('skeleton-list-rows')).toBeNull())
+        expect(screen.queryByTestId('import-offer-modal')).toBeNull()
+      })
+
+      it('is still offered when the account holds no estimate with the fallback name', async () => {
+        arrangeUnnamed()
+        vi.mocked(estimatesApi.list).mockResolvedValue([inAccount('api-x', 'Something else')])
+
+        render(<EstimatesPage />)
+
+        await waitFor(() => expect(screen.getByTestId('import-offer-modal')).toBeDefined())
+      })
     })
 
     it('offers nothing while the account list cannot be loaded', async () => {
