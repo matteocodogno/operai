@@ -83,6 +83,12 @@ work is lost in the transition.
 - AC-5.1: Given a user signs in on a browser that has localStorage estimates not
   yet in their account, when the session starts, then they are offered an import of
   those estimates and can accept or decline.
+  **Amended 2026-12-10 (issue #3, tasks T19):** "not yet in their account" means
+  not yet imported by this browser and not present in the account. An estimate this
+  browser imported is not offered again, even after its copy is deleted or renamed in
+  the account. The earlier reading (T18: a deleted copy is offered again) made it
+  impossible to delete an imported estimate without the offer returning; it is not
+  rewritten here.
 - AC-5.2: Given the user accepts the import, when it completes, then each local
   estimate appears in their account list with content identical to the local
   version.
