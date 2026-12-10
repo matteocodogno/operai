@@ -441,6 +441,32 @@ describe('ImportOfferModal (T12, specs/20260606-estimate-persistence)', () => {
       expect(screen.getByText('Beta Local')).toBeDefined()
     })
 
+    it('accept, then the imported copy is deleted from the account: no offer on the next visit, local data kept', async () => {
+      arrange()
+      vi.mocked(estimatesApi.importEstimates).mockResolvedValue({
+        results: [
+          { localId: 'local-1', status: 'imported', id: 'api-id-1' },
+          { localId: 'local-2', status: 'imported', id: 'api-id-2' },
+        ],
+      })
+
+      render(<EstimatesPage />)
+      await waitFor(() => expect(screen.getByTestId('import-offer-modal')).toBeDefined())
+      fireEvent.click(screen.getByRole('button', { name: /Import all/i }))
+      await waitFor(() => expect(screen.getByText(/2 of 2 imported successfully/i)).toBeDefined())
+      cleanup()
+
+      // New session; the user deleted both copies, so the account list is empty again.
+      sessionStorage.clear()
+      vi.mocked(estimatesApi.list).mockResolvedValue([])
+      render(<EstimatesPage />)
+
+      await waitFor(() => expect(estimatesApi.list).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByTestId('skeleton-list-rows')).toBeNull())
+      expect(screen.queryByTestId('import-offer-modal')).toBeNull()
+      expect(projects.loadProjects()).toEqual(localMeta)
+    })
+
     it('does not offer a local estimate whose name is already in the account', async () => {
       arrange()
       vi.mocked(estimatesApi.list).mockResolvedValue([
