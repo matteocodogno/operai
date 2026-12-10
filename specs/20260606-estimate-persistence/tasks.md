@@ -138,3 +138,14 @@ roots; the e2e tasks converge once both are up. New UI components come from `des
     copy this browser imported (recorded in localStorage `estimai_imported`) is still in the
     account, or when the account has an estimate with its name; one whose copy was deleted
     is offered again; nothing is offered while the list cannot be loaded
+
+- [x] T19: fix — a local estimate this browser imported is never offered again; an unnamed one matches the untitled fallback — refs: AC-5.1 — deps: T18
+  - touch: `estimai-ui/src/hooks/useImportOffer.ts`, `estimai-ui/src/hooks/useImportOffer.test.ts`,
+    `estimai-ui/src/components/ImportOfferModal.test.tsx`
+  - done when: a local estimate recorded in localStorage `estimai_imported` is left out
+    whatever became of its copy (deleted, renamed, not in the list); an unnamed local
+    estimate is left out when the account has an estimate named "Untitled" or
+    "Senza titolo"; one genuinely not in the account is still offered
+  - supersedes T18's clause "one whose copy was deleted is offered again" (issue #3,
+    2026-12-10): under it, deleting an imported estimate brought the offer back for good.
+    T18 is left as written; that clause was the reading of AC-5.1 at the time.
