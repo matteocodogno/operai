@@ -84,6 +84,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
  * - `task-meetings.write`: write the planned-meeting lines of a task through activities-api's
  *   `PUT`/`DELETE /system/v1/task-meetings/{meetingId}` (specs/20261126-meeting-scheduling T34, AC-6.6). activities-api
  *   verifies it and checks the `sub` against its own allowlist `system:meetings-api`. Only meetings-api holds it.
+ * - `meeting-hours-notices.send`: tell hours-api the current hours facts of a meeting (start, duration,
+ *   creator, Operai participants) through `POST /system/meeting-hours/v1/notices` (specs/20261112-meeting-hours).
+ *   Only meetings-api holds it; hours-api's sub allowlist names `system:meetings-api`.
  */
 export const KNOWN_SERVICE_SCOPES = [
   "notifications.push",
@@ -105,6 +108,7 @@ export const KNOWN_SERVICE_SCOPES = [
   "teams:read",
   "users.status.read",
   "task-meetings.write",
+  "meeting-hours-notices.send",
 ] as const;
 
 /**
@@ -112,9 +116,11 @@ export const KNOWN_SERVICE_SCOPES = [
  * deploy contract in `tools/env-doctor`'s manifest repeats them). Documentation
  * pinned by a test, never read at runtime: the live set is the `SERVICE_CLIENTS`
  * env value, validated by {@link parseServiceClients}.
- * - `meetings-api` (specs/20261104-meetings, specs/20261126-meeting-scheduling): pushes in-app notifications and relays host
- *   notices to crm-api; it never sends email (AC-12.4), so no `emails.send`. Scheduling adds `users.status.read` (is a
- *   meeting's creator deactivated? AC-10.1) and `task-meetings.write` (the planned-meeting line on the origin task, AC-6.6).
+ * - `meetings-api` (specs/20261104-meetings, specs/20261126-meeting-scheduling, specs/20261112-meeting-hours): pushes in-app
+ *   notifications and relays host notices to crm-api; it never sends email (AC-12.4), so no `emails.send`. Scheduling adds
+ *   `users.status.read` (is a meeting's creator deactivated? AC-10.1) and `task-meetings.write` (the planned-meeting line on the
+ *   origin task, AC-6.6). Since specs/20261112-meeting-hours it also tells hours-api a meeting's hours facts
+ *   (`meeting-hours-notices.send`, ADR 20261124-meeting-hours-facts-pushed-by-their-owner-as-a-versioned-state-built-at-send-time-through-an-until-delivered-outbox-and-applied-by-hours-api-only-when-not-older).
  * - `projects-api` (specs/20261103-projects, 026): reads CRM companies, won deals and a PO's
  *   referent contacts, an estimate's man-days, and pushes the ops-manager's
  *   notification; it sends no email, so no `emails.send` (ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired one scope per
@@ -135,7 +141,7 @@ export const KNOWN_SERVICE_SCOPES = [
  *   the caller, with the user's JWT, so it holds no other scope and sends no notification.
  */
 export const DOCUMENTED_CLIENT_SCOPES = {
-  "meetings-api": "notifications.push host-notices.send users.status.read task-meetings.write",
+  "meetings-api": "notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send",
   "projects-api":
     "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read",
   "crm-api":

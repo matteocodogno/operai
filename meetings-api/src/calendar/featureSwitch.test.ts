@@ -15,7 +15,9 @@ const { CALENDAR_JOB_KINDS, CalendarSwitchedOffError, assertJobKindEnabled, cale
 const NEW_KINDS = [
   "schedule_recovery", "calendar_sync", "calendar_reconcile", "calendar_channels", "calendar_deactivation", "meeting_reminder", "deliver_task_notice",
 ] as const;
-const OLD_KINDS = ["prepare_audio", "transcribe", "summarize", "deliver_host_notice"] as const;
+// Outside the switch: the four kinds before scheduling and the hours notices (specs/20261112-meeting-hours), which must
+// reach hours-api whether the calendar is on or off.
+const OLD_KINDS = ["prepare_audio", "transcribe", "summarize", "deliver_host_notice", "deliver_hours_notice"] as const;
 
 /** Every calendar route of the plan, as a concrete request. */
 const ROUTES: readonly (readonly [method: string, path: string, body?: unknown])[] = [
@@ -120,7 +122,7 @@ describe("the job-kind guard", () => {
     expect(() => assertJobKindEnabled(kind)).not.toThrow();
   });
 
-  it("every kind of the enum is classified: the four old ones or the seven new ones", async () => {
+  it("every kind of the enum is classified: the ones outside the switch or the seven calendar ones", async () => {
     const rows = await kit.db.$queryRaw<{ v: string }[]>`SELECT unnest(enum_range(NULL::"JobKind"))::text AS v`;
     expect(rows.map((r) => r.v).sort()).toEqual([...OLD_KINDS, ...NEW_KINDS].sort());
   });
