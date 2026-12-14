@@ -2,13 +2,15 @@
  * Service-token client (specs/20261104-meetings, copied from crm-api; ADR 20261006-scoped-service-jwt-fourth-notify-caller/0049).
  * Exchanges `SERVICE_CLIENT_ID`/`SERVICE_CLIENT_SECRET` for the 5-minute RS256
  * service JWT `auth POST /system/service-token` mints. meetings-api uses it as
- * `system:meetings-api` for four things (scopes `notifications.push`,
- * `host-notices.send` and, since specs/20261126-meeting-scheduling, `task-meetings.write`
- * and `users.status.read`; never `emails.send`, AC-12.4): the Bearer credential for
+ * `system:meetings-api` for five things (scopes `notifications.push`,
+ * `host-notices.send`, since specs/20261126-meeting-scheduling `task-meetings.write`
+ * and `users.status.read`, and since specs/20261112-meeting-hours
+ * `meeting-hours-notices.send`; never `emails.send`, AC-12.4): the Bearer credential for
  * notify-api's `/system/notifications`, for a host's notice endpoint, for activities-api's
- * `/system/v1/task-meetings/*` (the origin-task line, `calendar/taskNotices.ts`) and for
+ * `/system/v1/task-meetings/*` (the origin-task line, `calendar/taskNotices.ts`), for
  * auth's own `POST /system/users/status` (is a creator still there? `lib/userStatus.ts`,
- * the deactivation job; it reads a status and nothing else). The
+ * the deactivation job; it reads a status and nothing else) and for hours-api's
+ * `/system/meeting-hours/v1/notices`. The
  * token carries every scope `auth`'s `SERVICE_CLIENTS` entry for `meetings-api` grants:
  * the scope is the client entry's business, not a request parameter, and the
  * receiving route is the one that checks it.
@@ -124,7 +126,8 @@ export function createServiceTokenProvider(options: ServiceTokenProviderOptions)
 /**
  * The provider wired from the environment, or `null` when the group is not
  * configured (env.ts; required in production): meetings-api then pushes no
- * notification and sends no host notice.
+ * notification, sends no host notice and records no hours notice (the hours
+ * channel needs it too, `src/hours/client.ts`).
  */
 export const serviceTokens: ServiceTokenProvider | null =
   env.NOTIFY_INTERNAL_URL && env.SERVICE_CLIENT_ID && env.SERVICE_CLIENT_SECRET

@@ -1175,7 +1175,8 @@ describe("calendar: the database client's own error log", () => {
 describe("coverage of the calendar sections", () => {
   it("every job kind of the handler table ran, in this file, through the real runner", async () => {
     const { handlers: table } = await import("./jobs/handlers");
-    const legacy = ["prepare_audio", "transcribe", "summarize", "deliver_host_notice"];
+    // Not calendar kinds; the hours notice's log lines are pinned by src/hours/delivery.test.ts (specs/20261112-meeting-hours AC-4.10).
+    const legacy = ["prepare_audio", "transcribe", "summarize", "deliver_host_notice", "deliver_hours_notice"];
     const missing = Object.keys(table).filter((kind) => !legacy.includes(kind) && !kindsRun.has(kind));
     expect(missing).toEqual([]);
   });

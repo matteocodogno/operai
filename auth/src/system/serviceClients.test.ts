@@ -69,7 +69,7 @@ describe("parseServiceClients", () => {
     if (!result.ok) expect(result.errors.join("\n")).not.toContain(SECRET_A);
   });
 
-  test("the scope allowlist is exactly the known service scopes (specs/20261103-projects, specs/20261103-projects-handoff, specs/20261112-time-tracking, specs/20261126-meeting-scheduling)", () => {
+  test("the scope allowlist is exactly the known service scopes (specs/20261103-projects, specs/20261103-projects-handoff, specs/20261112-time-tracking, specs/20261126-meeting-scheduling, specs/20261112-meeting-hours)", () => {
     expect([...KNOWN_SERVICE_SCOPES]).toEqual([
       "notifications.push",
       "emails.send",
@@ -90,6 +90,7 @@ describe("parseServiceClients", () => {
       "teams:read",
       "users.status.read",
       "task-meetings.write",
+      "meeting-hours-notices.send",
     ]);
   });
 
@@ -226,14 +227,56 @@ describe("parseServiceClients", () => {
     }
   });
 
-  test("the documented meetings-api entry is the two original scopes plus users.status.read and task-meetings.write, and has no emails.send (AC-12.4, specs/20261126-meeting-scheduling T32)", () => {
+  test("the documented meetings-api entry is the two original scopes plus users.status.read, task-meetings.write and meeting-hours-notices.send, and has no emails.send (AC-12.4, specs/20261126-meeting-scheduling T32, specs/20261112-meeting-hours AC-1.6)", () => {
     const documented = DOCUMENTED_CLIENT_SCOPES["meetings-api"];
+    expect(documented).toBe("notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send");
     const result = parseServiceClients(raw({ "meetings-api": { secret: SECRET_A, scope: documented } }));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const scopes = result.clients.get("meetings-api")?.scopes ?? [];
-    expect([...scopes].sort()).toEqual(["host-notices.send", "notifications.push", "task-meetings.write", "users.status.read"]);
+    expect([...scopes].sort()).toEqual(["host-notices.send", "meeting-hours-notices.send", "notifications.push", "task-meetings.write", "users.status.read"]);
     expect(scopes).not.toContain("emails.send");
+  });
+
+  test("meeting-hours-notices.send is documented for meetings-api alone: hours-api's sub allowlist names system:meetings-api, so no other client may hold it (specs/20261112-meeting-hours AC-1.6, ADR 20261124-meeting-hours-facts-pushed-by-their-owner-…)", () => {
+    const holders = Object.entries(DOCUMENTED_CLIENT_SCOPES)
+      .filter(([, scope]) => scope.split(" ").includes("meeting-hours-notices.send"))
+      .map(([clientId]) => clientId);
+    expect(holders).toEqual(["meetings-api"]);
+  });
+
+  test("meeting-hours-notices.send is an accepted scope, alone or beside the others; a nearby misspelling or another verb is still refused (specs/20261112-meeting-hours)", () => {
+    const ok = parseServiceClients(
+      raw({
+        "meetings-api": { secret: SECRET_A, scope: "notifications.push host-notices.send meeting-hours-notices.send" },
+        "relay-svc": { secret: SECRET_B, scope: "meeting-hours-notices.send" },
+      }),
+    );
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.clients.get("meetings-api")?.scopes).toEqual([
+        "notifications.push",
+        "host-notices.send",
+        "meeting-hours-notices.send",
+      ]);
+      expect(ok.clients.get("relay-svc")?.scopes).toEqual(["meeting-hours-notices.send"]);
+    }
+    for (const scope of [
+      "meeting-hours-notice.send",
+      "meeting-hours-notices",
+      "meeting-hours-notices.write",
+      "meeting-hours.notices.send",
+      "meetings-hours-notices.send",
+      "MEETING-HOURS-NOTICES.SEND",
+      "meeting-hours-notices.send,notifications.push",
+    ]) {
+      const result = parseServiceClients(raw({ "meetings-api": { secret: SECRET_A, scope } }));
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.errors.join("\n")).toContain('"meetings-api"');
+        expect(result.errors.join("\n")).not.toContain(SECRET_A);
+      }
+    }
   });
 
   test.each([

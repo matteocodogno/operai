@@ -7,6 +7,7 @@
  * route reads it through `today()`, which a test can fix (`__setClockForTests`).
  */
 
+// shared-copy:begin zurichDay
 /** The business's calendar (wellD operates in Italy and Switzerland, both Central European Time). */
 export const BUSINESS_ZONE = "Europe/Zurich";
 
@@ -33,6 +34,7 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
   };
   return `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
 }
+// shared-copy:end zurichDay
 
 let clock: () => Date = () => new Date();
 

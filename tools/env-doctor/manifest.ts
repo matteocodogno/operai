@@ -267,7 +267,10 @@ export const SERVICE_CLIENT_LINKS: ReadonlyArray<{
   // creator deactivated, AC-10.1) and `task-meetings.write` (activities-api's /system/v1/task-meetings: the planned-meeting line on the
   // origin task). A scope listed on one side only fails: auth's SERVICE_CLIENTS template carries the same four. Auth refuses to start with
   // a scope it does not know, so the production variable is edited only AFTER the auth that knows both is live.
-  { ...LINK_BASE, caller: "meetings-api", requiredScopes: ["notifications.push", "host-notices.send", "users.status.read", "task-meetings.write"] },
+  // specs/20261112-meeting-hours (T1, AC-1.6): it also tells hours-api each meeting's hours facts through `POST /system/meeting-hours/v1/notices`
+  // (`meeting-hours-notices.send`, verified there with the sub allowlist `system:meetings-api`; ADR 20261124-meeting-hours-facts-pushed-by-their-owner-…).
+  // Granted in production only AFTER the auth that knows the scope is live (an unknown scope stops auth), here and in auth's template in one change.
+  { ...LINK_BASE, caller: "meetings-api", requiredScopes: ["notifications.push", "host-notices.send", "users.status.read", "task-meetings.write", "meeting-hours-notices.send"] },
   // specs/20261103-projects: projects-api reads CRM company names from crm-api as itself (ADR 20261103-projects-api-reads-crm-companies-with-scoped-service-credential); specs/20261103-projects-handoff adds
   // the won deals of the to-start queue (`crm.deals.read`, ADR 20261104-projects-handoff-live-reads-between-crm-and-projects-over-service-credentials), the contacts of a deal's company
   // for the referent (`crm.contacts.read`, held by this client only), a deal's estimate man-days from
@@ -386,6 +389,10 @@ export const INTERNAL_URL_VARS: ReadonlyArray<{
   { name: "CRM_API_URL", services: ["hours-api"], target: "crm-api" },
   { name: "ACTIVITIES_API_URL", services: ["hours-api"], target: "activities-api" },
   { name: "MEETINGS_API_URL", services: ["hours-api"], target: "meetings-api" },
+  // specs/20261112-meeting-hours (T1, AC-1.6, ADR 20261124-meeting-hours-facts-pushed-by-their-owner-…): meetings-api posts a meeting's hours facts to
+  // hours-api's `POST /system/meeting-hours/v1/notices` as itself (a scoped service JWT). Private networking on hours-api's own PORT: the token must
+  // never travel over the public domain. meetings-api's env.ts requires it in production only (default http://localhost:8090 elsewhere).
+  { name: "HOURS_API_URL", services: ["meetings-api"], target: "hours-api" },
 ];
 
 /** Browser-facing / identity-claim URLs — must stay PUBLIC (`https://`, not localhost/internal in prod). */
@@ -605,10 +612,13 @@ export const PRODUCTION_REQUIRED_KEYS: Partial<Record<ServiceName, string[]>> = 
   // default. MEETINGS_CALENDAR_SA_KEY is deliberately NOT listed: the owner sets it on Railway at the Workspace step (plan § Deployment and
   // owner steps), after meetings-api is already deployed with the switch off, and it is not a line of the committed template. MEETINGS_CALENDAR_SCOPES
   // is not listed either: unset means the default pair in env.ts, which the spike (T60) decides.
+  // specs/20261112-meeting-hours (T1): HOURS_API_URL is where meetings-api posts a meeting's hours facts. Its env.ts defaults it to
+  // http://localhost:8090 outside production (so a local setup starts) and requires it with NODE_ENV=production; without it in production no
+  // meeting would ever give anyone an automatic entry. The production template must state it.
   "meetings-api": [
     "SERVICE_AUDIENCE",
     "MEETINGS_CALENDAR", "MEETINGS_CALENDAR_PROVIDER", "MEETINGS_CALENDAR_DOMAINS", "MEETINGS_CALENDAR_WEBHOOK_URL", "MEETINGS_CALENDAR_WEBHOOK_HOSTS",
-    "SUITE_PUBLIC_URL", "ACTIVITIES_API_URL",
+    "SUITE_PUBLIC_URL", "ACTIVITIES_API_URL", "HOURS_API_URL",
   ],
 };
 

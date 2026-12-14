@@ -8,6 +8,7 @@ import { calendarDeactivation } from "./calendarDeactivation";
 import { calendarReconcile } from "./calendarReconcile";
 import { calendarSync } from "./calendarSync";
 import { deliverHostNotice } from "./deliverHostNotice";
+import { deliverHoursNotice } from "./deliverHoursNotice";
 import { deliverTaskNotice } from "./deliverTaskNotice";
 import { meetingReminder } from "./meetingReminder";
 import { prepareAudio } from "./prepareAudio";
@@ -28,6 +29,7 @@ export const handlers: Record<JobKind, JobHandler> = {
   calendar_deactivation: calendarDeactivation,
   meeting_reminder: meetingReminder,
   deliver_task_notice: deliverTaskNotice,
+  deliver_hours_notice: deliverHoursNotice,
 };
 
 /**

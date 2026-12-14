@@ -566,6 +566,12 @@ select:not([multiple]):not([size]) {
     border: 0;
   }
 
+  /* ── Duration — <Duration> ── hours worked as a figure: mono, never broken across lines ("2 h 30"). */
+  .duration {
+    font-family: var(--font-mono);
+    white-space: nowrap;
+  }
+
   /* ── Tool layout — <ToolLayout>, <TabNav> ────────────────────────────────
    * A tool's own frame inside the shell chrome: the tool title (the page's
    * one h1), its tab row, and the routed content. */

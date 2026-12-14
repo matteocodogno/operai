@@ -5,10 +5,11 @@
  * loaded through a dynamic `import()` from `HoursExport`'s `build` — the heavy dependency stays in a lazy
  * chunk, never in the page's.
  *
- * One sheet, a header row, then one row per entry in the order given (the list's), nine columns: Day (a date
+ * One sheet, a header row, then one row per entry in the order given (the list's), ten columns: Day (a date
  * cell), Person, Hours (a NUMBER, `minutes / 60`, so the column sums — AC-4.9's "2 h 30" is the screen, D39),
  * On (the kind of work), Name, Counts for deal (the deal the hours count for, D40, so Hours summed by it equals
- * the by-deal totals), Category or work type, Activity and Note.
+ * the by-deal totals), Counts for project (the project the hours count for, so Hours summed by it equals the
+ * by-project totals — specs/20261112-project-hours AC-4.6), Category or work type, Activity and Note.
  *
  * The file carries no id, and no name the viewer may not read: a name is written only for `visibility:
  * "visible"`, and anything else is a word of the catalog — the same words as on screen (AC-4.10). Every cell of
@@ -19,7 +20,8 @@
  */
 import ExcelJS from 'exceljs'
 import type { en } from '../strings'
-import type { EntryOn, MeetingDeal, Person, TimeEntryView, Visibility } from './hoursApi.types'
+import type { EntryOn, MeetingLink, Person, TimeEntryView, Visibility } from './hoursApi.types'
+import { meetingProjectOf } from './meetingProject'
 
 /** Every word the file needs, in the viewer's language: the headers and the placeholders. */
 export type HoursWorkbookCopy = {
@@ -31,6 +33,7 @@ export type HoursWorkbookCopy = {
     on: string
     name: string
     countsForDeal: string
+    countsForProject: string
     categoryOrWorkType: string
     activity: string
     note: string
@@ -42,7 +45,7 @@ export type HoursWorkbookCopy = {
   hidden: string
   /** In place of a name whose owner did not answer. */
   unavailable: string
-  /** In place of the deal a meeting counts for, when that could not be asked. */
+  /** In place of the deal or the project a meeting counts for, when that could not be asked. */
   unknown: string
 }
 
@@ -60,9 +63,6 @@ export const workbookCopyOf = (catalog: typeof en): HoursWorkbookCopy => ({
 const DATE_FORMAT = 'dd.mm.yyyy'
 const HOURS_FORMAT = '0.0'
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
-
-/** The columns' widths, in characters, in the order of the sheet. */
-const WIDTHS = [12, 24, 8, 12, 30, 30, 26, 30, 50] as const
 
 /** A `YYYY-MM-DD` as a UTC-midnight `Date`, so every time zone writes the same calendar day; anything else stays text. */
 const dayCell = (day: string): Date | string => {
@@ -98,19 +98,21 @@ const nameCell = (on: EntryOn, copy: HoursWorkbookCopy): string | null =>
   on.type === 'none' ? null : nameOf(on.visibility, on.label, copy)
 
 /**
- * The deal a meeting's hours count for (AC-2.6): its name for a deal the viewer may read, a placeholder for one
- * they may not, one whose owner did not answer, or one that could not be asked; empty for a meeting linked to
- * none. The deal's visibility is the viewer's access to the DEAL, never to the meeting (ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route): a hidden
- * meeting of a readable deal still names it. No id is ever read.
+ * The deal or the project a meeting's hours count for (AC-2.6; specs/20261112-project-hours AC-4.6, AC-4.7): its name for a
+ * record the viewer may read, a placeholder for one they may not, one whose owner did not answer, or one that could not be asked;
+ * empty for a meeting linked to none (for the project, also one from an hours-api that sends no `project`, read as none by
+ * `meetingProjectOf`). The visibility is the viewer's access to the DEAL or the PROJECT, never to the meeting (ADR
+ * 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route): a hidden meeting of a readable deal still names it. No id is
+ * ever read.
  */
-const meetingDealCell = (deal: MeetingDeal, copy: HoursWorkbookCopy): string | null => {
-  switch (deal.state) {
+const meetingLinkCell = (link: MeetingLink, copy: HoursWorkbookCopy): string | null => {
+  switch (link.state) {
     case 'none':
       return null
     case 'unknown':
       return copy.unknown
     case 'linked':
-      return deal.visibility === 'visible' ? nameOf('visible', deal.label, copy) : nameOf(deal.visibility, null, copy)
+      return link.visibility === 'visible' ? nameOf('visible', link.label, copy) : nameOf(link.visibility, null, copy)
   }
 }
 
@@ -131,11 +133,61 @@ const countsForDealCell = (on: EntryOn, copy: HoursWorkbookCopy): string | null 
     case 'deal':
       return nameOf(on.visibility, on.label, copy)
     case 'meeting':
-      return meetingDealCell(on.deal, copy)
+      return meetingLinkCell(on.deal, copy)
     default:
       return null
   }
 }
+
+/** The project the hours count for: an entry on a project, that project; on a meeting, its project; anything else, none (the deal's rule). */
+const countsForProjectCell = (on: EntryOn, copy: HoursWorkbookCopy): string | null => {
+  switch (on.type) {
+    case 'project':
+      return nameOf(on.visibility, on.label, copy)
+    case 'meeting':
+      return meetingLinkCell(meetingProjectOf(on), copy)
+    default:
+      return null
+  }
+}
+
+/** A cell's value: text, a number of hours, a day, or `null` (a cell written with nothing in it). */
+type CellValue = string | number | Date | null
+
+/**
+ * One column of the sheet. The list below is the sheet, in its order: a column's position, its header (`copy.columns[header]`) and
+ * its width (in characters) all follow from where it stands, so a column is added, moved or removed in this one place. `value` is
+ * what an entry writes in the column. `writes`, when given, says whether an entry writes the cell at all (the note: only an entry
+ * that has one); a cell not written is not the same file as a cell written empty.
+ */
+type Column = {
+  header: keyof HoursWorkbookCopy['columns']
+  width: number
+  value: (entry: TimeEntryView, copy: HoursWorkbookCopy) => CellValue
+  writes?: (entry: TimeEntryView) => boolean
+  numFmt?: string
+  alignment?: Partial<ExcelJS.Alignment>
+}
+
+const COLUMNS: readonly Column[] = [
+  { header: 'day', width: 12, value: (entry) => dayCell(entry.day), numFmt: DATE_FORMAT },
+  { header: 'person', width: 24, value: (entry, copy) => personOf(entry.person, copy) },
+  { header: 'hours', width: 8, value: (entry) => hoursOf(entry.minutes), numFmt: HOURS_FORMAT },
+  { header: 'on', width: 12, value: (entry, copy) => copy.on[entry.on.type] },
+  { header: 'name', width: 30, value: (entry, copy) => nameCell(entry.on, copy) },
+  { header: 'countsForDeal', width: 30, value: (entry, copy) => countsForDealCell(entry.on, copy) },
+  { header: 'countsForProject', width: 30, value: (entry, copy) => countsForProjectCell(entry.on, copy) },
+  { header: 'categoryOrWorkType', width: 26, value: (entry) => categoryOrWorkTypeCell(entry) },
+  { header: 'activity', width: 30, value: (entry, copy) => activityCell(entry.activity, copy) },
+  // The full note; a break inside it shows as one (the cell wraps). No note, no cell.
+  {
+    header: 'note',
+    width: 50,
+    value: (entry) => entry.note,
+    writes: (entry) => entry.note !== null && entry.note !== '',
+    alignment: { wrapText: true, vertical: 'top' },
+  },
+]
 
 /**
  * `hours-<from>_<to>.xlsx`: named from the view's period (ISO days), never from a person (design F5). The days are
@@ -152,40 +204,23 @@ export const buildHoursWorkbook = (items: readonly TimeEntryView[], copy: HoursW
   const sheet = workbook.addWorksheet(copy.sheetName)
 
   const header = sheet.getRow(1)
-  header.values = [
-    copy.columns.day,
-    copy.columns.person,
-    copy.columns.hours,
-    copy.columns.on,
-    copy.columns.name,
-    copy.columns.countsForDeal,
-    copy.columns.categoryOrWorkType,
-    copy.columns.activity,
-    copy.columns.note,
-  ]
+  header.values = COLUMNS.map((column) => copy.columns[column.header])
   header.font = { bold: true }
 
   items.forEach((entry, index) => {
     const row = sheet.getRow(index + 2)
-    row.getCell(1).value = dayCell(entry.day)
-    row.getCell(1).numFmt = DATE_FORMAT
-    row.getCell(2).value = personOf(entry.person, copy)
-    row.getCell(3).value = hoursOf(entry.minutes)
-    row.getCell(3).numFmt = HOURS_FORMAT
-    row.getCell(4).value = copy.on[entry.on.type]
-    row.getCell(5).value = nameCell(entry.on, copy)
-    row.getCell(6).value = countsForDealCell(entry.on, copy)
-    row.getCell(7).value = categoryOrWorkTypeCell(entry)
-    row.getCell(8).value = activityCell(entry.activity, copy)
-    // The full note; a break inside it shows as one (the cell wraps).
-    if (entry.note !== null && entry.note !== '') {
-      row.getCell(9).value = entry.note
-      row.getCell(9).alignment = { wrapText: true, vertical: 'top' }
-    }
+    COLUMNS.forEach((column, at) => {
+      if (column.writes !== undefined && !column.writes(entry)) return
+      const cell = row.getCell(at + 1)
+      cell.value = column.value(entry, copy)
+      if (column.numFmt !== undefined) cell.numFmt = column.numFmt
+      // A copy per cell: a cell's style is its own object, never one shared with every other row.
+      if (column.alignment !== undefined) cell.alignment = { ...column.alignment }
+    })
   })
 
-  WIDTHS.forEach((width, index) => {
-    sheet.getColumn(index + 1).width = width
+  COLUMNS.forEach((column, at) => {
+    sheet.getColumn(at + 1).width = column.width
   })
   sheet.views = [{ state: 'frozen', ySplit: 1 }]
 

@@ -11,8 +11,8 @@
 
 import { db } from "../lib/db";
 import type { Prisma } from "../lib/generated/prisma/client";
-import { resolveLabels } from "../labels/resolve";
-import type { EntityLabel } from "../labels/types";
+import { resolveLabels, type LabelNeeds, type Labels } from "../labels/resolve";
+import type { EntityLabel, MeetingLink } from "../labels/types";
 import { Tally, byKeyDesc, byLabel, byMinutesThenLabel, type Grouping, type TotalsAnswer } from "./groups";
 
 const dayText = (day: Date): string => day.toISOString().slice(0, 10);
@@ -52,54 +52,79 @@ function placeEntity(tally: Tally, label: EntityLabel, id: string, minutes: numb
   else tally.addBucket(label.visibility, minutes);
 }
 
-/**
- * One group per project the viewer can read, read from projects-api as the viewer; every project they cannot read is
- * ONE `hidden` group, every one whose owner did not answer ONE `unavailable` group (AC-4.7, AC-4.10); the entries
- * that are not on a project (a deal, a meeting, no entity) are `none`.
- */
-async function byProject(where: Prisma.TimeEntryWhereInput, authorization: string): Promise<TotalsAnswer> {
-  const rows = await db.timeEntry.groupBy({ by: ["projectId"], where, _sum: { minutes: true } });
-  const labels = await resolveLabels(authorization, { projectIds: rows.flatMap((row) => (row.projectId === null ? [] : [row.projectId])) });
-  const tally = new Tally();
-  for (const row of rows) {
-    if (row.projectId === null) tally.addBucket("none", sumOf(row));
-    else placeEntity(tally, labels.project(row.projectId), row.projectId, sumOf(row));
-  }
-  return { totalMinutes: tally.totalMinutes, groups: tally.groups(byMinutesThenLabel, ["hidden", "unavailable", "none"]), unavailable: labels.unavailable };
+/** What `byRecord` needs to know of the kind of record it groups by: a project or a deal. */
+interface RecordGrouping {
+  /** The entry's own column for the record. */
+  readonly column: "projectId" | "dealId";
+  /** What to ask the labels layer: the records the entries are on, and the meetings whose CURRENT record is wanted (never their titles). */
+  readonly needs: (recordIds: string[], meetingIds: string[]) => LabelNeeds;
+  /** A record an entry is on, as the viewer reads it. */
+  readonly record: (labels: Labels, id: string) => EntityLabel;
+  /** The record a meeting's hours count for, as the viewer reads it. */
+  readonly link: (labels: Labels, meetingId: string) => MeetingLink;
+  /** The group of a meeting whose current record could not be read. */
+  readonly unknown: "project-unknown" | "deal-unknown";
 }
 
 /**
- * One group per deal the viewer can read: the entries on the deal PLUS the entries on the meetings linked to it NOW
- * (AC-2.6), so a relinked meeting's hours move with it (nothing about the deal is stored on an entry). A deal and a
- * meeting's deal pass through the same read of the viewer's access (AC-4.10, ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route A1): the link is read with
- * hours-api's own credential, so it is named only to a viewer who may read the deal it names — never by id or by name
- * otherwise — and what they may not read is ONE `hidden` group, what crm-api did not answer ONE `unavailable` group.
- *
- * A meeting whose current deal could not be read (`meeting-deals` did not answer) is `deal-unknown`, and stays
- * counted: a total never loses entries (AC-4.7). `none` is what has no deal: a project or no-entity entry, a meeting
- * linked to no deal or to a host that is not a CRM deal, or one meetings-api no longer holds.
+ * By project (specs/20261112-project-hours AC-4.1, AC-4.5, D78): projects-api names the projects as the viewer. A meeting whose current project
+ * could not be read (`meeting-projects` did not answer) is `project-unknown`. `none` is what is on no project: a deal or no-entity entry, a
+ * meeting linked to no project (to a deal, to another host, to nothing), or one meetings-api no longer holds.
  */
-async function byDeal(where: Prisma.TimeEntryWhereInput, authorization: string): Promise<TotalsAnswer> {
-  const rows = await db.timeEntry.groupBy({ by: ["dealId", "meetingId"], where, _sum: { minutes: true } });
-  // The title of a meeting is not needed, only its deal: `meetingDealIds`, never `meetingIds`.
-  const labels = await resolveLabels(authorization, {
-    dealIds: rows.flatMap((row) => (row.dealId === null ? [] : [row.dealId])),
-    meetingDealIds: rows.flatMap((row) => (row.meetingId === null ? [] : [row.meetingId])),
-  });
+const BY_PROJECT: RecordGrouping = {
+  column: "projectId",
+  needs: (projectIds, meetingProjectIds) => ({ projectIds, meetingProjectIds }),
+  record: (labels, id) => labels.project(id),
+  link: (labels, meetingId) => labels.meetingProject(meetingId),
+  unknown: "project-unknown",
+};
+
+/**
+ * By deal (AC-2.6): crm-api names the deals as the viewer. A meeting whose current deal could not be read (`meeting-deals` did not answer) is
+ * `deal-unknown`. `none` is what has no deal: a project or no-entity entry, a meeting linked to no deal or to a host that is not a CRM deal, or
+ * one meetings-api no longer holds.
+ */
+const BY_DEAL: RecordGrouping = {
+  column: "dealId",
+  needs: (dealIds, meetingDealIds) => ({ dealIds, meetingDealIds }),
+  record: (labels, id) => labels.deal(id),
+  link: (labels, meetingId) => labels.meetingDeal(meetingId),
+  unknown: "deal-unknown",
+};
+
+/**
+ * One group per project or deal the viewer can read (`grouping`): the entries on the record PLUS the entries on the meetings linked to it NOW
+ * (AC-2.6; specs/20261112-project-hours AC-4.1, AC-4.5, D78), so a relinked meeting's hours move with it (nothing about the record is stored on an
+ * entry). A record and a meeting's record pass through the same read of the viewer's access (AC-4.10, ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route A1): the
+ * link is read with hours-api's own credential, so it is named only to a viewer who may read the record it names — never by id or by name
+ * otherwise — and what they may not read is ONE `hidden` group, what its owner did not answer ONE `unavailable` group.
+ *
+ * A meeting whose current record could not be read is `grouping.unknown`, and stays counted: a total never loses entries (AC-4.7).
+ */
+async function byRecord(where: Prisma.TimeEntryWhereInput, authorization: string, grouping: RecordGrouping): Promise<TotalsAnswer> {
+  const grouped = await db.timeEntry.groupBy({ by: [grouping.column, "meetingId"], where, _sum: { minutes: true } });
+  const rows = grouped.map((row) => ({ recordId: row[grouping.column], meetingId: row.meetingId, minutes: sumOf(row) }));
+  // The title of a meeting is not needed, only its record: `meetingProjectIds` / `meetingDealIds`, never `meetingIds`.
+  const labels = await resolveLabels(
+    authorization,
+    grouping.needs(
+      rows.flatMap((row) => (row.recordId === null ? [] : [row.recordId])),
+      rows.flatMap((row) => (row.meetingId === null ? [] : [row.meetingId])),
+    ),
+  );
   const tally = new Tally();
-  for (const row of rows) {
-    const minutes = sumOf(row);
-    if (row.dealId !== null) {
-      placeEntity(tally, labels.deal(row.dealId), row.dealId, minutes);
-    } else if (row.meetingId !== null) {
-      const deal = labels.meetingDeal(row.meetingId);
-      switch (deal.state) {
+  for (const { recordId, meetingId, minutes } of rows) {
+    if (recordId !== null) {
+      placeEntity(tally, grouping.record(labels, recordId), recordId, minutes);
+    } else if (meetingId !== null) {
+      const link = grouping.link(labels, meetingId);
+      switch (link.state) {
         case "linked":
-          if (deal.visibility === "visible") tally.addKeyed({ key: deal.id, label: deal.label }, minutes);
-          else tally.addBucket(deal.visibility, minutes);
+          if (link.visibility === "visible") tally.addKeyed({ key: link.id, label: link.label }, minutes);
+          else tally.addBucket(link.visibility, minutes);
           break;
         case "unknown":
-          tally.addBucket("deal-unknown", minutes);
+          tally.addBucket(grouping.unknown, minutes);
           break;
         case "none":
           tally.addBucket("none", minutes);
@@ -111,7 +136,7 @@ async function byDeal(where: Prisma.TimeEntryWhereInput, authorization: string):
   }
   return {
     totalMinutes: tally.totalMinutes,
-    groups: tally.groups(byMinutesThenLabel, ["hidden", "unavailable", "deal-unknown", "none"]),
+    groups: tally.groups(byMinutesThenLabel, ["hidden", "unavailable", grouping.unknown, "none"]),
     unavailable: labels.unavailable,
   };
 }
@@ -148,9 +173,9 @@ export async function totalsOf(groupBy: Grouping, where: Prisma.TimeEntryWhereIn
     case "person":
       return byPerson(where, authorization);
     case "project":
-      return byProject(where, authorization);
+      return byRecord(where, authorization, BY_PROJECT);
     case "deal":
-      return byDeal(where, authorization);
+      return byRecord(where, authorization, BY_DEAL);
     case "day":
       return byDay(where, (day) => day);
     case "month":

@@ -34,7 +34,7 @@ const router = createServiceTokenRouter({ signJwt, limits: createSystemRateLimit
 
 const SERVICE_AUDIENCE = "operai-calendar-test";
 const SECRET = "dummy-meetings-api-secret-0123456789-abcdefgh";
-const DOCUMENTED = "notifications.push host-notices.send users.status.read task-meetings.write";
+const DOCUMENTED = "notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send";
 
 const mutableEnv = env as unknown as Record<string, unknown>;
 const saved = { audience: env.SERVICE_AUDIENCE, clients: env.SERVICE_CLIENTS };

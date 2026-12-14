@@ -21,6 +21,7 @@ import type { Prisma } from "../lib/generated/prisma/client";
 import { IdParams, commonErrors } from "../lib/http";
 import { requireIdentities } from "../lib/identities";
 import { announce } from "../lib/notify";
+import { readHoursFacts, recordHoursNotice } from "../hours/record";
 import { unprocessable, validationHook } from "../lib/problem";
 import { callerOf, creatorControl } from "./caller";
 import { lockMeeting } from "./lock";
@@ -125,6 +126,8 @@ participantsRouter.openapi(putParticipants, async (c) => {
     await lockMeeting(tx, id);
     await assertNotCancelled(tx, id);
     if (await scheduledDraft(tx)) throw useSchedule();
+    // The set of Operai participants is a hours fact (each gets an entry, a removed one loses it): a change is announced in this transaction.
+    const hoursBefore = await readHoursFacts(tx, id);
     const current = await tx.meetingParticipant.findMany({ where: { meetingId: id }, orderBy: { createdAt: "asc" } });
     const wanted = new Set(userIds);
     const have = new Set(current.flatMap((p) => (p.userId !== null ? [p.userId] : [])));
@@ -176,6 +179,8 @@ participantsRouter.openapi(putParticipants, async (c) => {
         data: { meetingId: id, externalName: e.name, externalOrganisation: e.organisation, email: e.email, addedBy: caller.userId },
       });
     }
+
+    await recordHoursNotice(tx, id, { before: hoursBefore });
 
     const row = await tx.meeting.findUniqueOrThrow({ where: { id }, select: { title: true } });
     return { title: row.title, added: userIds.filter((u) => !have.has(u) && u !== caller.userId) };
