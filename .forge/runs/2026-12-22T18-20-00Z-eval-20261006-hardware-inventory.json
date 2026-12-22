@@ -1,0 +1,38 @@
+{
+ "schema": "wellforge-run/v3",
+ "plugin_version": "2.83.0",
+ "run_id": "2026-12-22T18-20-00Z-eval-20261006-hardware-inventory",
+ "command": "eval",
+ "feature": "20261006-hardware-inventory",
+ "rigor": "production",
+ "rigor_recorded": null,
+ "started": "2026-12-22T17:45:00Z",
+ "finished": "2026-12-22T18:20:00Z",
+ "agents": [
+  {
+   "agent": "evaluator",
+   "task": "official eval round 1",
+   "outcome": "FAIL"
+  }
+ ],
+ "drift_events": [],
+ "collision_events": [],
+ "env_faults": [],
+ "verdicts": {
+  "eval": "FAIL"
+ },
+ "eval": {
+  "score": 62.4,
+  "pass_score": 80,
+  "rubric": "default-v4",
+  "revision": "9bd9aaf60cf6b5dde4031b58246ec2f17398bf52"
+ },
+ "result": "eval FAIL 62.4: AC satisfaction 2 (floor 4) on AC-15.4 (a reminder can be sent twice after an unconfirmed delivery: no idempotencyKey, claim given back on timeout); spec, plan and design not reconciled with US-14/US-15",
+ "notes": [
+  "AC-12.1-12.4 pending-owner (real-register import, O3)"
+ ],
+ "tokens": null,
+ "cost_usd": null,
+ "terse": false,
+ "control_run_id": null
+}
