@@ -57,6 +57,18 @@ describe('pendingImports', () => {
     expect(ids(pendingImports([local('a', '   ')], [inAccount('x', 'Alpha')], {}))).toEqual(['a'])
   })
 
+  it('lets each untitled account estimate account for at most one unnamed local estimate', () => {
+    const unnamed = [local('a', ''), local('b', '  ')]
+    // One "Untitled" made in the account (not imported): it may stand for one, never both.
+    expect(ids(pendingImports(unnamed, [inAccount('x', 'Untitled')], {}))).toEqual(['b'])
+    expect(ids(pendingImports(unnamed, [inAccount('x', 'Untitled'), inAccount('y', 'Senza titolo')], {}))).toEqual([])
+  })
+
+  it('does not count the copy of a recorded import as an untitled match for another unnamed estimate', () => {
+    const unnamed = [local('a', ''), local('b', '')]
+    expect(ids(pendingImports(unnamed, [inAccount('srv-a', 'Untitled')], { a: ['srv-a'] }))).toEqual(['b'])
+  })
+
   it('does not let an unnamed local estimate match a named account estimate of another name', () => {
     expect(ids(pendingImports([local('a', '')], [inAccount('x', 'untitled')], {}))).toEqual(['a'])
   })

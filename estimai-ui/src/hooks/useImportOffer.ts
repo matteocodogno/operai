@@ -67,7 +67,10 @@ const recordImported = (results: EstimateImportResult[]) => {
  * renamed, deleted, or not in this list), or, for imports made before that was
  * recorded, when the account has an estimate with its name. An unnamed local
  * estimate is imported under the untitled fallback of the language the browser
- * had then, so it matches either language's fallback.
+ * had then, so it matches either language's fallback; since unnamed estimates
+ * cannot be told apart, each untitled account estimate (other than a recorded
+ * import's copy) accounts for at most one unnamed local estimate, so the rest
+ * stay offered.
  */
 export const pendingImports = (
   local: ProjectMeta[],
@@ -75,11 +78,20 @@ export const pendingImports = (
   imported: ImportedRecord,
 ): ProjectMeta[] => {
   const names = new Set(account.map((item) => item.name.trim()))
+  const recordedCopies = new Set(
+    Object.values(imported).flatMap((ids) => (Array.isArray(ids) ? ids : [])),
+  )
+  let untitledInAccount = account.filter(
+    (item) => !recordedCopies.has(item.id) && UNTITLED_NAMES.includes(item.name.trim()),
+  ).length
   return local.filter((meta) => {
     const recorded = imported[meta.id]
     if (Array.isArray(recorded) && recorded.length > 0) return false
     const name = meta.name.trim()
-    return !(name ? names.has(name) : UNTITLED_NAMES.some((untitled) => names.has(untitled)))
+    if (name) return !names.has(name)
+    if (untitledInAccount === 0) return true
+    untitledInAccount -= 1
+    return false
   })
 }
 
