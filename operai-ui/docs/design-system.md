@@ -510,7 +510,9 @@ Cards in lanes, moved between lanes by dragging: the CRM pipeline (a lane per st
 person (Open, In progress, Done). Not for a list that is only read: that is `ListRows` or `DataTable`.
 
 - The board reports a drop (`onMove`) and moves nothing itself; the app writes, then re-renders the card in its new
-  lane, and shows the server's refusal as it would for a button.
+  lane, and shows the server's refusal as it would for a button. `onMove` also says how the card was dropped
+  (`'pointer'` or `'keyboard'`), so an app that brings the moved card into view after its write can focus it after a
+  keyboard drop.
 - Who may move what is the app's rule, given as `canDrag` (the card) and `canDrop` (the lane); a refused lane is dimmed
   while dragging and cannot be dropped on. Every move must also be possible without dragging (a button in the card's
   detail), so the board is never the only way.
@@ -518,7 +520,13 @@ person (Open, In progress, Done). Not for a list that is only read: that is `Lis
   actions; the card itself holds only what tells cards apart (title, owner, date, one state badge), never buttons.
   A card that must be a link (open in a new tab) is drawn by the app through `staticCard`.
 - Keyboard: Space picks up, ←/→ jump a lane, Space drops, Escape cancels; every step is announced in the app's words
-  (`copy`). A narrow screen scrolls the board sideways, never the page.
+  (`copy`). A narrow screen scrolls the board sideways, never the page; on a bounded board, Tab to a card scrolls its
+  list to it.
+- **Bounded** (`bounded`), for a board with page sections below it: each lane's card list is at most the board's bound
+  (`.board-bounded` in tokens.css; the value the feature's design states) and scrolls, while the lane's title, count,
+  header and footer stay in view outside it; lanes still stretch to the tallest one, so a card drops anywhere in a lane,
+  and no list scrolls during a drag. Without it lanes grow with their cards (the CRM pipeline, My tasks). An app never
+  puts a board in a fixed-height box of its own: the page scrolls past a board, a lane scrolls its cards.
 - It needs `@dnd-kit/core`, so it ships from its own entry (README § Board); tests in jsdom call `stubLayoutForBoard()`.
 
 ## Icons — `Icon` (INC-31)

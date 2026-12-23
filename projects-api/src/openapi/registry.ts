@@ -24,6 +24,12 @@ export function setupOpenAPI(app: OpenAPIHono): void {
       { name: "Projects", description: "The delivery work wellD runs" },
       { name: "Terms", description: "The type-specific delivery terms of a project" },
       {
+        name: "Service desk",
+        description:
+          "A client project's service desk (specs/20261221-service-desk): activation, default assignee and the list of guests; " +
+          "project:manage for the project's entity writes, projects:access reads",
+      },
+      {
         name: "Purchase orders",
         description:
           "The delivery-side record of a won deal (Bexio order id, and the referent: a CRM contact of the project's company " +

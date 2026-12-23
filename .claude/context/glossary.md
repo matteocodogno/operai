@@ -75,7 +75,8 @@
 - **Consent attestation**: the recorded confirmation, before audio is captured or uploaded,
   that the people in the meeting were told and agreed.
 - **Operai participant / external participant**: a participant with an Operai account / a
-  participant who is only a name. _Avoid:_ attendee, guest.
+  participant who is only a name. _Avoid:_ attendee, guest (a **Guest** is the service desk's
+  client user, not a meeting participant).
 - **Host-visible**: the creator's opt-in that makes a meeting readable to those who can
   open its host entity.
 - **Host notice**: the content-free message an opted-in host receives when a meeting
@@ -143,7 +144,8 @@
 - **Operational activity**: an activity about a project; only tasks. _Avoid:_ project
   activity, delivery task.
 - **Task**: an activity someone must do, with exactly one assignee and an optional due date,
-  open until done; pre-sales or operational. _Avoid:_ to-do, action item, ticket.
+  open until done; pre-sales or operational. A project task with the external mark is a **Ticket**
+  (Service desk). _Avoid:_ to-do, action item.
 - **My tasks**: the tasks assigned to the caller or in which the caller takes part. The CRM
   shows only pre-sales ones; the project module shows both, pre-sales ones badged.
   _Avoid:_ inbox, my work.
@@ -303,6 +305,32 @@
 - **Counted member**: an active member of an attached team who holds Projects access; the only
   team members who are **on the project**. _Avoid:_ effective member.
 
+### Service desk (specs/20261221-service-desk)
+- **Service desk** (**desk**): what a project with a client company gets when someone who manages it
+  activates it: a list of client email addresses let in, a **Default assignee** and the project's
+  **Tickets**. At most one per project; deactivated and reactivated, never deleted. _Avoid:_ help desk,
+  support portal, queue.
+- **Guest**: a person outside wellD known only by an email address on a desk's list, who signs in with
+  a code sent to that address. Never an Operai account; one email is one guest, whatever the number of
+  desks listing it. _Avoid:_ customer, client user, external user, external participant (Meetings).
+- **Ticket**: a project **Task** with the external mark — a request from a guest, or opened on a
+  guest's behalf by wellD or an application. A task in every respect (board, states, one assignee); the
+  mark is set at creation and never changes. _Avoid:_ request, issue, service request.
+- **Internal task**: a project task without the external mark; never seen by a guest. _Avoid:_ private
+  task.
+- **Ticket owner**: the guest who opened a ticket, or on whose behalf it was opened; the only guest who
+  may change it, and only while it is open. _Avoid:_ reporter, requester.
+- **Portal**: the guest's pages — their desks, a desk's tickets, one ticket. Not Operai's own
+  screens. _Avoid:_ help center, client area.
+- **Default assignee**: the person on the project to whom a desk assigns every ticket a guest or an
+  application opens. _Avoid:_ triage owner, dispatcher.
+- **List entry**: one email address on a desk's list, with an optional name; the name belongs to that desk's entry, so the
+  same guest may carry different names on different desks. _Avoid:_ member, subscriber, contact (a CRM contact).
+- **Webhook key**: the one secret an application presents to open tickets on one desk; shown once,
+  rotated with a 24-hour overlap or revoked at once. _Avoid:_ API key, token.
+- **Former guest**: what a ticket shows as its owner once its guest has been erased; the erasure is
+  final, and the same address added back is a new guest. _Avoid:_ deleted user, anonymous.
+
 ## Relationships
 - An **Offer draft** belongs to one deal and starts from one **Offer template**; generating
   it creates an offer whose snapshot holds the draft's answers, and removes the draft.
@@ -321,6 +349,9 @@
   becomes a user only by accepting it.
 - A **Time entry** is on exactly one of a project, a deal, a meeting or no entity, and points
   at most at one **Activity**; one **Activity** may have any number of time entries.
+- A project has at most one **Service desk**; a **Ticket** belongs to the desk's project, has exactly
+  one **Ticket owner** and, as every task, exactly one assignee; a **Guest** may be on the lists of any
+  number of desks.
 
 ## Open ambiguities
 - Whether the `welld_ch` **Residual value** is kept until **Disposal** or written off the

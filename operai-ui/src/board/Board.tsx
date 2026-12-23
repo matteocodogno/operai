@@ -41,6 +41,9 @@ export type BoardCopy = {
   cancelled: (item: string) => string
 }
 
+/** How a card was dropped: dragged with the pointer, or with Space, the arrows and Space. */
+export type BoardMoveSource = 'pointer' | 'keyboard'
+
 /** What a static card renderer gets: the card surface's class, the content and the test id. */
 export type BoardStaticCardProps = { className: string; children: ReactNode; testId: string | undefined }
 
@@ -59,8 +62,8 @@ export type BoardProps<T, L extends string> = {
   canDrag?: (item: T) => boolean
   /** Whether this card may be dropped in that lane (its own lane never counts as a move). Default: any. */
   canDrop?: (item: T, lane: L) => boolean
-  /** A card was dropped in another lane that accepts it. The board moves nothing itself: the app writes. */
-  onMove?: (item: T, lane: L) => void
+  /** A card was dropped in another lane that accepts it, and how. The board moves nothing itself: the app writes. */
+  onMove?: (item: T, lane: L, source: BoardMoveSource) => void
   /** A click, or Enter, on a card (no drag). */
   onOpen?: (item: T) => void
   /**
@@ -71,6 +74,11 @@ export type BoardProps<T, L extends string> = {
   copy: BoardCopy
   /** The narrowest a lane gets before the board scrolls sideways. Default `14rem`. */
   minLaneWidth?: string
+  /**
+   * Each lane's card list no taller than the board's bound (tokens.css `.board-bounded`): the list scrolls while the
+   * lane's title, count, header and footer stay in view. Default `false`: lanes grow with their cards.
+   */
+  bounded?: boolean
   testId?: string
   laneTestId?: (lane: L) => string
   cardTestId?: (item: T) => string
@@ -84,7 +92,9 @@ export type BoardProps<T, L extends string> = {
  *   cancels, Enter opens. Every step is announced in the app's words.
  * - A lane that does not accept the card being dragged is dimmed and cannot be dropped on.
  *
- * The board only reports the drop (`onMove`); the app performs the write and re-renders with the card in its new lane.
+ * A `bounded` board caps each lane's card list and scrolls it; no list scrolls during a pointer drag.
+ *
+ * The board only reports the drop (`onMove`, and how it was made); the app performs the write and re-renders with the card in its new lane.
  * Needs `@dnd-kit/core`, which is why it ships from `@operai/ui/board` (README § Board).
  */
 export function Board<T, L extends string>({
@@ -102,6 +112,7 @@ export function Board<T, L extends string>({
   staticCard,
   copy,
   minLaneWidth = '14rem',
+  bounded = false,
   testId,
   laneTestId,
   cardTestId,
@@ -137,7 +148,7 @@ export function Board<T, L extends string>({
     const item = find(event.active.id)
     const target = event.over?.id as L | undefined
     if (item !== undefined && target !== undefined && target !== laneOf(item) && canDrop(item, target)) {
-      onMove?.(item, target)
+      onMove?.(item, target, moveSource(event.activatorEvent))
     }
   }
 
@@ -152,9 +163,15 @@ export function Board<T, L extends string>({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragCancel={() => setActive(null)}
+      autoScroll={{ canScroll: canAutoScroll }}
     >
       {/* A narrow screen scrolls the board, not the page. */}
-      <div className="board" role="region" aria-label={copy.label} data-testid={testId}>
+      <div
+        className={bounded ? 'board board-bounded' : 'board'}
+        role="region"
+        aria-label={copy.label}
+        data-testid={testId}
+      >
         <div
           className="board-lanes"
           style={{ gridTemplateColumns: `repeat(${lanes.length}, minmax(${minLaneWidth}, 1fr))` }}
@@ -184,9 +201,21 @@ export function Board<T, L extends string>({
           ))}
         </div>
       </div>
-      <DragOverlay>{active ? <div className="board-card board-card-overlay">{renderCard(active)}</div> : null}</DragOverlay>
+      <DragOverlay>
+        {active ? <div className="board-card board-card-overlay">{renderCard(active)}</div> : null}
+      </DragOverlay>
     </DndContext>
   )
+}
+
+/** No list of cards scrolls during a pointer drag: a card is dropped on a lane, never placed inside a list. */
+export function canAutoScroll(element: Element): boolean {
+  return !element.classList.contains('board-cards')
+}
+
+/** The drag's activator event → how the card was dropped (`KeyboardEvent` → 'keyboard'; anything else, null included → 'pointer'). */
+export function moveSource(activatorEvent: Event | null): BoardMoveSource {
+  return typeof KeyboardEvent !== 'undefined' && activatorEvent instanceof KeyboardEvent ? 'keyboard' : 'pointer'
 }
 
 function Lane<L extends string>({

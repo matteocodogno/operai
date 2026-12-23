@@ -39,6 +39,18 @@ export function TenderBadge({ testId }: { testId?: string }) {
 }
 
 /**
+ * A task a guest of the project's service desk owns (specs/20261221-service-desk AC-6.1, design S7): metadata worth
+ * emphasis, not a status, so an accent badge as the tender's, never `StatusBadge`.
+ */
+export function TicketBadge({ testId }: { testId?: string }) {
+  return (
+    <Badge tone="accent" data-testid={testId}>
+      {strings.badges.ticket}
+    </Badge>
+  )
+}
+
+/**
  * An attached team the admins archived, and a team member whose account is deactivated: both `voided` in the suite's
  * dictionary (as the CRM's archived), through this one map (specs/20261126-teams design, component inventory).
  */
@@ -76,5 +88,14 @@ export function NoProjectsAccessBadge({ testId }: { testId?: string }) {
     <Badge tone="warning" glyph={<Icon name="lock" />} data-testid={testId}>
       {strings.project.team.teams.noAccess}
     </Badge>
+  )
+}
+
+/** A service desk is active or deactivated: `active` / `voided` in the suite's status dictionary (design § Component inventory). */
+export function DeskStatusBadge({ active }: { active: boolean }) {
+  return (
+    <StatusBadge status={active ? 'active' : 'voided'} data-testid="project-desk-status-badge">
+      {active ? strings.desk.status.active : strings.desk.status.inactive}
+    </StatusBadge>
   )
 }

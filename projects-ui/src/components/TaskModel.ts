@@ -1,6 +1,9 @@
 import { STATUS, formatDate, formatDateTime } from '@operai/ui'
 import type { StatusMeaning, TaskRowState } from '@operai/ui'
-import type { MyTask, PersonRef, ProjectTask } from '../lib/activitiesApi'
+import type { MyTask, PersonRef, ProjectTask, TaskTicket } from '../lib/activitiesApi'
+import type { DeskView } from '../lib/deskApi'
+import type { ProjectType } from '../lib/types'
+import type { ResourceState } from '../hooks/useResource'
 import { scheduledMeetingsOf } from '../lib/meetings'
 import { strings } from '../strings'
 
@@ -61,6 +64,37 @@ export function refName(person: PersonRef | null, currentUserId: string | null =
   return person.id === currentUserId ? `${name} (${strings.people.you})` : name
 }
 
+/** A ticket carries its owner; an internal task, or a task from an older server, none (AC-6.1). */
+export const isTicket = (task: Pick<MyTask, 'ticket'>): task is { ticket: TaskTicket } & typeof task =>
+  task.ticket !== undefined && task.ticket !== null
+
+/**
+ * The ticket owner as wellD reads it (AC-6.3, AC-2.9, design S8): the entry's name, else its email; `removed` reads like
+ * `listed` (it only says the guest left the list or the desk was deactivated, and the ticket stays unchanged); an
+ * `erased` one is a "Former guest"; `unknown`, or an entry with neither name nor email, says it could not be read and is
+ * never an empty value. `known` is false for the last, which the drawer draws in the soft colour.
+ */
+export function ticketOwnerLabel(ticket: TaskTicket): { text: string; known: boolean } {
+  const t = strings.tasks.ticket
+  const { state, name, email } = ticket.owner
+  if (state === 'erased') return { text: t.formerGuest, known: true }
+  if (state === 'listed' || state === 'removed') {
+    const label = name?.trim() ? name.trim() : email?.trim() ? email.trim() : null
+    if (label !== null) return { text: label, known: true }
+  }
+  return { text: t.ownerUnknown, known: false }
+}
+
+/**
+ * Whether the Tasks card offers "Tickets only" (design S9): for a project that can have a desk, unless the desk is KNOWN
+ * absent. While the desk read loads, or failed, a desk may be there, so the filter is offered (the ticket list is
+ * activities-api's, not the desk read's); an internal project has no desk and no tickets.
+ */
+export function ticketFilterShown(projectType: ProjectType, desk: ResourceState<DeskView | null>): boolean {
+  if (projectType === 'internal') return false
+  return !(desk.status === 'ready' && desk.data === null)
+}
+
 export type TaskBoardMode = 'project' | 'my'
 
 /** Where a task of My tasks belongs: its project, or its company and deal for a pre-sales task. */
@@ -105,6 +139,7 @@ export function taskCardLabel(task: MyTask, mode: TaskBoardMode, currentUserId: 
   const attention = attentionOf(task)
   return [
     task.subject,
+    isTicket(task) ? strings.tasks.ticket.cardLabel : null,
     mode === 'my' && task.kind === 'pre_sales' ? strings.tasks.my.preSales : null,
     mode === 'my' ? taskContext(task) : null,
     attention ? strings.tasks.state[attention] : null,

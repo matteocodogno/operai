@@ -8,6 +8,7 @@
 import type { Prisma } from "../lib/generated/prisma/client";
 import { fromDateOnly } from "../lib/http";
 import { conflict } from "../lib/problem";
+import { assertProjectOpen } from "../projects/projectState";
 import type { ProjectType } from "../projects/projects.schemas";
 import { positionRows, termColumns, type Terms } from "./terms";
 
@@ -31,16 +32,6 @@ export function assertTakesTerms(project: TermsHost): void {
     throw conflict("terms_exist", "This project already has terms: edit them instead");
   }
   assertProjectOpen(project.state);
-}
-
-/**
- * 409 `project_not_open` for a `closed` or `cancelled` project, which takes no new terms until it is
- * reopened. Checked once before the work and again on the row locked for the insert (no TOCTOU).
- */
-export function assertProjectOpen(state: string): void {
-  if (state === "closed" || state === "cancelled") {
-    throw conflict("project_not_open", `A ${state} project takes no new terms`, { state });
-  }
 }
 
 export interface NewTerms {

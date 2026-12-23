@@ -5,6 +5,6 @@
  * `@dnd-kit/core` to `resolve.dedupe` and to tsconfig `paths`.
  */
 export { Board, laneCoordinates } from './board/Board'
-export type { BoardCopy, BoardLane, BoardProps, BoardStaticCardProps } from './board/Board'
+export type { BoardCopy, BoardLane, BoardMoveSource, BoardProps, BoardStaticCardProps } from './board/Board'
 /** For tests in jsdom only: lanes and cards with a layout, so a keyboard drag can move between lanes. */
 export { stubLayoutForBoard } from './board/jsdomLayout'

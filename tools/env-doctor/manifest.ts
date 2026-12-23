@@ -114,6 +114,8 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
 
 /** Vars that MUST hold a byte-for-byte identical value across the listed services. */
 export const SHARED_VARS: ReadonlyArray<{ name: string; services: ServiceName[] }> = [
+  // specs/20261221-service-desk R-B3: the sign-up domains of auth and the domains projects-api refuses on a desk's list must be one list.
+  { name: "ALLOWED_SIGNUP_DOMAINS", services: ["auth", "projects-api"] },
   { name: "AUTH_AUDIENCE", services: ["auth", "estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api"] },
   // The `aud` auth stamps on scoped service JWTs and the resource servers that take them verify:
   // notify-api (ADR 20261006-scoped-service-jwt-fourth-notify-caller); crm-api for estimai-api's estimate notices (specs/20261101-crm-sales-flow AC-3.3, ADR 20261105-estimai-closes-the-estimate-crm-follows),
@@ -523,6 +525,8 @@ export const REQUIRED_KEYS: Partial<Record<ServiceName, string[]>> = {
   // service-credential group is optional in env.ts, so it is listed in PRODUCTION_REQUIRED_KEYS instead.
   "projects-api": [
     "DATABASE_URL", "ALLOWED_ORIGINS", "AUTH_ISSUER", "AUTH_JWKS_URL", "AUTH_BASE_URL", "AUTH_AUDIENCE", "PORT",
+    // specs/20261221-service-desk R-B3: the domains of Operai's own people, which a desk's list refuses (projects-api's env.ts exits without it).
+    "ALLOWED_SIGNUP_DOMAINS",
   ],
   // specs/20261110-activities (ADR 20261110-activities-service-access-delegated-to-host/0082): a JWKS + host-delegating resource server. CRM_API_URL and
   // PROJECTS_API_URL are the hosts it asks (without them every read is 503 host_unavailable);

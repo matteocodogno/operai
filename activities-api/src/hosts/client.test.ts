@@ -48,10 +48,18 @@ describe("the request", () => {
     expect(hosts.crm.resolves[0]!.body).toEqual({ entityType: "company", ids: ["c1"] });
   });
 
-  it("asks projects with entityType `project` and never sends it `related`", async () => {
+  it("asks projects with entityType `project` and never sends it a contact or a deal", async () => {
     hosts.projects.setEntity("p1", { label: "Website", href: "/projects/p1" });
     await resolve(projects(), ALICE, { ids: ["p1"], related: { contact: ["k1"], deal: ["d1"] } });
     expect(hosts.projects.resolves[0]!.body).toEqual({ entityType: "project", ids: ["p1"] });
+  });
+
+  it("sends projects the guests it asked for, and crm never a guest", async () => {
+    hosts.projects.setEntity("p1", { label: "Website", href: "/projects/p1" });
+    await resolve(projects(), ALICE, { ids: ["p1"], related: { guest: ["g1"] } });
+    expect(hosts.projects.resolves[0]!.body).toEqual({ entityType: "project", ids: ["p1"], related: { guest: ["g1"] } });
+    await resolve(crm(), ALICE, { ids: ["c1"], related: { guest: ["g1"] } });
+    expect(hosts.crm.resolves[0]!.body).toEqual({ entityType: "company", ids: ["c1"] });
   });
 
   it("sends crm only the related types it asked for, and not an empty list", async () => {
@@ -429,5 +437,103 @@ describe("unavailable (AC-8.2): only a 200 is an answer, every defect fails clos
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe("related guests (specs/20261221-service-desk T2, AC-6.3, R-N1)", () => {
+  const guestItem = (over: Record<string, unknown> = {}) => ({
+    type: "guest",
+    id: "g1",
+    parentId: "p1",
+    label: "Gina",
+    href: null,
+    guest: { state: "listed", name: "Gina", email: "gina@example.com" },
+    ...over,
+  });
+  const projectItem = (id: string) => ({ id, state: "open", writable: true, label: `P ${id}`, href: `/projects/${id}`, may: { write: true, manage: true }, assignees: [] });
+  const askGuest = (body: unknown, ids = ["p1"]) => {
+    hosts.projects.mode = { body };
+    return resolve(projects(), ALICE, { ids, related: { guest: ["g1"] } });
+  };
+
+  it("parses a guest item with `href: null`, which never reaches the path check, and keeps its object", async () => {
+    const result = ok(await askGuest({ reader: true, items: [projectItem("p1")], related: [guestItem()] }));
+    expect(result.related as unknown[]).toEqual([guestItem()]);
+  });
+
+  it.each(["listed", "removed", "erased"])("accepts the state %s", async (state) => {
+    const result = ok(
+      await askGuest({ reader: true, items: [projectItem("p1")], related: [guestItem({ guest: { state, name: null, email: null } })] }),
+    );
+    expect(result.related).toHaveLength(1);
+  });
+
+  it.each([
+    ["a state outside listed|removed|erased", guestItem({ guest: { state: "banned", name: null, email: null } })],
+    ["no state", guestItem({ guest: { name: null, email: null } })],
+    ["no guest object", guestItem({ guest: undefined })],
+    ["a guest with a string href", guestItem({ href: "/projects/p1" })],
+    ["a guest with an absent href", guestItem({ href: undefined })],
+    ["a guest whose name is not a string or null", guestItem({ guest: { state: "listed", name: 7, email: null } })],
+  ])("fails closed on %s", async (_name, item) => {
+    expect(await askGuest({ reader: true, items: [projectItem("p1")], related: [item] })).toEqual({ state: "unavailable" });
+  });
+
+  it("fails closed on a contact or a deal with `href: null`, and on a contact with a bad path (as today)", async () => {
+    const contact = { type: "contact", id: "k1", parentId: "c1", label: "Ada", href: null };
+    hosts.crm.mode = { body: { reader: true, items: [open("c1")], related: [contact] } };
+    expect(await resolve(crm(), ALICE, { ids: ["c1"], related: { contact: ["k1"] } })).toEqual({ state: "unavailable" });
+    hosts.crm.mode = { body: { reader: true, items: [open("c1")], related: [{ ...contact, href: "http://x" }] } };
+    expect(await resolve(crm(), ALICE, { ids: ["c1"], related: { contact: ["k1"] } })).toEqual({ state: "unavailable" });
+  });
+
+  it("keeps one guest id under two projects as two items, with their own names, in ONE resolve call (R-N1)", async () => {
+    hosts.projects.setEntity("pA", { label: "A", href: "/projects/pA" });
+    hosts.projects.setEntity("pB", { label: "B", href: "/projects/pB" });
+    hosts.projects.setRelated({ type: "guest", id: "g1", parentId: "pA", label: "Gina on A", href: null, guest: { state: "listed", name: "Gina on A", email: "g@example.com" } });
+    hosts.projects.setRelated({ type: "guest", id: "g1", parentId: "pB", label: "Gina on B", href: null, guest: { state: "removed", name: "Gina on B", email: "g@example.com" } });
+    const result = ok(await resolve(projects(), ALICE, { ids: ["pA", "pB"], related: { guest: ["g1"] } }));
+    expect(hosts.projects.resolves).toHaveLength(1);
+    expect(result.related.map((r) => `${r.parentId}:${r.label}:${r.type === "guest" ? r.guest.state : ""}`).sort()).toEqual([
+      "pA:Gina on A:listed",
+      "pB:Gina on B:removed",
+    ]);
+  });
+
+  it("drops a guest it did not ask for, or under a project it did not ask about", async () => {
+    const result = ok(
+      await askGuest({
+        reader: true,
+        items: [projectItem("p1")],
+        related: [guestItem(), guestItem({ id: "g-unasked" }), guestItem({ parentId: "p-other" })],
+      }),
+    );
+    expect(result.related.map((r) => `${r.id}/${r.parentId}`)).toEqual(["g1/p1"]);
+  });
+
+  it("keeps the same guest of two calls under the same project once, and of two projects twice", async () => {
+    const ids = Array.from({ length: RESOLVE_BATCH_SIZE + 1 }, (_, i) => `p${i}`);
+    for (const id of ids) {
+      hosts.projects.setEntity(id, { label: id, href: `/projects/${id}` });
+      hosts.projects.setRelated({ type: "guest", id: "g1", parentId: id, label: `Gina ${id}`, href: null, guest: { state: "listed", name: null, email: null } });
+    }
+    const result = ok(await resolve(projects(), ALICE, { ids, related: { guest: ["g1"] } }));
+    expect(hosts.projects.resolves).toHaveLength(2);
+    expect(result.related).toHaveLength(ids.length);
+    expect(new Set(result.related.map((r) => r.parentId)).size).toBe(ids.length);
+  });
+
+  it("shortens a long label like any other", async () => {
+    const result = ok(await askGuest({ reader: true, items: [projectItem("p1")], related: [guestItem({ label: "x".repeat(500) })] }));
+    expect(result.related[0]!.label.length).toBe(200);
+  });
+
+  it("does not log a guest: a refused answer logs a reason code only", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    await askGuest({ reader: true, items: [projectItem("p1")], related: [guestItem({ guest: { state: "banned", name: "SENTINEL-NAME", email: "sentinel@example.com" } })] });
+    const logged = warn.mock.calls.flat().join(" ");
+    warn.mockRestore();
+    expect(logged).toContain("reason=malformed");
+    expect(logged).not.toMatch(/SENTINEL|sentinel|g1|Gina/);
   });
 });

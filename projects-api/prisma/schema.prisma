@@ -79,6 +79,7 @@ model Project {
 
   members       ProjectMember[]
   attachedTeams AttachedTeam[]
+  serviceDesk   ServiceDesk?
   terms         ProjectTerms?
   purchaseOrder PurchaseOrder?
 
@@ -189,4 +190,57 @@ model PurchaseOrder {
   updatedAt         DateTime @updatedAt
 
   @@map("purchase_order")
+}
+
+/// The service desk of a project (specs/20261221-service-desk): 0..1 per project, never deleted (a project is never
+/// deleted), only deactivated. Every foreign key here is RESTRICT.
+model ServiceDesk {
+  id                String    @id @default(cuid())
+  projectId         String    @unique
+  project           Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  active            Boolean   @default(true)
+  /// `auth` user id; may leave the project later (A16), so it is not a member reference.
+  defaultAssigneeId String
+  /// Optimistic-concurrency counter: a change of the desk itself needs If-Match; adding or removing a guest bumps it without one.
+  version           Int       @default(1)
+  /// The last activation.
+  activatedAt       DateTime  @default(now())
+  /// Set while the desk is inactive, cleared on reactivation.
+  deactivatedAt     DateTime?
+  createdById       String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  entries           ServiceDeskEntry[]
+
+  @@map("service_desk")
+}
+
+/// A non-employee on a desk's list (ADR 20261221-a-guests-identity-lives-only-in-projects-api-…). The email is lower-cased
+/// and trimmed, NULL once erased. SQL beside the table (see the migration): a partial unique index `desk_guest_email_key`
+/// on `email WHERE email IS NOT NULL`, CHECK `desk_guest_erased_shape` and CHECK `desk_guest_email_shape`.
+model DeskGuest {
+  id        String    @id @default(cuid())
+  email     String?
+  erasedAt  DateTime?
+  createdAt DateTime  @default(now())
+  entries   ServiceDeskEntry[]
+
+  @@map("desk_guest")
+}
+
+/// One guest on one desk's list. A removed or erased entry stays as a row (`removedAt`).
+model ServiceDeskEntry {
+  deskId    String
+  guestId   String
+  /// At most 120 characters, trimmed; NULL when absent or erased.
+  name      String?
+  addedById String
+  addedAt   DateTime    @default(now())
+  removedAt DateTime?
+  desk      ServiceDesk @relation(fields: [deskId], references: [id], onDelete: Restrict)
+  guest     DeskGuest   @relation(fields: [guestId], references: [id], onDelete: Restrict)
+
+  @@id([deskId, guestId])
+  @@index([guestId])
+  @@map("service_desk_entry")
 }

@@ -1,7 +1,9 @@
 ---
 id: 20261103
 slug: project-collaboration
-status: draft
+status: archived
+archived: 2026-12-21
+archive_reason: "Project threads are no longer needed: comments on every project task (service desk S2, grill ledger D26-D29) cover the project discussion"
 rigor: mvp
 created: 2026-11-03
 depends-on: 025

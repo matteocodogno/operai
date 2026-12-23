@@ -1,0 +1,279 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-21T16-11-32Z-orchestrate-20261221-service-desk",
+  "command": "orchestrate",
+  "feature": "20261221-service-desk",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "profile": "full",
+  "pipeline": "feature: grill ledger -> PO (S1 split into four specs: base, portal, webhook, guest erasure) -> gate 1 -> scout -> architect -> gate 2 -> ADR || designer -> tasks -> T1-T15, T17 -> amendments R-D32..R-D37 (bounded task board, moved card brought into view: gate 1 re-approved at 26 ACs, gate 2 for R-D37 with ledger D38) -> T18, T14 -> security || QE (FAIL) -> fix round 1 -> security delta || QE (PASS) -> eval",
+  "started": "2026-12-21T16:11:32Z",
+  "finished": "2026-12-23T06:53:36Z",
+  "agents": [
+    {
+      "agent": "product-owner",
+      "artifact": "specs/20261221-service-desk/spec.md",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "scout",
+      "artifact": "scout map for the architect",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "architect",
+      "artifact": "specs/20261221-service-desk/plan.md (P1-P14, R-D32..R-D37)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "adr-writer",
+      "artifact": "docs/adr/20261221-a-guests-identity-lives-only-in-projects-api-and-other-services-hold-an-opaque-guest-id.md",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "designer",
+      "artifact": "specs/20261221-service-desk/design.md (F1-F10, S1-S11, D-1-D-11)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "backend-dev",
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T17"
+      ],
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T10",
+        "T11",
+        "T12",
+        "T13",
+        "T18"
+      ],
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "devops",
+      "tasks": [
+        "T15"
+      ],
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "tasks": [
+        "T14"
+      ],
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "outcome": "PASS",
+      "revision": "6700bfbcbba5cff6a910be84f43076ca9103a698",
+      "model": "opus",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "outcome": "FAIL",
+      "revision": "6700bfbcbba5cff6a910be84f43076ca9103a698",
+      "model": "unknown",
+      "effort": "full",
+      "note": "9 defects"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "QE round 1: defects 1, 2, 8, 9"
+      ],
+      "outcome": "completed",
+      "commits": [
+        "6791fa69",
+        "89516e6f"
+      ],
+      "worktree": "worktree-agent-a16898eb09bac3aa6",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "devops",
+      "tasks": [
+        "QE round 1: defects 3, 4, 7"
+      ],
+      "outcome": "completed",
+      "commits": [
+        "33740d37",
+        "c887569e",
+        "b7ea7a08"
+      ],
+      "worktree": "worktree-agent-a9618796ea4b94de6",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "outcome": "PASS",
+      "revision": "935a10d923195f781d42245a5b7a4844832da149",
+      "model": "opus",
+      "effort": "full",
+      "note": "delta review 6700bfbc..935a10d9"
+    },
+    {
+      "agent": "quality-engineer",
+      "outcome": "PASS",
+      "revision": "935a10d923195f781d42245a5b7a4844832da149",
+      "model": "unknown",
+      "effort": "full",
+      "note": "full pass; FAIL on defect 6 until a run at c3186cb1 proved it pre-existing"
+    },
+    {
+      "agent": "evaluator",
+      "outcome": "PASS",
+      "score": 83.2,
+      "revision": "ab8c5e7a277ee53f1b321e94840031de4807a2a2",
+      "model": "unknown",
+      "effort": "full"
+    }
+  ],
+  "drift_events": [
+    {
+      "agent": "orchestrator",
+      "artifact": "spec.md, plan.md, design.md",
+      "summary": "user request mid-implementation: bounded task board (scroll per lane, R-D35, D35-D36) and the moved card brought into view (R-D37, D37); gate 1 re-opened by the user, 24 -> 26 ACs; gate 2 re-approved with D38"
+    },
+    {
+      "agent": "orchestrator",
+      "artifact": "tasks.md",
+      "summary": "T3 wording corrected: there is no GET /activities/{id}; T18 added, T14/T16 deps extended"
+    }
+  ],
+  "collision_events": [],
+  "env_faults": [
+    {
+      "agent": "quality-engineer",
+      "class": "runtime",
+      "detail": "default fnm Node 26 breaks shell unit tests (localStorage); mise run picks fnm Node even under mise x",
+      "resolved_by": "Node 24.22.1 first on PATH, fnm stripped"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "database",
+      "detail": "dev meetings DB lacks column scheduleVersion; project-hours.spec.ts:358 setup fails",
+      "resolved_by": "none (unrelated to this feature)"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "tooling",
+      "detail": "Stryker cannot resolve the link: @operai/ui in projects-ui; no mutation tool for bun test",
+      "resolved_by": "advisory, not run"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "host",
+      "detail": "host on battery (9%) slept repeatedly; Docker/Postgres stalled about an hour; two ui:check runs failed on different untouched tests",
+      "resolved_by": "re-run under caffeinate once charging: green"
+    },
+    {
+      "agent": "orchestrator",
+      "class": "env",
+      "detail": "projects-api local run needs ALLOWED_SIGNUP_DOMAINS (operai.test for test sessions); notify-api VAPID and accounting-api env absent locally",
+      "resolved_by": "stack started with ALLOWED_SIGNUP_DOMAINS=welld.ch,welld.it,operai.test"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "e2e",
+      "detail": "base-commit proof of defect 6 needed the e2e ports 5173-5188 free",
+      "resolved_by": "orchestrator stopped the dev frontends it had started, the run built base frontends in a temporary worktree, frontends restarted"
+    }
+  ],
+  "process_notes": [
+    "evidence policy gap: specs/<feature>/mutation.json (listed by spec-driven as QE output) is not in evidence-policy own-outputs, so it made the QE and security verdicts at 935a10d9 read as stale; moved to .forge/qe/20261221-service-desk/mutation-935a10d9.json (ab8c5e7a)",
+    "defect 6 (shell/e2e/activities-projects.spec.ts:165, a reader's card is aria-disabled so openTaskCard cannot click it) proven pre-existing by a run with the frontends built from c3186cb1; follow-up bugfix",
+    "person-only checks (screen reader R34, Firefox classic scrollbars R26/R29/R35) run by the user and recorded as verified by Edoardo Paronzini, 2026-12-23; the user had first asked to skip them, then withdrew that",
+    "eval PASS 83.2 (default-v4); AC satisfaction and test quality at their floors: AC-1.5's routing half is deferred to the portal and webhook specs, and no mutation evidence exists for projects-api, activities-api or projects-ui"
+  ],
+  "verdicts": {
+    "qe": "PASS",
+    "security": "PASS",
+    "eval": "PASS"
+  },
+  "revisions": {
+    "qe": "935a10d923195f781d42245a5b7a4844832da149",
+    "security": "935a10d923195f781d42245a5b7a4844832da149",
+    "eval": "ab8c5e7a277ee53f1b321e94840031de4807a2a2"
+  },
+  "evidence": {
+    "qe": {
+      "revision": "935a10d923195f781d42245a5b7a4844832da149",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    },
+    "security": {
+      "revision": "935a10d923195f781d42245a5b7a4844832da149",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    }
+  },
+  "security": {
+    "matched_rules": [
+      "always_at_tier:production",
+      "**/migrations/**",
+      "path_contains:token (operai-ui/src/styles/tokens.css)"
+    ],
+    "dispatched": true,
+    "notes": [
+      "A09 LOW: desk writes record no actor for a removal, a deactivation or a reactivation; a re-add overwrites addedById/addedAt; no id-only log line (projects-api src/desk/desk.guests.ts:188-191, :229-232; desk.routes.ts:207-213)",
+      "A04 LOW: no cap on a desk's list and no rate limit on add; GET /desk is unpaged (desk.guests.ts:144-207; deskView.ts:28-30) - suggested 500-entry cap with 409 list_full, or paging",
+      "A03/A07 LOW (portal): the email local part accepts , ; < > \" \\ ( ) (desk.guests.ts:45) - fix at the portal with a structured single recipient or the dot-atom subset",
+      "A05 LOW info: .betterleaksignore path:rule:line entries name the introduction-commit line; a directory-mode scan reports tasks.md at line 26 (false positive, hides nothing)"
+    ]
+  },
+  "fix_rounds": {
+    "used": 1,
+    "cap": 2,
+    "extensions": []
+  },
+  "worktree": {
+    "mode": "worktree",
+    "agents": [
+      "worktree-agent-a16898eb09bac3aa6",
+      "worktree-agent-a9618796ea4b94de6"
+    ]
+  },
+  "result": "completed",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}

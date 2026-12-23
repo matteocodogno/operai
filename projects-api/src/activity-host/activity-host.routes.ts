@@ -37,6 +37,7 @@ import { IdSchema } from "../lib/http";
 import { validationHook } from "../lib/problem";
 import { factsOrUnavailable, teamReader, type TeamFact } from "../lib/teams";
 import { onProject } from "../projects/onProject";
+import { guestAnswer } from "../desk/ownerLabel";
 
 /** Hosts answer in batches of 25 (plan.md): activities-api splits larger sets. */
 export const MAX_RESOLVE_IDS = 25;
@@ -48,8 +49,8 @@ const ResolveBodySchema = z
   .object({
     entityType: z.literal("project"),
     ids: z.array(IdSchema).max(MAX_RESOLVE_IDS),
-    // The CRM's contacts and deals: accepted so a caller that sends it everywhere is not refused,
-    // never read, never answered.
+    // The CRM's contacts and deals: accepted so a caller that sends it everywhere is not refused, never read, never answered.
+    // Only `guest` is read: the guest ids to look for on the desks of the asked projects (specs/20261221-service-desk, R-N1).
     related: z.record(z.string(), z.array(IdSchema).max(100)).optional(),
   })
   .strict();
@@ -72,7 +73,24 @@ const ItemSchema = z.union([
   }),
 ]);
 
-const ResolveResponseSchema = z.object({ reader: z.boolean(), items: z.array(ItemSchema) });
+/**
+ * A guest found on the desk of one asked project (R-N1: one id under two projects is two items, told apart by `parentId`). `href` is always
+ * null: a guest has no page in Operai. An id with no entry on that project's desk is not answered at all.
+ */
+const RelatedGuestSchema = z.object({
+  type: z.literal("guest"),
+  id: z.string(),
+  parentId: z.string(),
+  label: z.string(),
+  href: z.null(),
+  guest: z.object({
+    state: z.enum(["listed", "removed", "erased"]),
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+  }),
+});
+
+const ResolveResponseSchema = z.object({ reader: z.boolean(), items: z.array(ItemSchema), related: z.array(RelatedGuestSchema).optional() });
 
 const resolveRoute = createRoute({
   method: "post",
@@ -93,7 +111,7 @@ const resolveRoute = createRoute({
 export const activityHostRouter = new OpenAPIHono<{ Variables: AuthzVariables }>({ defaultHook: validationHook });
 
 activityHostRouter.openapi(resolveRoute, async (c) => {
-  const { ids } = c.req.valid("json");
+  const { ids, related: relatedAsked } = c.req.valid("json");
   const distinct = [...new Set(ids)];
   const { permissions } = c.get("authz");
   // Derived from the caller's live permissions on every request; the answer is never cached.
@@ -149,5 +167,33 @@ activityHostRouter.openapi(resolveRoute, async (c) => {
       projectManagerId: row.projectManagerId,
     };
   });
-  return c.json({ reader, items }, 200);
+
+  // The guests asked about, on the desk of each asked project that exists: one query, keyed by (project, guest) so a guest of another
+  // project's desk is never answered here. An id with no entry on that project's desk gets no item (R-N1). Nothing here is logged.
+  const guestIds = [...new Set(relatedAsked?.["guest"] ?? [])];
+  const entries =
+    guestIds.length === 0 || rows.length === 0
+      ? []
+      : await db.serviceDeskEntry.findMany({
+          where: { guestId: { in: guestIds }, desk: { projectId: { in: rows.map((row) => row.id) } } },
+          select: {
+            guestId: true,
+            name: true,
+            removedAt: true,
+            desk: { select: { projectId: true, active: true } },
+            guest: { select: { email: true, erasedAt: true } },
+          },
+          orderBy: [{ desk: { projectId: "asc" } }, { guestId: "asc" }],
+        });
+  const related = entries.map((entry) => {
+    const { label, guest } = guestAnswer({
+      name: entry.name,
+      email: entry.guest.email,
+      erased: entry.guest.erasedAt !== null || entry.guest.email === null,
+      removed: entry.removedAt !== null,
+      deskActive: entry.desk.active,
+    });
+    return { type: "guest" as const, id: entry.guestId, parentId: entry.desk.projectId, label, href: null, guest };
+  });
+  return c.json({ reader, items, related }, 200);
 });

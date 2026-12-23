@@ -56,6 +56,22 @@ export type TaskDetails = {
   blocked?: boolean
 }
 
+/**
+ * A ticket's owner as activities-api reports it (specs/20261221-service-desk plan § API contracts, AC-6.3): the guest's id
+ * and a state, with the name and email the desk's list holds for it. `removed` is a guest taken off the list (or a
+ * deactivated desk): its entry still labels the ticket. `erased` carries neither name nor email, `unknown` is a desk that
+ * could not be read. The email is personal data: shown in the drawer, never logged and never put in a test id or a URL.
+ */
+export type TicketOwner = {
+  guestId: string
+  state: 'listed' | 'removed' | 'erased' | 'unknown'
+  name: string | null
+  email: string | null
+}
+
+/** `null` for an internal task; absent from an older server (read as `null`). */
+export type TaskTicket = { owner: TicketOwner }
+
 /** What the caller may do with one task, computed by the server for this caller (design G4). */
 export type TaskMay = { edit: boolean; delete: boolean; complete: boolean }
 
@@ -76,6 +92,8 @@ export type ProjectTask = {
   author: PersonRef
   participants?: PersonRef[]
   task: TaskDetails
+  /** Set for a ticket (AC-6.1). */
+  ticket?: TaskTicket | null
   may: TaskMay
   createdAt: string
   updatedAt: string
@@ -88,7 +106,14 @@ export type TaskStatus = 'open' | 'in_progress' | 'done'
  * `completedSince` (ISO 8601 date-time) narrows `status=done` to the tasks completed from then on; an older server
  * ignores it and answers every done task.
  */
-export type ProjectTaskQuery = { status: TaskStatus; page?: number; pageSize?: number; completedSince?: string }
+export type ProjectTaskQuery = {
+  status: TaskStatus
+  page?: number
+  pageSize?: number
+  completedSince?: string
+  /** `only` narrows a project's board to tickets (AC-6.2); absent lists every task. */
+  ticket?: 'only'
+}
 
 /** A CRM company reference on a pre-sales task; `name` is null when the CRM no longer returns it. */
 export type CompanyRef = { id: string; name: string | null }
@@ -153,6 +178,12 @@ export type CreateTaskInput = {
   participantIds: string[]
   /** The rich description (ADR 20261113-task-description-files-in-activities-api-bucket); it may show only images the task already has. */
   description?: RichTextDoc | null
+  /**
+   * Opens the task as this guest's ticket (specs/20261221-service-desk AC-6.5): a guest on THAT project's desk, chosen when
+   * the task is created. There is no such member on an update, the mark never changes (AC-6.6). 422 `field_not_allowed`,
+   * 422 `guest_not_on_desk`, 503 `host_unavailable`.
+   */
+  ticketOwnerGuestId?: string
 }
 
 export type UpdateTaskInput = {

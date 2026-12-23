@@ -1,0 +1,705 @@
+{
+ "summary": {
+  "mutants": 100,
+  "detected": 17,
+  "survived": 0,
+  "no_coverage": 83,
+  "excluded": 0,
+  "compiler_generated": 0,
+  "score": 17.0,
+  "covered_score": 100.0,
+  "files": {
+   "operai-ui/src/board/Board.stories.tsx": {
+    "detected": 0,
+    "survived": 0,
+    "no_coverage": 83,
+    "other": 0,
+    "generated": 0,
+    "score": 0.0
+   },
+   "operai-ui/src/board/Board.tsx": {
+    "detected": 17,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   }
+  },
+  "scope": "changed lines"
+ },
+ "undetected": [
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 58,
+   "col": 15,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 59,
+   "col": 18,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 59,
+   "col": 35,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 59,
+   "col": 46,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 59,
+   "col": 46,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 59,
+   "col": 46,
+   "mutator": "EqualityOperator",
+   "replacement": "task.id !== moved.id",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 59,
+   "col": 69,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 75,
+   "col": 22,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 76,
+   "col": 17,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 76,
+   "col": 33,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 76,
+   "col": 54,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 77,
+   "col": 9,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 77,
+   "col": 13,
+   "mutator": "ArithmeticOperator",
+   "replacement": "index - 1",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 78,
+   "col": 12,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 78,
+   "col": 25,
+   "mutator": "ArithmeticOperator",
+   "replacement": "index - 1",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 79,
+   "col": 13,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 10,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 10,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 10,
+   "mutator": "EqualityOperator",
+   "replacement": "index % 3 !== 0",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 10,
+   "mutator": "ArithmeticOperator",
+   "replacement": "index * 3",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 40,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 50,
+   "mutator": "ArithmeticOperator",
+   "replacement": "index % 28 - 1",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 51,
+   "mutator": "ArithmeticOperator",
+   "replacement": "index * 28",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 80,
+   "col": 80,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 82,
+   "col": 3,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 82,
+   "col": 9,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 82,
+   "col": 22,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 82,
+   "col": 54,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 82,
+   "col": 74,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 83,
+   "col": 3,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 83,
+   "col": 9,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 83,
+   "col": 22,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 83,
+   "col": 53,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 84,
+   "col": 3,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 84,
+   "col": 9,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 84,
+   "col": 22,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 84,
+   "col": 50,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 85,
+   "col": 3,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 85,
+   "col": 9,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 85,
+   "col": 22,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 85,
+   "col": 48,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 88,
+   "col": 25,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 90,
+   "col": 17,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 90,
+   "col": 37,
+   "mutator": "MethodExpression",
+   "replacement": "tasks",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 90,
+   "col": 50,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 90,
+   "col": 60,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 90,
+   "col": 60,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 90,
+   "col": 60,
+   "mutator": "EqualityOperator",
+   "replacement": "task.status !== status",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 91,
+   "col": 38,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 92,
+   "col": 5,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 92,
+   "col": 11,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 92,
+   "col": 26,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 92,
+   "col": 47,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 92,
+   "col": 63,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 92,
+   "col": 84,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 93,
+   "col": 5,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 94,
+   "col": 11,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 95,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 96,
+   "col": 20,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 97,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 98,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 100,
+   "col": 5,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 101,
+   "col": 11,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 102,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 103,
+   "col": 20,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 104,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 105,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 120,
+   "col": 15,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 121,
+   "col": 17,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 122,
+   "col": 18,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 123,
+   "col": 44,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 124,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 125,
+   "col": 20,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 125,
+   "col": 37,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 125,
+   "col": 48,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 125,
+   "col": 48,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 125,
+   "col": 48,
+   "mutator": "EqualityOperator",
+   "replacement": "task.id !== moved.id",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 125,
+   "col": 71,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 129,
+   "col": 21,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 132,
+   "col": 50,
+   "mutator": "LogicalOperator",
+   "replacement": "task.due && 'No due date'",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 132,
+   "col": 62,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 149,
+   "col": 31,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": 149,
+   "col": 41,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  }
+ ],
+ "accepted": [
+  {
+   "path": "operai-ui/src/board/Board.stories.tsx",
+   "line": null,
+   "mutator": "all (83 NoCoverage)",
+   "why": "Storybook fixture, not shipped code and not unit-testable; out of mutation scope per orchestrator ruling (decisions.md QE round 1)"
+  }
+ ]
+}

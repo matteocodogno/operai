@@ -19,6 +19,8 @@ const en = {
   entity: { welld_ch: 'wellD CH', welld_it: 'wellD IT' } as Record<Entity, string>,
   /** A won public tender in the queue (US-10): crm-ui's word for it. */
   tender: 'Tender',
+  /** A task a guest of the project's service desk is the owner of (specs/20261221-service-desk AC-6.1). */
+  ticket: 'Ticket',
 }
 
 const it: typeof en = {
@@ -38,6 +40,7 @@ const it: typeof en = {
   },
   entity: { welld_ch: 'wellD CH', welld_it: 'wellD IT' },
   tender: 'Bando',
+  ticket: 'Ticket',
 }
 
 export const badges = { en, it }

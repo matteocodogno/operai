@@ -197,6 +197,14 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
     ],
     why: "the strict constant reader of the cross-package deadline tests (specs/20261126-teams D16, R13); a loosened copy would let a budget drift unnoticed",
   },
+  // The sign-up domain matcher (specs/20261221-service-desk R-B3, AC-2.2): auth decides who joins Operai by it and projects-api
+  // refuses to list as a guest anyone it would admit, so the two must read an address the same way. Whole file: pure, no markers.
+  {
+    name: "allowedDomain",
+    files: ["auth/src/signup/allowedDomains.ts", "projects-api/src/desk/allowedDomains.ts"],
+    why: "which email domains are wellD's own (exact, case-insensitive, after the last @); a guest list that read an address differently from the sign-up gate would admit or refuse the wrong people (specs/20261221-service-desk AC-2.2); change both copies in one commit",
+    mode: "whole",
+  },
   ...offerEngineGroups(),
 ];
 

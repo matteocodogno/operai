@@ -73,6 +73,12 @@ afterEach(() => {
 })
 
 describe('the board', () => {
+  it('is bounded: each lane’s card list is capped and scrolls, the page below is reached past the board (AC-6.9)', async () => {
+    renderCard({ 'GET /tasks': tasks([projectTask('t1')]) })
+    await screen.findByTestId('project-task-t1')
+    expect(screen.getByTestId('project-tasks-board').className).toBe('board board-bounded')
+  })
+
   it('asks for the open tasks of this project and the done ones of the last 30 days, 100 a page, and keeps the server order', async () => {
     renderCard({ 'GET /tasks': tasks([projectTask('t1'), projectTask('t2'), projectTask('t3')], [done('d1')]) })
 

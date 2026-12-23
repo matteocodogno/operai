@@ -54,7 +54,7 @@ dir = "operai-ui"
 run = "pnpm install --frozen-lockfile && pnpm storybook"
 
 [tasks."ui:check"]
-description = "Check @operai/ui and its consumers: library typecheck/lint/tests/Storybook build, then shell + refund-ui + meetings-ui + hours-ui build and tests"
+description = "Check @operai/ui and its consumers: library typecheck/lint/tests/Storybook build, then shell + refund-ui + meetings-ui + hours-ui + crm-ui + projects-ui build and tests"
 run = """
 set -e
 (cd operai-ui && pnpm typecheck && pnpm lint && pnpm test && pnpm build-storybook --quiet)
@@ -62,6 +62,8 @@ set -e
 (cd refund-ui && pnpm build && pnpm lint && pnpm test)
 (cd meetings-ui && pnpm build && pnpm lint && pnpm test)
 (cd hours-ui && pnpm build && pnpm lint && pnpm test)
+(cd crm-ui && pnpm build && pnpm lint && pnpm test)
+(cd projects-ui && pnpm build && pnpm lint && pnpm test)
 """
 
 # --- Shared-copy drift guard: a few backend modules are COPIED between services

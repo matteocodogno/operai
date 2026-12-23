@@ -107,6 +107,7 @@ it sends nothing (the take is unaffected).
 | `AUTH_ISSUER` | `http://localhost:3001` | must equal auth's `BETTER_AUTH_URL` |
 | `AUTH_AUDIENCE` | auth's `AUTH_AUDIENCE` (`operai-suite` locally) | |
 | `AUTH_BASE_URL` | `http://localhost:3001` | `/authz/resolve`, `/authz/users/identities`, `/authz/app-access-check`, `/system/service-token` |
+| `ALLOWED_SIGNUP_DOMAINS` | `welld.ch,welld.it` | required; auth's value, byte for byte. A service desk's list refuses an address on one of these domains (exact match, any case; a subdomain is not one). env-doctor compares it with auth's |
 | `PORT` | `8086` (default) | |
 | `CRM_INTERNAL_URL` | `http://localhost:8084` | optional group, all three or none: crm-api's base URL |
 | `SERVICE_CLIENT_ID` | `projects-api` | its entry in auth's `SERVICE_CLIENTS` needs scopes `crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push` |

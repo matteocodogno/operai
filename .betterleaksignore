@@ -157,3 +157,12 @@ letterhead-api/api/src/env.rs:generic-credential-uri:573
 letterhead-api/api/src/env.rs:generic-credential-uri:1004
 notify-api/src/system/serviceJwt.isolation.test.ts:generic-credential-uri:24
 notify-api/src/auth/jwt.middleware.test.ts:generic-credential-uri:78
+
+# specs/20261221-service-desk* (QE round 1, defect 3): the docs quote the local compose default test database URL
+# (postgres:postgres@localhost:5435/<service>_test, the same literal as compose.yaml) — a placeholder, not a secret;
+# the QE report quotes it once more. Path-scoped, so a rebase or squash does not invalidate the entries.
+specs/20261221-service-desk/tasks.md:generic-credential-uri:24
+specs/20261221-service-desk/qe-report.md:generic-credential-uri:76
+specs/20261221-service-desk-guest-erasure/plan.md:generic-credential-uri:133
+specs/20261221-service-desk-portal/plan.md:generic-credential-uri:501
+specs/20261221-service-desk-portal/plan.md:generic-credential-uri:502

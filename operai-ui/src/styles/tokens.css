@@ -1235,7 +1235,8 @@ select:not([multiple]):not([size]) {
     overflow-x: auto;
   }
 
-  /* Lanes stretch to the tallest one, so a card can be dropped on any lane at any scroll position. */
+  /* Lanes stretch to the tallest one (on a bounded board, the tallest is at most its header, the bound and its footer),
+     so a card can be dropped on any lane at any scroll position. */
   .board-lanes {
     display: grid;
     gap: 12px;
@@ -1302,6 +1303,24 @@ select:not([multiple]):not([size]) {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  /* A bounded board (`bounded`; the project page's tasks): each lane's card list is at most the bound and scrolls; the
+     lane's title, count, header and footer sit outside it and stay in view. */
+  .board-bounded .board-cards {
+    max-height: min(34rem, 60vh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    /* A card's focus ring reaches 4px beyond it and the scroll box clips it: room on every side, cards unmoved. */
+    margin: -4px;
+    padding: 4px;
+    scrollbar-gutter: stable;
+    scroll-padding-block: 8px;
+  }
+
+  /* A card is never squashed instead of scrolled. */
+  .board-bounded .board-cards > li {
+    flex-shrink: 0;
   }
 
   .board-empty {

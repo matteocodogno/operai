@@ -17,8 +17,11 @@ import { env } from "../lib/env";
 export type ActivityType = "note" | "call" | "meeting" | "email" | "task";
 export type ActivityKind = "pre_sales" | "operational";
 export type HostApp = "crm" | "projects";
-/** The records a host answers "related" for: CRM contacts and deals of an asked company. */
-export type RelatedType = "contact" | "deal";
+/**
+ * The records a host answers "related" for: CRM contacts and deals of an asked company, and the guests of an asked project's desk
+ * (specs/20261221-service-desk). A guest is the one related type with no page of its own in Operai.
+ */
+export type RelatedType = "contact" | "deal" | "guest";
 
 export interface ActivityHost {
   readonly app: HostApp;
@@ -73,14 +76,40 @@ export type HostEntity =
       readonly assignees: readonly string[] | "unavailable" | null;
     };
 
-/** A contact or deal the host found under one of the companies asked about. */
-export interface HostRelated {
-  readonly type: RelatedType;
-  readonly id: string;
-  readonly parentId: string;
-  readonly label: string;
-  readonly href: string;
+/**
+ * What projects-api says of a guest on one project's desk. `listed`: a current entry on the project's active desk; `removed`: the entry was
+ * removed, or the desk is inactive; `erased`: the guest was erased (name and email null). Personal data: never logged, never part of a key.
+ */
+export type GuestState = "listed" | "removed" | "erased";
+export interface HostGuest {
+  readonly state: GuestState;
+  readonly name: string | null;
+  readonly email: string | null;
 }
+
+/**
+ * A contact or deal the host found under one of the companies asked about (an `href` inside the suite), or a guest found under one of the
+ * projects asked about (R-N1: no `href`, the guest object instead). One guest id under two projects is two items, told apart by `parentId`.
+ */
+export type HostRelated =
+  | {
+      readonly type: "contact" | "deal";
+      readonly id: string;
+      readonly parentId: string;
+      readonly label: string;
+      readonly href: string;
+    }
+  | {
+      readonly type: "guest";
+      readonly id: string;
+      readonly parentId: string;
+      readonly label: string;
+      readonly href: null;
+      readonly guest: HostGuest;
+    };
+
+/** The key a related item is merged and remembered by: the parent is part of it (R-N1), or one project's label would overwrite another's. */
+export const relatedKey = (type: RelatedType, parentId: string, id: string): string => `${type}/${parentId}/${id}`;
 
 /**
  * - `unavailable`: timeout, transport error, any status but 200, a body that breaks the
@@ -132,7 +161,7 @@ const projectsHost = (baseUrl: string): ActivityHost => ({
   editBy: "manager",
   completeBy: "assignee_or_manager",
   assignees: "host_list",
-  relatedTypes: [],
+  relatedTypes: ["guest"],
   restrictsDetails: false,
   links: {
     task: (hostId) => `/projects/${hostId}`,

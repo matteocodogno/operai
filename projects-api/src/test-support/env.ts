@@ -33,6 +33,8 @@ process.env["AUTH_ISSUER"] = TEST_ISSUER;
 process.env["AUTH_AUDIENCE"] = TEST_AUDIENCE;
 process.env["AUTH_BASE_URL"] = TEST_ISSUER;
 process.env["NODE_ENV"] = "test";
+// The sign-up domains a desk's list refuses (specs/20261221-service-desk AC-2.2); pinned so a developer's real value cannot leak in.
+process.env["ALLOWED_SIGNUP_DOMAINS"] = "welld.ch,welld.it";
 process.env["CRM_INTERNAL_URL"] = TEST_CRM_URL;
 process.env["ESTIMAI_INTERNAL_URL"] = TEST_ESTIMAI_URL;
 // Unset: projects-api's own /system/* routes then refuse every request (fail closed); their tests

@@ -950,6 +950,7 @@ function projectsSuite(): SuiteEnv {
     AUTH_BASE_URL: "http://auth.railway.internal:3001",
     AUTH_AUDIENCE: AUD,
     SERVICE_AUDIENCE: SVC_AUD,
+    ALLOWED_SIGNUP_DOMAINS: "welld.ch,welld.it",
     CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
     ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
     NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080",
@@ -997,6 +998,20 @@ describe("env-doctor checker — projects-api and the crm-api service audience (
     const s = projectsSuite();
     s["crm-api"]!.SERVICE_AUDIENCE = "a-different-service-audience";
     expect(errText(checkSuite(s, PROD))).toContain("SERVICE_AUDIENCE is not identical");
+  });
+
+  // specs/20261221-service-desk R-B3: projects-api refuses an address on auth's sign-up domains, so it needs the same list.
+  test("ALLOWED_SIGNUP_DOMAINS is required on projects-api, in production and locally", () => {
+    const s = projectsSuite();
+    delete s["projects-api"]!.ALLOWED_SIGNUP_DOMAINS;
+    expect(errText(checkSuite(s, PROD))).toContain("ALLOWED_SIGNUP_DOMAINS is missing");
+    expect(errText(checkSuite(s, LOCAL))).toContain("ALLOWED_SIGNUP_DOMAINS is missing");
+  });
+
+  test("ALLOWED_SIGNUP_DOMAINS drift between auth and projects-api → error", () => {
+    const s = projectsSuite();
+    s["projects-api"]!.ALLOWED_SIGNUP_DOMAINS = "welld.ch";
+    expect(errText(checkSuite(s, PROD))).toContain("ALLOWED_SIGNUP_DOMAINS is not identical");
   });
 
   test("projects-api AUTH_AUDIENCE drift → error", () => {
@@ -1298,6 +1313,7 @@ describe("env-doctor checker — activities-api (specs/20261110-activities)", ()
       AUTH_BASE_URL: "http://auth.railway.internal:3001",
       AUTH_AUDIENCE: AUD,
       SERVICE_AUDIENCE: SVC_AUD,
+      ALLOWED_SIGNUP_DOMAINS: "welld.ch,welld.it", // specs/20261221-service-desk R-B3, required
       CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
       ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
       NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080", // specs/20261103-projects-handoff, production-required
@@ -1501,6 +1517,7 @@ describe("env-doctor checker — legal-entities:read (specs/20261117-legal-entit
     s["projects-api"] = {
       ...rs,
       DATABASE_URL: "postgres://…/projects",
+      ALLOWED_SIGNUP_DOMAINS: "welld.ch,welld.it", // specs/20261221-service-desk R-B3, required
       CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
       ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
       NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080",

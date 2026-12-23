@@ -26,7 +26,7 @@
  */
 
 import { z } from "zod";
-import type { ActivityHost, HostEntity, HostRelated, RelatedType, ResolveResult } from "./registry";
+import { relatedKey, type ActivityHost, type HostEntity, type HostRelated, type RelatedType, type ResolveResult } from "./registry";
 
 export const RESOLVE_TIMEOUT_MS = 2_000;
 /** The contract's cap on ids per resolve call. */
@@ -51,7 +51,7 @@ export interface ClientOptions {
 export interface ResolveRequest {
   /** The host entities asked about; `[]` asks only "may I read at all?". */
   readonly ids: readonly string[];
-  /** CRM contacts and deals to confirm under the asked companies; ignored by a host with no related types. */
+  /** CRM contacts and deals to confirm under the asked companies, and guests under the asked projects; a host ignores a type it has none of. */
   readonly related?: Readonly<Partial<Record<RelatedType, readonly string[]>>>;
 }
 
@@ -74,13 +74,32 @@ const wireItem = z.discriminatedUnion("state", [
     assignees: z.array(nonEmpty).nullable().optional(),
   }),
 ]);
-const wireRelated = z.object({
-  type: z.enum(["contact", "deal"]),
-  id: nonEmpty,
-  parentId: nonEmpty,
-  label: z.string(),
-  href: z.string(),
-});
+/**
+ * A union on `type` (R-N1): a contact or deal has a string `href`; a guest has `href: null` and the `guest` object. The wrong one of the
+ * two on either side does not parse, so the whole resolve is `unavailable`. A state outside the three is refused here too, which is what
+ * keeps a state added later in projects-api from being read as one of these (fail closed).
+ */
+const wireRelated = z.discriminatedUnion("type", [
+  z.object({
+    type: z.enum(["contact", "deal"]),
+    id: nonEmpty,
+    parentId: nonEmpty,
+    label: z.string(),
+    href: z.string(),
+  }),
+  z.object({
+    type: z.literal("guest"),
+    id: nonEmpty,
+    parentId: nonEmpty,
+    label: z.string(),
+    href: z.null(),
+    guest: z.object({
+      state: z.enum(["listed", "removed", "erased"]),
+      name: z.string().nullable(),
+      email: z.string().nullable(),
+    }),
+  }),
+]);
 /** Looked at first and alone: `reader:false` decides without the rest being valid. */
 const readerOnly = z.object({ reader: z.boolean() });
 const readerBody = z.object({
@@ -183,12 +202,17 @@ async function resolveCall(host: ActivityHost, authorization: string, call: Call
   const related: HostRelated[] = [];
   if (host.relatedTypes.length > 0) {
     for (const item of body.data.related ?? []) {
-      if (!isSuitePath(item.href)) return fail("malformed");
-      // Only what was asked for, of a type this host has, under a company that was asked about.
+      // A guest's `href` is null by the schema and has no path to check; a contact's or deal's still fails the whole answer.
+      if (item.type !== "guest" && !isSuitePath(item.href)) return fail("malformed");
+      // Only what was asked for, of a type this host has, under an entity (company, project) that was asked about.
       if (!host.relatedTypes.includes(item.type)) continue;
       if (!(call.related[item.type] ?? []).includes(item.id)) continue;
       if (!asked.has(item.parentId)) continue;
-      related.push({ type: item.type, id: item.id, parentId: item.parentId, label: shorten(item.label), href: item.href });
+      related.push(
+        item.type === "guest"
+          ? { type: "guest", id: item.id, parentId: item.parentId, label: shorten(item.label), href: null, guest: item.guest }
+          : { type: item.type, id: item.id, parentId: item.parentId, label: shorten(item.label), href: item.href },
+      );
     }
   }
   return { kind: "ok", entities, related, salesTeam: body.data.salesTeam === true };
@@ -245,7 +269,7 @@ export async function resolve(
     if (result.kind === "unavailable") return { state: "unavailable" };
     if (result.kind === "not_reader") return { state: "not_reader" };
     for (const [id, entity] of result.entities) if (!entities.has(id)) entities.set(id, entity);
-    for (const item of result.related) related.set(`${item.type}/${item.id}`, item);
+    for (const item of result.related) related.set(relatedKey(item.type, item.parentId, item.id), item);
     salesTeam &&= result.salesTeam;
   }
   return { state: "ok", entities, related: [...related.values()], salesTeam };

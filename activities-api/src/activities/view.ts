@@ -11,7 +11,7 @@ import { z } from "@hono/zod-openapi";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { PersonRefSchema, toDateOnly, type HeaderSource } from "../lib/http";
 import { loadPeople } from "../lib/people";
-import type { RelatedType } from "../hosts/registry";
+import type { HostRelated, RelatedType } from "../hosts/registry";
 import type { HostSession, OpenEntity } from "./access";
 import { mayFlags, mayReadDetails } from "./rules";
 import { FileSchema, storedFiles, toFileView } from "../files/files";
@@ -24,6 +24,19 @@ export const DETAILS_VISIBILITIES = ["everyone", "sales_team", "author"] as cons
 const MayFlagsSchema = z.object({ edit: z.boolean(), delete: z.boolean(), complete: z.boolean() });
 
 export const ScheduledMeetingSchema = z.object({ meetingId: z.string(), plannedStart: z.string(), cancelled: z.boolean() });
+
+/** Who owns a ticket (specs/20261221-service-desk AC-6.3): the guest's id, the host's word on the guest and, in the `full` mode only, what the desk shows of them. */
+export const TICKET_OWNER_STATES = ["listed", "removed", "erased", "unknown"] as const;
+export const TicketSchema = z.object({
+  owner: z.object({
+    guestId: z.string(),
+    /** `unknown`: the host did not answer for this guest (it never says nobody). */
+    state: z.enum(TICKET_OWNER_STATES),
+    /** Personal data of a non-employee. Null on `GET /activities?ids=` (R-D34), when erased, and when the host did not say. */
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+  }),
+});
 
 export const ActivitySchema = z.object({
   id: z.string(),
@@ -68,6 +81,8 @@ export const ActivitySchema = z.object({
       files: z.array(FileSchema),
     })
     .nullable(),
+  /** A ticket's owner (AC-6.1, AC-6.3), or null for anything that is not a ticket (a CRM activity never is). */
+  ticket: TicketSchema.nullable(),
   may: MayFlagsSchema,
   /** US-9: who sees the details (text, a task's description and files); always `everyone` on a project task. */
   detailsVisibility: z.enum(DETAILS_VISIBILITIES),
@@ -96,10 +111,11 @@ export type ActivityRow = Prisma.ActivityGetPayload<{ include: typeof withRefs }
 type Caller = HeaderSource & { get(key: "userId"): string };
 
 /** The related contact/deal ids a set of rows refers to, per company, as the resolve call wants them. */
-export function relatedIdsOf(rows: readonly Pick<ActivityRow, "contactId" | "dealId">[]): Record<RelatedType, string[]> {
+export function relatedIdsOf(rows: readonly (Pick<ActivityRow, "contactId" | "dealId"> & Partial<Pick<ActivityRow, "ticketGuestId">>)[]): Record<RelatedType, string[]> {
   return {
     contact: rows.flatMap((row) => (row.contactId ? [row.contactId] : [])),
     deal: rows.flatMap((row) => (row.dealId ? [row.dealId] : [])),
+    guest: rows.flatMap((row) => (row.ticketGuestId ? [row.ticketGuestId] : [])),
   };
 }
 
@@ -118,7 +134,26 @@ export async function loadHostsFor(session: HostSession, rows: readonly Activity
 
 const labelOf = (entity: ReturnType<HostSession["entity"]>): string | null => (entity?.state === "open" ? entity.label : null);
 
-export async function toViews(c: Caller, rows: readonly ActivityRow[], session: HostSession) {
+/**
+ * How much of a ticket owner the view shows (R-D34). `full`: the name and email the host sent (the board, the drawer, a write's
+ * answer: a browser reads them). `id_and_state`: the guest id and the host's state only; `name` and `email` are written as `null`
+ * literals and never read from the host's answer. The lookup by id, which other services call as the person, uses the second.
+ */
+export type TicketOwnerMode = "full" | "id_and_state";
+
+function ticketOf(guestId: string, item: HostRelated | undefined, mode: TicketOwnerMode): z.infer<typeof TicketSchema> {
+  const known = item?.type === "guest" ? item.guest : undefined;
+  if (mode === "id_and_state") return { owner: { guestId, state: known?.state ?? "unknown", name: null, email: null } };
+  return { owner: { guestId, state: known?.state ?? "unknown", name: known?.name ?? null, email: known?.email ?? null } };
+}
+
+export async function toViews(
+  c: Caller,
+  rows: readonly ActivityRow[],
+  session: HostSession,
+  options: { readonly ticketOwner?: TicketOwnerMode } = {},
+) {
+  const ticketOwner = options.ticketOwner ?? "full";
   await loadHostsFor(session, rows);
   const userId = c.get("userId");
   const { person, maybe } = await loadPeople(
@@ -141,6 +176,7 @@ export async function toViews(c: Caller, rows: readonly ActivityRow[], session: 
     const ref = { id: row.hostId, name: labelOf(entity) };
     const contact = row.contactId ? session.relatedOf("contact", row.contactId, row.hostId) : undefined;
     const deal = row.dealId ? session.relatedOf("deal", row.dealId, row.hostId) : undefined;
+    const guest = row.ticketGuestId ? session.relatedOf("guest", row.ticketGuestId, row.hostId) : undefined;
     // US-9: the details are not sent at all to a caller who may not see them (AC-9.2).
     const hidden = !mayReadDetails(row, userId, session.inSalesTeam(host));
     return {
@@ -191,6 +227,7 @@ export async function toViews(c: Caller, rows: readonly ActivityRow[], session: 
               files: hidden ? [] : row.files.map((file) => toFileView(file, person)),
             }
           : null,
+      ticket: row.ticketGuestId ? ticketOf(row.ticketGuestId, guest, ticketOwner) : null,
       may: mayFlags(host, open, row, userId),
       detailsVisibility: row.detailsVisibility,
       detailsHidden: hidden,

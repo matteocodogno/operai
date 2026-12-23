@@ -716,6 +716,10 @@ export async function call(method: string, path: string, options: CallOptions = 
 
 /** Puts the world back to its start: the tables (children first), caches, switches and fakes. */
 export async function resetWorld(): Promise<void> {
+  // a desk, its list and its guests hold RESTRICT keys on the project: they go first (specs/20261221-service-desk)
+  await db.serviceDeskEntry.deleteMany();
+  await db.serviceDesk.deleteMany();
+  await db.deskGuest.deleteMany();
   await db.attachedTeam.deleteMany();
   await db.projectTermsPosition.deleteMany();
   await db.projectTerms.deleteMany();
