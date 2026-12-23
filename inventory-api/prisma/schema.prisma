@@ -151,8 +151,32 @@ model Office {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   assets     Asset[]
+  changes    OfficeChange[]
 
   @@map("office")
+}
+
+/// Append-only (Tier 1 triggers on UPDATE, DELETE and TRUNCATE): who changed an office, how. `actorUserId` carries no FK
+/// and no email or name is stored.
+model OfficeChange {
+  id          String             @id @default(cuid())
+  officeId    String
+  office      Office             @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  actorUserId String
+  action      OfficeChangeAction
+  changes     Json
+  at          DateTime           @default(now())
+
+  @@index([officeId, at])
+  @@map("office_change")
+}
+
+enum OfficeChangeAction {
+  created
+  renamed
+  entity_changed
+  archived
+  restored
 }
 
 model Assignment {
@@ -168,6 +192,11 @@ model Assignment {
   // (automatic or forced from the UI) is the clock; a reminder is claimed by a CAS on this column before it is sent.
   lastReminderAt   DateTime?
   reminderCount    Int              @default(0)
+  // A reminder attempt in flight holds a LEASE (reminderClaimedAt, a few minutes): lastReminderAt/reminderCount move
+  // only after notify-api took the push. Consecutive failed attempts back off (reminderFailures, reminderRetryAt).
+  reminderClaimedAt DateTime?
+  reminderFailures  Int             @default(0)
+  reminderRetryAt   DateTime?
 
   @@index([assigneeUserId, status])
   @@index([status, createdAt])

@@ -30,6 +30,12 @@ import {
   truncateInventoryTables,
 } from "./dbCleanup";
 
+async function makeOfficeChange() {
+  return db.officeChange.create({
+    data: { officeId: "office_ch_agno", actorUserId: "manager-1", action: "renamed", changes: [{ field: "name", from: "a", to: "b" }] },
+  });
+}
+
 const asPromise = <T>(value: PromiseLike<T>): Promise<T> =>
   Promise.resolve(value);
 
@@ -225,6 +231,14 @@ describe("append-only tables (AC-6.5, AC-8.7, AC-11.2; ADR 20260716-immutable-fi
       reread: (id) => db.assetEvent.findUnique({ where: { id } }),
       original: "manager@welld.ch",
     },
+    {
+      table: "office_change",
+      make: makeOfficeChange,
+      column: "actorUserId",
+      newValue: "someone-else",
+      reread: (id) => db.officeChange.findUnique({ where: { id } }),
+      original: "manager-1",
+    },
   ];
 
   for (const c of cases) {
@@ -266,6 +280,7 @@ describe("append-only tables (AC-6.5, AC-8.7, AC-11.2; ADR 20260716-immutable-fi
           fiscal_year: "fiscalYear",
           asset_year_figure: "assetYearFigure",
           asset_event: "assetEvent",
+          office_change: "officeChange",
         }[c.table]!
       ]!;
       await expect(
@@ -284,6 +299,23 @@ describe("append-only tables (AC-6.5, AC-8.7, AC-11.2; ADR 20260716-immutable-fi
     await makeFiscalYear();
     await makeAssetYearFigure();
     await makeAssetEvent();
+    await makeOfficeChange();
+  });
+
+  // A row trigger does not fire on a statement-level wipe: BEFORE TRUNCATE triggers (migration 20261223100100) do.
+  // `truncateInventoryTables` disables them in its own transaction, so this suite's teardown does not fight them.
+  for (const c of cases) {
+    it(`a raw TRUNCATE on ${c.table} is refused and the row survives`, async () => {
+      const row = await c.make();
+      await expect(asPromise(db.$executeRawUnsafe(`TRUNCATE TABLE "${c.table}"`))).rejects.toThrow(/append-only/);
+      expect(await c.reread(row.id)).not.toBeNull();
+    });
+  }
+
+  it("a TRUNCATE of the parent table with CASCADE cannot take an append-only table with it", async () => {
+    const row = await makeOfficeChange();
+    await expect(asPromise(db.$executeRawUnsafe(`TRUNCATE TABLE "office" CASCADE`))).rejects.toThrow(/append-only/);
+    expect(await db.officeChange.findUnique({ where: { id: row.id } })).not.toBeNull();
   });
 
   it("(AC-8.7) a second fiscal_year row for the same entity and year is rejected", async () => {

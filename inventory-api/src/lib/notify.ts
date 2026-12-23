@@ -48,6 +48,8 @@ interface Copy {
   readonly title: string;
   readonly body: string;
   readonly href: string;
+  /** notify-api drops a repeat of the same key (scoped to this caller), so a retried send is never delivered twice. */
+  readonly idempotencyKey?: string;
 }
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -100,6 +102,11 @@ export interface ReminderEvent {
   readonly assetDescription: string;
   readonly assigneeUserId: string;
   readonly offeredAt: Date;
+  /**
+   * The reminder's ordinal for this assignment (the `reminderCount` it will have once recorded). The same on every
+   * retry of the turn, automatic or forced: it makes the idempotency key `reminder:<assignmentId>:<turn>` (AC-15.4).
+   */
+  readonly turn: number;
 }
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -114,6 +121,7 @@ function reminderCopy(event: ReminderEvent): Copy {
     title: "Reminder: confirm the device assigned to you",
     body: `${description} was assigned to you on ${ddmmyyyy(event.offeredAt)} and is still waiting for your answer. Confirm that you received it, or decline it if you did not.`,
     href: "/devices",
+    idempotencyKey: `reminder:${event.assignmentId}:${event.turn}`,
   };
 }
 
@@ -144,6 +152,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
         body: copy.body,
         link: { href: copy.href },
         ...(copy.email ? { email: true } : {}),
+        ...(copy.idempotencyKey ? { idempotencyKey: copy.idempotencyKey } : {}),
       }),
       signal: AbortSignal.timeout(timeoutMs),
       redirect: "error",

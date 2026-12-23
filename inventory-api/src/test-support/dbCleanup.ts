@@ -2,9 +2,10 @@
  * Shared test-only cleanup helper (T2, specs/20261006-hardware-inventory).
  *
  * TRUNCATE, not DELETE: TRUNCATE does not fire the row-level `BEFORE DELETE`
- * trigger on the four append-only tables (depreciation_rule, fiscal_year,
- * asset_year_figure, asset_event — ADR 20260716-immutable-financial-audit-trail-refund/0024/0046), so cleanup is never
- * blocked by the very guarantee under test elsewhere in the suite. Mirrors
+ * trigger on the append-only tables (depreciation_rule, fiscal_year, asset_year_figure,
+ * asset_event, office_change — ADR 20260716-immutable-financial-audit-trail-refund/0024/0046). Since migration
+ * 20261223100100 they also carry statement-level BEFORE TRUNCATE guards, which teardown disables inside its own
+ * transaction (`ALTER TABLE … DISABLE TRIGGER`, rolled back on failure); production code never does. Mirrors
  * `refund-api/src/test-support/dbCleanup.ts`.
  *
  * Every table is listed explicitly rather than left to CASCADE: asset_event,
@@ -52,10 +53,20 @@ export const SEEDED_OFFICES = [
   { id: "office_yoroom_milano", name: "YoRoom - Milano", entity: "welld_it" },
 ] as const;
 
+/**
+ * The tables whose `<table>_no_truncate` trigger refuses a statement-level wipe (migration 20261223100100). Test
+ * teardown disables exactly these inside its own transaction; production code never does.
+ */
+export const TRUNCATE_GUARDED = ["depreciation_rule", "fiscal_year", "asset_year_figure", "asset_event", "office_change"] as const;
+
 export async function truncateInventoryTables(): Promise<void> {
-  await db.$executeRawUnsafe(
-    'TRUNCATE TABLE "asset_event", "asset_year_figure", "fiscal_year", "depreciation_rule", "assignment", "asset", "invoice_file", "office" RESTART IDENTITY CASCADE',
-  );
+  await db.$transaction(async (tx) => {
+    for (const table of TRUNCATE_GUARDED) await tx.$executeRawUnsafe(`ALTER TABLE "${table}" DISABLE TRIGGER "${table}_no_truncate"`);
+    await tx.$executeRawUnsafe(
+      'TRUNCATE TABLE "office_change", "asset_event", "asset_year_figure", "fiscal_year", "depreciation_rule", "assignment", "asset", "invoice_file", "office" RESTART IDENTITY CASCADE',
+    );
+    for (const table of TRUNCATE_GUARDED) await tx.$executeRawUnsafe(`ALTER TABLE "${table}" ENABLE TRIGGER "${table}_no_truncate"`);
+  });
   // The offices the migration seeds, so every test starts from what production starts from.
   for (const office of SEEDED_OFFICES) {
     await db.$executeRawUnsafe(

@@ -41,6 +41,8 @@ export interface PendingAssignmentRow {
   /** Reminders to confirm (US-15); absent on rows read without them. */
   readonly lastReminderAt?: Date | null;
   readonly reminderCount?: number;
+  /** Back-off of the automatic reminder; moves the shown next reminder. */
+  readonly reminderRetryAt?: Date | null;
 }
 
 export interface AssetViewBase {
@@ -118,7 +120,7 @@ export function toAssetView(
           reminderCount: context.pending.reminderCount ?? 0,
           lastReminderAt: context.pending.lastReminderAt?.toISOString() ?? null,
           nextReminderAt:
-            nextReminderAt({ status: "pending", createdAt: context.pending.createdAt, lastReminderAt: context.pending.lastReminderAt ?? null })?.toISOString() ?? null,
+            nextReminderAt({ status: "pending", createdAt: context.pending.createdAt, lastReminderAt: context.pending.lastReminderAt ?? null, reminderRetryAt: context.pending.reminderRetryAt ?? null })?.toISOString() ?? null,
         }
       : null,
     locationNote: row.locationNote,

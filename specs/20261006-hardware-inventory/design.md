@@ -561,8 +561,9 @@ least 44 px; the filter bar wraps into one column.
   rule affect" preview (no endpoint); bulk actions; remove/replace of an invoice file; any per-card
   deep link on `/devices`. The live quantity breakdown on T3 is a display of the AC-1.3 outcome and is
   kept; say so in review if it is unwanted.
-- **Explicit non-goals respected**: no import screen, no reopen control, no reminders or expiry
-  wording on pending assignments, no signed handover, no external holders (the picker lists Operai
+- **Explicit non-goals respected**: no import screen, no reopen control, no expiry
+  wording on pending assignments (reminders, US-15, were added after approval: see
+  `## Amendment 2026-12-23`), no signed handover, no external holders (the picker lists Operai
   accounts only), no per-category rules, no entity change on an asset (read-only).
 
 ## Gaps found in the spec or the plan
@@ -663,3 +664,185 @@ Where a line here contradicts a gap or open question above, this section wins.
   (link siblings inside the invoice panel after upload; one-click Confirm with a dialog
   only on Decline; confirm dialogs for Lost and Return; holder filter manager-only).
 - **Q7** still open with spec O6 (category list).
+
+## Amendment 2026-12-23
+
+Owner-requested fix round. The original design above stays as approved. This amendment covers **US-14
+(offices)** and **US-15 (reminders)**, added to the spec on 2026-11-18 and built (T50, T52) without design.md
+being extended; the official eval (design fidelity 3) found no flow, state or accessibility plan for them.
+It describes what is **built**, read from `inventory-ui/src` at HEAD (`OfficesPage`, `OfficeFormDialog`,
+`OfficeLabel`, `AssignDialog`, `AssetActions`, `AssetFilterBar`, `AssetsPage`, `AssetDetailPage`,
+`FiscalYearDetailPage`, `HistoryTimeline`, `InventoryShell`, the `strings/` modules). Where the build
+contradicts the spec or `operai-ui/docs/design-system.md` it is listed under **Findings**, not designed
+around. No running app was used. Where this amendment and the original text disagree on offices or
+reminders, this amendment wins; the original "Explicit non-goals" line about reminders is superseded.
+
+### A1. Flows
+
+**F-O1 Manage offices (US-14, AC-14.1, AC-14.6).** Entry: the **Offices** tab of the tool nav
+(`/offices`), rendered only for `asset:manage` holders (`InventoryShell`, `canManageAssets`).
+1. The page loads `GET /offices` (every office, archived included, with `assetCount`) and the caller's
+   entity scope (`useScope`). Table: Name, Entity, Assets held, Status, Actions.
+2. **Add office** (page header action; absent while the scope is loading or empty): `OfficeFormDialog`
+   with Name (text) and Entity (select over the caller's scoped entities; preselected when there is one).
+   Submit -> list reloads, polite line "<name> added."
+3. **Edit** (row button): same dialog; Name and Entity prefilled; only changed fields are sent. A rename or an
+   entity change reloads the list and announces "<name> updated." The entity is information only (the dialog
+   description says so); an office of an entity outside the caller's scope stays editable, its own entity is
+   always among the options.
+4. **Archive** (row button, active office): `ConfirmDialog` "Archive <name>?" -> list reloads, "<name> archived."
+   **Restore** (archived office): `ConfirmDialog` "Restore <name>?" -> "<name> restored."
+5. Exits and errors: `office_name_taken` (409) is a field error on Name, the dialog stays open with what was
+   typed; `office_in_use` (409, archive of an office that still holds assets) shows in the confirm dialog's
+   error slot and the dialog stays open; a 404 (office gone or out of scope) closes the dialog and reloads
+   the list; 422, 503 and network failures are an inline alert in the dialog and keep the input. An office is
+   never deleted (no delete control).
+
+**F-O2 Assign to an office (AC-14.2, AC-14.3, AC-14.4).** Entry: **Assign...** in the asset detail action
+group (`in_stock`, no pending assignment, `asset:manage`).
+1. `AssignDialog` opens on a `RadioGroupField` "Assign to": *Employee* (default) or *Office*. The dialog text
+   changes: "goes to the office you pick straight away: nobody has to confirm it."
+2. *Office* loads `GET /offices` on first choice only (the employee flow makes no extra request) and offers
+   the **non-archived** ones in a native `select` as "<name>, <entity>".
+3. Submit has **no confirmation step** (AC-14.2: immediate). Success: dialog closes, asset is `assigned` and
+   held by the office, polite line "Assigned to <office>.", focus moves to the page heading.
+4. Return, lost and dispose clear the office as they clear a person (the existing confirmations; the return
+   dialog body names the office through `holderName`); repair keeps it. No new control.
+5. Errors: `office_not_found` (archived or removed meanwhile) clears the choice, reloads the options and shows
+   "That office no longer exists or has been archived. Pick another one." with the dialog open;
+   `invalid_transition`, `assignment_pending`, `asset_disposed` and 404 go to the page's guardrail
+   (the asset changed) exactly as for an employee assignment; 503 and network stay inline.
+
+**F-O3 See an office as holder (AC-14.4, AC-14.6).** An office holder is shown by `OfficeLabel` (home icon,
+sr-only "Office: " prefix, the name only, never the office's entity) in the asset list's holder column, the
+detail's *Holder* fact and the fiscal-year table's *Held by* column. The list's filter bar gains **Office**
+(below). The history timeline names the office as it was then (changes `office`, `holder`).
+
+**F-R1 See a pending assignment's reminders (AC-15.3).** On the asset detail, the pending callout reads
+"Awaiting confirmation from <name>, offered <date>, <age>" and, when the server sends reminder facts, a second
+line: "No reminder sent yet. The first goes out automatically on <date>." or "<n> reminder(s) sent, the last on
+<date>. Next automatic reminder: <date>." Read-only users (an accountant) see the callout and the line, not the
+buttons. The history lists each reminder as **Reminder to confirm sent** with a *Reminders sent* change.
+
+**F-R2 Force a reminder (AC-15.2, AC-15.4).** Entry: **Send reminder** in the pending callout (`asset:manage`),
+beside **Cancel assignment**.
+1. One click, no confirmation (nothing on the asset changes; the server refuses a repeat within the hour).
+2. Success: the asset re-renders with the new count, last and next dates; polite line "Reminder sent by email
+   and in Operai."; **focus stays on the button** (it still exists).
+3. `reminder_too_soon` (409): danger banner "A reminder was sent less than an hour ago. Try again in {n} min.",
+   `n` = the server's `retryAfterSeconds` rounded up to whole minutes, minimum 1.
+4. `reminder_not_sent` (502, the notification service did not take it): danger banner "The reminder could not
+   be sent. Nothing was changed: try again later." (AC-15.4: nothing was recorded.)
+5. `assignment_not_pending` (the employee answered meanwhile): banner "This assignment is no longer open." and the asset
+   reloads; 404 reloads silently; 503 and network are an inline banner. Two clicks in one tick send one
+   request (`inFlight` guard).
+The automatic reminders (AC-15.1) have no UI of their own: they arrive as an email and a notification linking
+to My devices, and appear in the history.
+
+### A2. Screens and states
+
+| Screen / element | Loading | Empty | Error | Permission-absent | Other states |
+|---|---|---|---|---|---|
+| **Offices page** (`/offices`) | hidden `role="status"` "Loading offices" + `SkeletonListRows`; a reload keeps the previous table | `StatePanel` "No offices yet / Add an office to assign assets to it." | `ErrorBanner` with Retry (503 uses the "authorization service unavailable" copy); a 403 renders `PermissionDenied` | tab absent from the nav; direct URL renders `PermissionDenied` (UX gate, the server's 403 is the real one) | no entity in scope: `StatePanel` "No entity is in your scope for managing offices. Ask an administrator." and no Add button; **archived office**: row with an *Archived* `StatusBadge` (meaning `voided`), Edit and Restore still offered |
+| **Office form dialog** | submit `aria-busy`, fields disabled | n/a | field error on Name (required, taken), on Entity (required); general alert for 422/503/network | n/a (opened only from the page) | edit of an office whose entity left the caller's scope: that entity is added to the options |
+| **Archive / Restore confirm** | confirm `aria-busy` "Archiving..." | n/a | `office_in_use` and other errors in the dialog's error slot; dialog stays open | n/a | restore uses the positive tone, archive the destructive one |
+| **Assign dialog, Office mode** | select disabled, "Loading offices..." option and hint | no active office: hint "There is no active office. Add one in the Offices tab." and the select has no options | `role="alert"` text with the lookup message (429 with its wait, other) and a Retry button; select disabled | dialog absent from the DOM without `asset:manage` | **archived office in the picker: never offered** (filtered client-side); an office archived after the list loaded gives `office_not_found` (above); submit with nothing chosen: field error "Choose an office." |
+| **Asset list, holder column / Office filter** | the office list is fetched in the background | the filter is **absent** while there is no office | a failed office fetch hides the filter silently, the list is unaffected | any `inventory:access` holder reads offices | the filter lists archived offices too (they still hold history); a `?officeId=` that is not in the list shows the option "Unknown office"; the table caption names the active office filter |
+| **Asset detail, pending callout** | with the asset | no reminder facts from the server: the second line is omitted, buttons unchanged | reminder errors in a danger banner above the action group | accountant: callout and line, no buttons | count 0, count 1 ("1 reminder"), count n; a disposed asset renders no action region |
+| **Fiscal-year table, Held by** | with the table | n/a | n/a | n/a | office holder shown with `OfficeLabel` |
+
+### A3. Component inventory (additions)
+
+Library in use: **`@operai/ui`** (Tailwind token utilities, ADR 20261031-one-styling-dialect-token-utilities).
+
+| Element | Reuse | Note |
+|---|---|---|
+| Offices page frame, header and Add button | `PageHeader` (with `actions`), `Button` primary | |
+| Offices table | in-repo `components/DataTable` adapter over `@operai/ui` `DataTable` | caption, region label, numeric column, row header |
+| Entity and state cells | in-repo `EntityBadge`; `StatusBadge` with `OFFICE_STATE_MEANING` (`active`, `voided`) in `lib/statusMeanings.ts` | one domain-to-meaning map, as the rules require |
+| Add / edit office | in-repo `FormModal` (adapter over `@operai/ui` `FormDialog`) with `Field` | **NEW** `OfficeFormDialog.tsx`: fields differ from every other dialog; composes existing parts only |
+| Archive / restore | in-repo `ConfirmDialog` (adapter over `@operai/ui` `ConfirmDialog`) | |
+| Office holder cell | **NEW** `OfficeLabel.tsx`: `Icon name="home"` + sr-only prefix + name; used in list, detail and fiscal-year table | one 18-line component, no library equivalent |
+| Assign target switch | `RadioGroupField` | |
+| Office picker | `Field` + native `<select>` | see finding P-5 |
+| Office filter | in-repo `AssetFilterBar` select with the "Any office" option | |
+| Loading, empty, error, denied | `SkeletonListRows`, `VisuallyHidden live`, `StatePanel`, `ErrorBanner`, `PermissionDenied` | |
+| Pending callout and reminder line | `Banner tone="info"` with `actions`; line in `text-sm text-soft` | `Banner` info is a polite `role="status"` |
+| Send reminder / Cancel assignment | `Button variant="secondary"` | |
+| Reminder errors | `Banner tone="danger"` (`role="alert"`) | |
+| History labels | `strings.history` entries `assigned_to_office`, `assignment_reminded`; fields `office`, `reminder` | |
+
+Reuse ratio for this amendment: 2 NEW (`OfficeFormDialog`, `OfficeLabel`) against 15 reused.
+
+### A4. Accessibility plan (checked against the built components)
+
+- **Offices table**: `<caption>` "Offices", scroll region labelled "Offices table", name as row header, count
+  column numeric. Row buttons carry an `aria-label` that names the office ("Edit CH - Agno", "Archive
+  CH - Agno", "Restore ..."), so the three identical visible labels are distinguishable out of context.
+- **Status is text first**: the Active / Archived badge has its word; an office holder has the sr-only
+  "Office: " prefix and the icon is decoration, so the cue is never the icon alone.
+- **Dialogs** (`FormDialog`, `ConfirmDialog`): `role="dialog"` / `alertdialog`, `aria-modal`, labelled by the
+  title; first field focused on open (Cancel for confirms); Tab trapped; Escape and backdrop cancel except in
+  flight; closing returns focus to the opener if still in the page. The office form and the confirmations are
+  mounted beside any form, never inside one (ADR 20261118-a-dialog-that-renders-its-own-form-is-mounted-beside-the-form-never-inside-it).
+- **Field errors**: `Field` wires `aria-invalid`, `aria-describedby` and `aria-required`; Name and Entity errors
+  appear under the field; lookup failures in the office picker are `role="alert"`.
+- **Radio group**: a `fieldset` with legend "Assign to", arrow keys move between *Employee* and *Office*;
+  changing it clears the general error.
+- **Announcements**: Offices page and asset page each own one polite status line ("<name> added.", "Assigned
+  to <office>.", "Reminder sent by email and in Operai."); errors are `role="alert"` banners.
+- **Focus after success**: assignment (the Assign trigger disappears) moves focus to the page heading. A
+  reminder moves nothing: the button remains and keeps focus, and while the request runs it is `aria-disabled`
+  and `aria-busy` (still a focus stop).
+- **Keyboard paths**: Offices tab -> Add office -> dialog (Name, Entity, Cancel, Add) -> Enter submits; asset
+  detail -> Assign... -> Office radio (arrow) -> select (type-ahead) -> Assign; Send reminder is a plain button
+  in the callout, before Cancel assignment.
+- **Filter**: the Office filter is a labelled `select` with an explicit "Any office" option; the table
+  caption lists active filters.
+- **Contrast**: reminder line uses `text-soft` (readable text token, not `--muted`); badges and banners use the
+  library's tone text tokens.
+
+### A5. Italian and English copy parity
+
+Every new string exists in `en` and a complete `it: typeof en` (`strings/offices.ts`, `actions.ts` assign and
+pending blocks, `errors.ts`, `history.ts`, `assets.ts`, `nav.ts`), so the compiler enforces parity and
+`strings.test.ts` / `noHardcodedStrings.test.ts` guard it. Notes: the reminder count is pluralised in
+`remindersSent` (English "1 reminder" / "n reminders", Italian "1 promemoria inviato" / "n promemoria inviati": both handle 1); `reminder_too_soon` takes `{n}` minutes in both languages; Italian uses "Uffici" for the tab and "beni"
+for assets on the Offices page.
+
+### A6. Findings (built behaviour that contradicts the spec or the design system)
+
+- **P-1 (copy, Italian)**: `errors.office_in_use` (it) says "asset"; the Offices page and the rest of the
+  Italian UI say "beni" (and the English source says "assets"). Align to "beni".
+- **P-2 (copy, Italian)**: the Offices Italian strings mix the imperative ("Aggiungi ufficio", "Archivia")
+  with the infinitive ("Aggiungere un ufficio...", "Inserire il nome...", "Scegliere..."). The rest of the
+  tool's validation messages should be checked and one register chosen.
+- **P-3 (focus)**: `OfficesPage` never moves focus after Add / Archive / Restore. The reload re-renders the
+  table, so the row button that opened the dialog may no longer exist (a restored or archived row changes its
+  label), and `FormDialog` / `ConfirmDialog` only return focus "if the element is still in the page". The
+  asset page handles this with `focusHeading`; the Offices page should move focus to its heading (or the
+  Add button) when the opener is gone. Not implemented.
+- **P-4 (design system, tone)**: the archive confirmation uses the destructive (danger) tone for a reversible
+  action ("You can restore it later"). `design-system.md` reserves danger for destructive or irreversible
+  actions; the tone should be neutral/primary, as Restore already is.
+- **P-5 (design system, native select)**: the office picker and the entity field are native `<select>`s inside
+  `Field`. The design system allows a `<select>` for a short, fixed list; the office list is neither fixed nor
+  bounded (offices are added and archived in the app, and the option text carries the entity). Acceptable
+  today (three offices at launch); revisit with `Combobox` beyond about 15 offices.
+- **P-6 (announcement)**: the reminder line sits inside a polite `Banner` (`role="status"`) that is also
+  re-rendered when the counts change, and the page status line announces the same send. Screen readers may
+  announce the change twice. Identical consecutive status texts ("Reminder sent...") may also not be
+  re-announced on a second forced reminder. Consider keeping only the page status line and clearing it
+  between sends.
+- **P-7 (information)**: reminder dates are shown as dates only (`formatDate`); the 24-hour first reminder
+  and the one-hour refusal are time-based, so "Next automatic reminder: 24.12.2026" cannot tell today from
+  tomorrow evening. Acceptable against AC-15.3 ("when the next automatic one goes out" is not stated at hour
+  grain); flagged for the owner.
+- **P-8 (spec, AC-14.6)**: the Assign dialog shows the office's **entity** ("CH - Agno, WellD CH") in each
+  option. AC-14.6 forbids the entity in an *asset's own view*, not in a manager's picker, so this does not
+  breach it; recorded so the intent is explicit.
+- **P-9 (scope)**: the **Offices** tab exists for `asset:manage` only, so a hardware accountant who may read
+  offices (AC-14.6) has no screen listing them; they only see names through assets and the filter. Not a
+  defect against the ACs; noted as the UI surface AC-14.6's "read every office" does not have.
+- **P-10 (design.md, original)**: the original G-list, F5 action matrix and the T2 holder row do not mention the
+  office holder or the pending-callout actions; read them with this amendment.

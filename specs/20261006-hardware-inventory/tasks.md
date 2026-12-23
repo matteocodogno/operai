@@ -1,7 +1,7 @@
 ---
 spec: 20261006
 generated: 2026-10-06
-synced: 2026-12-22
+synced: 2026-12-23
 ---
 
 # Tasks: Hardware inventory and depreciation register
@@ -296,3 +296,5 @@ Label in brackets picks the agent: `[backend]`, `[frontend]`, `[devops]`, `[qe]`
   - done when: `bun run typecheck && bun test` pass in `auth`, `notify-api`, `inventory-api`; `pnpm lint && pnpm build && pnpm test` pass in `shell`, `notify-ui`, `inventory-ui`; `cd shell && pnpm e2e` passes; `mise run env:doctor` and `mise run changeset:check` pass; QE, security review and eval verdicts are PASS; then `/wellforge:done 20261006-hardware-inventory` sets the status.
 
 Re-synced 2026-12-22: no task added or reopened. T46 rewritten in the closing-task shape (`all gates green … → done`, refs `all ACs`, deps every other task, touch confined to this spec directory); AC-9.7, its former only ref, stays covered by `all ACs`. T45 ticked: QE's full round at e3f9269f ran its "done when" (the three e2e specs, 6 of 6 pass).
+
+Re-synced 2026-12-23: the spec's 2026-12-23 amendment rewords the non-goal on automatic confirmation so it no longer contradicts US-15; no AC changed, so no task is added, changed or reopened. The fix round after the official eval (AC-15.4 idempotent reminders, TRUNCATE guard, office audit, `exceljs`) serves AC-15.4 and the existing US-14/US-15 tasks T49 and T51, and is recorded in the run trace, not as new tasks.

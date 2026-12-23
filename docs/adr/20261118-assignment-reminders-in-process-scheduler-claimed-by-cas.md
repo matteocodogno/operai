@@ -64,3 +64,38 @@ The suite forbids a cron or a sweep for **derived state** (ADR 20260714-invitati
 - inventory-api runs more than one replica.
 - Reminders need per-person preferences, quiet hours or a stop after N reminders.
 - A second service needs a scheduled action: then extract the claim-tick into a shared pattern.
+
+## Amendment 2026-12-23
+
+**Decided by:** Matteo Codogno (owner), in the fix round after the official eval of specs/20261006-hardware-inventory
+(`eval-report.md`, FAIL 62.4) and security finding L5. Recorded in plan.md § Amendment 2026-12-23, A6 (a). The
+decision above stands: an in-process tick in the owning service, a derived clock, a claim before the push, and an email notice.
+
+**Withdrawn:** the accepted "possible duplicate reminder" of Decision 3, together with the "loses that one reminder
+until the next week" of a process killed after the claim. AC-15.4 says a reminder is never sent twice for the same turn
+and is never recorded as sent when it was not delivered. Both trade-offs broke it.
+
+**Replaced by:**
+
+1. **A turn key.** The turn is `reminderCount + 1`. Every push carries `idempotencyKey: "reminder:<assignmentId>:<turn>"`
+   (ADR 20261117-notify-api-system-routes-protect-against-repeats-by-a-caller-scoped-idempotency-key-…). The key is the
+   same on every retry of a turn, so notify-api answers a repeat 200 and sends nothing. That covers a push that
+   notify-api took but answered after the deadline, and a retry after a failed history write.
+2. **A lease, not the clock.** The claim sets `reminderClaimedAt` with a CAS. The lease lasts a few minutes, longer
+   than the push deadline. `lastReminderAt`, `reminderCount` and the `assignment_reminded` event move together, in one
+   transaction, only after notify-api took the push. If the process dies between the claim and the record, the lease
+   expires and the same turn is retried with the same key.
+3. **A back-off.** After consecutive failures (`reminderFailures`, `reminderRetryAt`), an assignment's next automatic
+   attempt waits about 15 minutes, then 1 hour, then 4 hours, then every 4 hours. A success resets it. Being due is
+   unchanged.
+4. **Forced reminders.** `POST /assignments/{id}/remind` is not blocked by the back-off. It keeps the one-hour cooldown,
+   and a live lease answers 409 `reminder_too_soon`. A forced 502 leaves the back-off as it was.
+
+**Consequences:**
+
+- The "Deploy order" consequence now retries a missing `emails.send` every 4 hours per assignment after the first
+  hour, not every 15 minutes.
+- What remains: a repeat answered by notify-api never re-sends an email that failed on the first call. That turn then
+  reaches the employee in Operai only. This is within AC-15.4, whose boundary is delivery to the notification service
+  (plan R-11).
+- Column names follow migration `20261223100000_reminder_lease_and_backoff`.

@@ -49,6 +49,20 @@ const json = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schem
 const isUniqueViolation = (err: unknown): boolean =>
   typeof err === "object" && err !== null && ((err as { code?: unknown }).code === "P2002" || String((err as { message?: unknown }).message ?? "").includes("office_name_ci_key"));
 
+type OfficeChangeInput = { field: string; from: string | boolean | null; to: string | boolean | null };
+
+/**
+ * One append-only `office_change` row, in the transaction of the office write it describes (Tier 1: the table refuses
+ * UPDATE, DELETE and TRUNCATE). Only the actor's user id is kept: no email, no name.
+ */
+const recordOfficeChange = (
+  tx: Pick<typeof db, "officeChange">,
+  officeId: string,
+  actorUserId: string,
+  action: "created" | "renamed" | "entity_changed" | "archived" | "restored",
+  changes: OfficeChangeInput[],
+) => tx.officeChange.create({ data: { officeId, actorUserId, action, changes } });
+
 const nameTaken = () => conflict("office_name_taken", "An office with this name already exists");
 
 async function viewOf(id: string): Promise<OfficeView> {
@@ -125,7 +139,14 @@ officesRouter.openapi(createRouteDef, async (c) => {
   const { permissions, entity } = c.get("authz");
   if (!assetInScope(body, scopeFor(permissions, "asset", "manage", entity))) throw forbidden("You may not add offices for this entity");
   try {
-    const row = await db.office.create({ data: { name: body.name, entity: body.entity } });
+    const row = await db.$transaction(async (tx) => {
+      const created = await tx.office.create({ data: { name: body.name, entity: body.entity } });
+      await recordOfficeChange(tx, created.id, c.get("userId"), "created", [
+        { field: "name", from: null, to: created.name },
+        { field: "entity", from: null, to: created.entity },
+      ]);
+      return created;
+    });
     return c.json(await viewOf(row.id), 201);
   } catch (err) {
     if (isUniqueViolation(err)) throw nameTaken();
@@ -150,14 +171,26 @@ officesRouter.openapi(patchRoute, async (c) => {
         const held = await tx.asset.count({ where: { holderOfficeId: id } });
         if (held > 0) throw conflict("office_in_use", "This office still holds assets: return or move them first", { assetCount: held });
       }
+      // Diffed against the row as locked, so a concurrent change is never mis-described.
+      const current = await tx.office.findUniqueOrThrow({ where: { id } });
       await tx.office.update({
         where: { id },
         data: {
           ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.entity !== undefined ? { entity: body.entity } : {}),
-          ...(body.archived !== undefined ? { archivedAt: body.archived ? (office.archivedAt ?? new Date()) : null } : {}),
+          ...(body.archived !== undefined ? { archivedAt: body.archived ? (current.archivedAt ?? new Date()) : null } : {}),
         },
       });
+      const actor = c.get("userId");
+      if (body.name !== undefined && body.name !== current.name) {
+        await recordOfficeChange(tx, id, actor, "renamed", [{ field: "name", from: current.name, to: body.name }]);
+      }
+      if (body.entity !== undefined && body.entity !== current.entity) {
+        await recordOfficeChange(tx, id, actor, "entity_changed", [{ field: "entity", from: current.entity, to: body.entity }]);
+      }
+      if (body.archived !== undefined && body.archived !== (current.archivedAt !== null)) {
+        await recordOfficeChange(tx, id, actor, body.archived ? "archived" : "restored", [{ field: "archived", from: !body.archived, to: body.archived }]);
+      }
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw nameTaken();

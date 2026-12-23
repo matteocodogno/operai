@@ -116,6 +116,23 @@ describe("the office list", () => {
     expect((await json(await call("PATCH", `/offices/${office.id}`, { archived: false })))["archived"]).toBe(false);
   });
 
+  it("every office write leaves an append-only office_change row of the same transaction (id of the actor only)", async () => {
+    const office = await json(await call("POST", "/offices", { name: "CH - Chiasso", entity: "welld_ch" }));
+    await call("PATCH", `/offices/${office.id}`, { name: "CH - Mendrisio", entity: "welld_ch", archived: false });
+    await call("PATCH", `/offices/${office.id}`, { archived: true });
+    await call("PATCH", `/offices/${office.id}`, { archived: false });
+    await call("PATCH", `/offices/${office.id}`, { name: "CH - Agno" }); // refused: name taken, nothing recorded
+    const rows = await db.officeChange.findMany({ where: { officeId: office.id }, orderBy: [{ at: "asc" }, { id: "asc" }] });
+    expect(rows.map((r) => r.action).sort()).toEqual(["archived", "created", "renamed", "restored"]);
+    const renamed = rows.find((r) => r.action === "renamed")!;
+    expect(renamed.changes).toEqual([{ field: "name", from: "CH - Chiasso", to: "CH - Mendrisio" }]);
+    expect(rows.every((r) => r.actorUserId === "mgr-1")).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain("@");
+    // A no-op patch records nothing.
+    await call("PATCH", `/offices/${office.id}`, { name: "CH - Mendrisio" });
+    expect(await db.officeChange.count({ where: { officeId: office.id } })).toBe(4);
+  });
+
   it("another entity's office is out of the manager's scope: 403 to create, 404 to change", async () => {
     expect((await call("POST", "/offices", { name: "IT - Roma", entity: "welld_it" })).status).toBe(403);
     expect((await call("PATCH", `/offices/${MILANO}`, { name: "x" })).status).toBe(404);

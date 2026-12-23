@@ -5,7 +5,7 @@ status: in-progress
 rigor: production
 created: 2026-10-06
 approved: 2026-10-06
-amended: 2026-10-06
+amended: 2026-12-23
 ---
 
 # Hardware inventory and depreciation register
@@ -434,7 +434,8 @@ so the register does not show in stock a device that sits on their desk.
 - **Holders without an Operai account.** A device with a contractor or a client stays
   company stock with a note.
 - **Reopening a closed fiscal year.** A late correction is booked in the open year.
-- **Automatic confirmation or expiry of a pending assignment**, and reminders about one.
+- **Automatic confirmation or expiry of a pending assignment.** A pending assignment is
+  reminded (US-15), never confirmed, declined or cancelled by the system.
 - **A signed handover document.** Confirmation is a recorded click, not a signed PDF.
 - **Gain or loss on disposal, tax deductibility and journal entries.** The sale price is
   informational; the accountant books the rest elsewhere.
@@ -465,6 +466,10 @@ so the register does not show in stock a device that sits on their desk.
   accordingly.
 - 2026-11-18, decided by Matteo Codogno (A3): an unanswered assignment is reminded by email
   after 24 hours and then weekly, and a manager can force a reminder (US-15).
+- 2026-12-23, owner-requested fix round after the official eval (FAIL 62.4): the non-goal
+  "reminders about one" contradicted US-15 and now reads that a pending assignment is reminded,
+  never answered by the system. No AC changes; AC-15.4 stands as written and the code is fixed to
+  meet it.
 
 ## Constraints
 
