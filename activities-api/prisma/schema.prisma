@@ -105,6 +105,10 @@ model Activity {
   meetingCancelled  Boolean      @default(false)
   /// US-9: crm only (CHECK activity_details_visibility_crm_only); chosen and changed by the author.
   detailsVisibility DetailsVisibility @default(everyone)
+  /// specs/20261221-service-desk AC-6.6: the external mark of a ticket, the id of the desk guest who owns it (an opaque
+  /// string; the guest's identity lives only in projects-api). Projects tasks only (CHECK activity_ticket_shape), set at
+  /// creation and never changed (trigger activity_ticket_mark_immutable).
+  ticketGuestId     String?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
@@ -123,6 +127,7 @@ model Activity {
   @@index([dealId])
   @@index([assigneeUserId, completedAt])
   @@index([dueDate])
+  // The partial index activity_ticket_list ("hostId", "createdAt" DESC WHERE "ticketGuestId" IS NOT NULL) is in the migration.
   @@map("activity")
 }
 

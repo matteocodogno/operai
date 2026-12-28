@@ -11,6 +11,7 @@
 import { selectStrings } from '@operai/ui'
 import { badges } from './strings/badges'
 import { common } from './strings/common'
+import { desk } from './strings/desk'
 import { nav } from './strings/nav'
 import { people } from './strings/people'
 import { project } from './strings/project'
@@ -25,6 +26,7 @@ import { terms } from './strings/terms'
 export const en = {
   badges: badges.en,
   common: common.en,
+  desk: desk.en,
   nav: nav.en,
   people: people.en,
   project: project.en,
@@ -40,6 +42,7 @@ export const en = {
 export const it: typeof en = {
   badges: badges.it,
   common: common.it,
+  desk: desk.it,
   nav: nav.it,
   people: people.it,
   project: project.it,

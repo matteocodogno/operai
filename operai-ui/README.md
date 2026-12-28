@@ -150,7 +150,7 @@ descriptions with images and attachments, ADR 20261113-task-description-files-in
 ## Board (`@operai/ui/board`)
 
 `Board` (cards in lanes, moved by dragging; design-system.md § Board) needs `@dnd-kit/core`, so it ships from its own
-entry, like the rich text, and the main `@operai/ui` stays dependency-free. Its classes (`.board*`) are in
+entry, like the rich text, and the main `@operai/ui` stays dependency-free. Its classes (`.board*`, `.board-bounded` included) are in
 `tokens.css`, so the shell must be live with them before a remote shows a board. An app that uses it:
 
 1. installs `@dnd-kit/core` at the version this library's devDependencies pin, exactly;
@@ -162,7 +162,7 @@ entry, like the rich text, and the main `@operai/ui` stays dependency-free. Its 
    `"@dnd-kit/*": ["./node_modules/@dnd-kit/*"]`.
 
 Tests in jsdom call `stubLayoutForBoard()` (same entry) before a keyboard drag: jsdom lays nothing out. Today's
-consumers: crm-ui (the pipeline) and projects-ui (the tasks of a project, My tasks).
+consumers: crm-ui (the pipeline) and projects-ui (the tasks of a project, `bounded`; My tasks).
 
 ## Versioning
 

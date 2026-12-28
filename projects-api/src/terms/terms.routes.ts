@@ -22,18 +22,25 @@ import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { PROJECT_MANAGE, assertCanManage, authorized, requireCapability } from "../auth/guards";
 import type { AuthzVariables } from "../auth/authz.middleware";
 import { db } from "../lib/db";
-import { assertVersion, casMiss, commonErrors, etag, fromDateOnly, IdParams, requireIfMatch, versionConflict } from "../lib/http";
+import {
+  assertVersion,
+  casMiss,
+  commonErrors,
+  etag,
+  fromDateOnly,
+  IdParams,
+  isUniqueViolation,
+  requireIfMatch,
+  versionConflict,
+} from "../lib/http";
 import { ProblemError, conflict, notFound, unprocessable, validationHook } from "../lib/problem";
 import { TermsSchema, type ProjectType } from "../projects/projects.schemas";
-import { assertProjectOpen, assertTakesTerms, termsCreateData } from "./create";
+import { lockProjectOpen } from "../projects/projectState";
+import { assertTakesTerms, termsCreateData } from "./create";
 import { CreateTermsSchema, UpdateTermsSchema } from "./terms.schemas";
 import { parseTerms, positionRows, termColumns, toTermsView, validationFailed, type Terms } from "./terms";
 
 const termsInclude = { positions: { orderBy: { position: "asc" } } } as const;
-
-/** Postgres' unique index on `project_terms.projectId` refused a second terms row for the project. */
-const isUniqueViolation = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
 
 const termsExist = () => conflict("terms_exist", "This project already has terms: edit them instead");
 
@@ -143,10 +150,7 @@ termsRouter.openapi(createTermsRoute, async (c) => {
       // The checks above read the project without a lock. Re-read its state under a row lock, so a
       // close or cancel that committed meanwhile refuses the terms, and one that comes later waits
       // for this insert (a closed project takes none).
-      const [locked] = await tx.$queryRaw<{ state: string }[]>`
-        SELECT "state"::text AS "state" FROM "project" WHERE "id" = ${id} FOR UPDATE`;
-      if (!locked) throw notFound("Project not found");
-      assertProjectOpen(locked.state);
+      await lockProjectOpen(tx, id, "new terms");
       return tx.projectTerms.create({
         data: {
           projectId: id,
@@ -156,6 +160,7 @@ termsRouter.openapi(createTermsRoute, async (c) => {
       });
     })
     .catch((error: unknown) => {
+      // The unique index on `project_terms.projectId` refused a second terms row for the project.
       throw isUniqueViolation(error) ? termsExist() : error;
     });
   c.header("ETag", etag(row.version));

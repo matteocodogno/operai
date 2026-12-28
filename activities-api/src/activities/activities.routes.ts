@@ -87,6 +87,8 @@ const CreateActivitySchema = z
     blockedByIds: BlockedByIdsSchema.optional(),
     participantIds: ParticipantIdsSchema.optional(),
     detailsVisibility: DetailsVisibilitySchema.optional(),
+    /** Opens a TICKET: a project task owned by a guest of the project's desk (specs/20261221-service-desk AC-6.5). Only here, never on an edit (AC-6.6). */
+    ticketOwnerGuestId: z.string().min(1).max(64).refine(noNul, NUL_MESSAGE).optional(),
   })
   .strict();
 
@@ -123,6 +125,8 @@ const ListActivitiesQuery = z.object({
   // `type=task&open=true`: the open tasks a task may be blocked by (US-6 picker).
   type: TypeSchema.optional(),
   open: z.enum(["true"]).optional(),
+  /** `ticket=only`: the project's tickets only (specs/20261221-service-desk AC-6.2). */
+  ticket: z.enum(["only"]).optional(),
   ...pageQuery(),
 });
 
@@ -322,7 +326,7 @@ async function listByIds(c: Caller, session: HostSession, ids: readonly string[]
     const entity = session.entity(hostOf(session, row), row.hostId);
     return entity?.state === "open";
   });
-  return { items: await toViews(c, readable, session), total: readable.length, page: 1, pageSize: MAX_IDS };
+  return { items: await toViews(c, readable, session, { ticketOwner: "id_and_state" }), total: readable.length, page: 1, pageSize: MAX_IDS };
 }
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
@@ -401,14 +405,18 @@ export const activitiesRouter = new OpenAPIHono<{ Variables: JwtVariables }>({
 });
 
 activitiesRouter.openapi(listRoute, async (c) => {
-  const { companyId, contactId, dealId, projectId, ids, type, open, page, pageSize } = c.req.valid("query");
+  const { companyId, contactId, dealId, projectId, ids, type, open, ticket, page, pageSize } = c.req.valid("query");
   const given = { companyId, contactId, dealId, projectId, ids };
   const filters = Object.entries(given).filter(([, v]) => v !== undefined && v !== "");
   if (filters.length !== 1) {
     throw unprocessable("Give exactly one of companyId, contactId, dealId, projectId or ids", { field: "companyId" });
   }
   const session = new HostSession(authorizationOf(c));
-  const extra: Prisma.ActivityWhereInput = { ...(type ? { type } : {}), ...(open ? { completedAt: null } : {}) };
+  const extra: Prisma.ActivityWhereInput = {
+    ...(type ? { type } : {}),
+    ...(open ? { completedAt: null } : {}),
+    ...(ticket === "only" ? { ticketGuestId: { not: null } } : {}),
+  };
   if (ids) return c.json(await listByIds(c, session, parseIds(ids), extra), 200);
 
   let target: Prisma.ActivityWhereInput;
@@ -474,6 +482,11 @@ activitiesRouter.openapi(createActivityRoute, async (c) => {
   if (!isTask && body.description != null) throw taskFieldsOnNonTask("description");
   assertRefsApply(host, body.contactId, body.dealId);
   assertDetailsVisibilityApplies(host, body.detailsVisibility);
+  // A ticket is a PROJECT task: refused before any host call for a CRM activity and for anything that is not a task.
+  const ticketGuestId = body.ticketOwnerGuestId;
+  if (ticketGuestId !== undefined && !(field === "projectId" && isTask)) {
+    throw unprocessable("A ticket is a task of a project", { field: "ticketOwnerGuestId" }, "field_not_allowed");
+  }
   const description = isTask ? (taskDescriptionOf(body) ?? null) : null;
   // A new task has no files yet: its description cannot show an image.
   if (description) await assertImagesOf(null, imageIdsOf(description));
@@ -481,12 +494,21 @@ activitiesRouter.openapi(createActivityRoute, async (c) => {
   await session.load(host, [hostId], {
     contact: body.contactId ? [body.contactId] : [],
     deal: body.dealId ? [body.dealId] : [],
+    guest: ticketGuestId !== undefined ? [ticketGuestId] : [],
   });
   const entity = session.open(host, hostId);
   if (!mayCreate(entity)) throw createRefused();
   if (!entity.writable) throw hostReadOnly();
 
   assertRefs(session, hostId, body.contactId, body.dealId);
+  // AC-6.5, R-N1: the host's word on the guest UNDER THIS PROJECT. Removed, erased and no answer at all refuse alike, and the
+  // refusal says nothing of the guest. Asked after the caller's right to create, so a non-creator learns nothing about a guest.
+  if (ticketGuestId !== undefined) {
+    const item = session.relatedOf("guest", ticketGuestId, hostId);
+    if (item?.type !== "guest" || item.guest.state !== "listed") {
+      throw unprocessable("That guest is not on this project's service desk", { field: "ticketOwnerGuestId" }, "guest_not_on_desk");
+    }
+  }
   const blockerIds = isTask
     ? await assertBlockers({ hostApp: host.app, hostType: host.entityType, hostId }, null, body.blockedByIds ?? [])
     : [];
@@ -513,6 +535,7 @@ activitiesRouter.openapi(createActivityRoute, async (c) => {
         contactId: body.contactId ?? null,
         dealId: body.dealId ?? null,
         authorUserId: userId,
+        ticketGuestId: ticketGuestId ?? null,
         detailsVisibility: body.detailsVisibility ?? "everyone",
         dueDate: isTask ? (fromDateOnly(body.dueDate) ?? null) : null,
         assigneeUserId,

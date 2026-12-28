@@ -14,7 +14,7 @@
  *     learns nothing by asking.
  */
 
-import { hostRegistry, type ActivityHost, type HostApp, type HostEntity, type HostRegistry, type HostRelated, type RelatedType } from "../hosts/registry";
+import { hostRegistry, relatedKey, type ActivityHost, type HostApp, type HostEntity, type HostRegistry, type HostRelated, type RelatedType } from "../hosts/registry";
 import { resolve } from "../hosts/client";
 import { ProblemError, notFound } from "../lib/problem";
 
@@ -33,7 +33,6 @@ export const hostUnavailable = (): ProblemError =>
 export type RelatedIds = Readonly<Partial<Record<RelatedType, Iterable<string>>>>;
 
 const entityKey = (host: ActivityHost, id: string) => `${host.app}/${host.entityType}/${id}`;
-const relatedKey = (type: RelatedType, id: string) => `${type}/${id}`;
 
 /** Why the last `load` of a session threw, and for which host: what a list that mixes hosts needs to leave that one out. */
 export interface HostFailure {
@@ -46,7 +45,7 @@ export class HostSession {
   lastFailure: HostFailure | undefined;
   private readonly entities = new Map<string, HostEntity>();
   private readonly related = new Map<string, HostRelated>();
-  /** Related ids already asked about (found or not): never asked twice in one request. */
+  /** Related ids already asked about (found or not), per `type/parentId/id` (R-N1): never asked twice under the same parent in one request. */
   private readonly askedRelated = new Set<string>();
   private readonly notReader = new Set<string>();
   /** Hosts that have answered "reader" at least once in this request. */
@@ -74,7 +73,9 @@ export class HostSession {
     const newRelated: Partial<Record<RelatedType, string[]>> = {};
     let asksRelated = false;
     for (const type of host.relatedTypes) {
-      const list = [...new Set(related[type] ?? [])].filter((id) => !this.askedRelated.has(relatedKey(type, id)));
+      // Asked per parent (R-N1): a guest asked under project A is still to be asked under project B. For the CRM a contact or deal is
+      // asked with its own company, so nothing observable changes.
+      const list = [...new Set(related[type] ?? [])].filter((id) => wanted.some((parent) => !this.askedRelated.has(relatedKey(type, parent, id))));
       if (list.length > 0) {
         newRelated[type] = list;
         asksRelated = true;
@@ -97,9 +98,10 @@ export class HostSession {
     this.answered.add(host.app);
     this.salesTeam.set(host.app, (this.salesTeam.get(host.app) ?? true) && result.salesTeam);
     for (const [id, entity] of result.entities) this.entities.set(entityKey(host, id), entity);
-    for (const item of result.related) this.related.set(relatedKey(item.type, item.id), item);
+    for (const item of result.related) this.related.set(relatedKey(item.type, item.parentId, item.id), item);
+    // The call asked every id of `ask` as a parent of every related id it carried.
     for (const [type, list] of Object.entries(newRelated) as Array<[RelatedType, string[]]>) {
-      for (const id of list) this.askedRelated.add(relatedKey(type, id));
+      for (const id of list) for (const parent of ask) this.askedRelated.add(relatedKey(type, parent, id));
     }
   }
 
@@ -119,9 +121,8 @@ export class HostSession {
     return entity;
   }
 
-  /** A contact or deal the host found under `parentId`, or undefined. */
+  /** A contact or deal the host found under `parentId` (a company), or a guest under `parentId` (a project); undefined when it did not. */
   relatedOf(type: RelatedType, id: string, parentId: string): HostRelated | undefined {
-    const item = this.related.get(relatedKey(type, id));
-    return item && item.parentId === parentId ? item : undefined;
+    return this.related.get(relatedKey(type, parentId, id));
   }
 }

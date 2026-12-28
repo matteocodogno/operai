@@ -10,11 +10,13 @@ import { newMeetingHref, scheduleMeetingHref, scheduledMeetingsOf, useCanStartMe
 import { mayRecordOnTask, recordHoursPropsOf } from '../lib/recordHours'
 import { openTaskFile, taskFileUrlResolver } from '../lib/taskFiles'
 import { moveTask, staleTaskFlags } from '../lib/taskMoves'
+import type { TaskLane } from '../lib/taskMoves'
 import { strings } from '../strings'
 import { Saved } from './LoadState'
 import RecordHoursAction from './RecordHoursAction'
 import ScheduledMeetingLine from './ScheduledMeetingLine'
-import { TASK_STATE_MEANING, refName, taskState, taskStatus } from './TaskModel'
+import { TicketBadge } from './Badges'
+import { TASK_STATE_MEANING, isTicket, refName, taskState, taskStatus, ticketOwnerLabel } from './TaskModel'
 import type { TaskBoardMode } from './TaskModel'
 
 /**
@@ -70,8 +72,8 @@ export default function TaskDrawer({
   notice: string | null
   onDismissNotice: () => void
   onClose: () => void
-  /** A write succeeded: confirm it here and read the lists again (the board's job). */
-  onWritten: (message: string) => void
+  /** A move was accepted (Start, Stop, Mark done, Mark not done): confirm it here; the board reveals the card in `movedTo` and reads its lists again. */
+  onWritten: (message: string, movedTo: TaskLane) => void
   /** The task was deleted: close the drawer, confirm on the board, read the lists again. */
   onDeleted: (message: string) => void
   /** A refusal means the flags are stale: read the lists again. */
@@ -112,7 +114,7 @@ export default function TaskDrawer({
     moveTask(task, lane).then(
       (message) => {
         setRunning(null)
-        onWritten(message)
+        onWritten(message, lane)
       },
       (failure: unknown) => {
         setRunning(null)
@@ -146,6 +148,15 @@ export default function TaskDrawer({
 
   /** The task's facts, one labelled row each. */
   const facts: { id: string; term: string; value: ReactNode }[] = []
+  // A ticket's owner is what makes it a ticket: the first row (design S8). Its email is shown as text only, never as a link.
+  if (isTicket(task)) {
+    const owner = ticketOwnerLabel(task.ticket)
+    facts.push({
+      id: 'ticketOwner',
+      term: strings.tasks.ticket.owner,
+      value: owner.known ? owner.text : <span className="text-soft">{owner.text}</span>,
+    })
+  }
   if (mode === 'my' && task.kind === 'pre_sales') {
     facts.push({ id: 'company', term: d.company, value: task.company?.name ?? my.unknownCompany })
     if (task.deal)
@@ -204,6 +215,7 @@ export default function TaskDrawer({
     <Drawer title={task.subject} onClose={onClose} closeLabel={d.close} testIdPrefix="task-drawer">
       <div className="flex flex-col gap-5" data-testid={`${prefix}-details`}>
         <div className="flex flex-wrap items-center gap-2">
+          {isTicket(task) && <TicketBadge testId={`${prefix}-ticket`} />}
           {task.kind === 'pre_sales' && <Badge tone="neutral">{my.preSales}</Badge>}
           <StatusBadge status={TASK_STATE_MEANING[state]}>{strings.tasks.state[state]}</StatusBadge>
         </div>

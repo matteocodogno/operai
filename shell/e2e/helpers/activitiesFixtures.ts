@@ -326,6 +326,11 @@ export async function createCallViaApi(
   return mustCall<TaskRow>(ACTIVITIES_API_URL, session, 'POST', '/activities', { type: 'call', ...input })
 }
 
+/** Starts a task (it is in progress, in the Tasks card's middle lane): the setup's way to fill that lane (specs/20261221-service-desk T14). */
+export function startTaskViaApi(session: SeededSession, id: string): Promise<ApiResult<TaskRow & Json>> {
+  return apiCall(ACTIVITIES_API_URL, session, 'POST', `/activities/${encodeURIComponent(id)}/start`)
+}
+
 export function completeTaskViaApi(session: SeededSession, id: string): Promise<ApiResult<TaskRow & Json>> {
   return apiCall(ACTIVITIES_API_URL, session, 'POST', `/activities/${encodeURIComponent(id)}/complete`)
 }

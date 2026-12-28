@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseAllowedDomains } from "../desk/allowedDomains";
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 //
@@ -61,6 +62,21 @@ const envSchema = z
     // system credential. Optional so the service starts without it; unset, every /system/*
     // request is a 401 (fail closed). tools/env-doctor lists it as required in production.
     SERVICE_AUDIENCE: z.string().min(1, "SERVICE_AUDIENCE must not be empty").optional(),
+    // ─── The domains of Operai's own people (specs/20261221-service-desk R-B3, AC-2.2) ─────────────────────────────
+    // Auth's `ALLOWED_SIGNUP_DOMAINS`, byte for byte (env-doctor compares them): an address on one of them is refused on a
+    // service desk's list, because that person signs in to Operai and is not a guest. Required: without it nothing would
+    // stop a colleague being listed as a guest. Not a secret, but the parser's message never echoes the value.
+    ALLOWED_SIGNUP_DOMAINS: z
+      .string({ error: "ALLOWED_SIGNUP_DOMAINS is required" })
+      .min(1, "ALLOWED_SIGNUP_DOMAINS is required")
+      .transform((raw, ctx) => {
+        try {
+          return parseAllowedDomains(raw);
+        } catch (error) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: error instanceof Error ? error.message : "is malformed" });
+          return z.NEVER;
+        }
+      }),
   })
   .superRefine((val, ctx) => {
     if (val.SERVICE_AUDIENCE !== undefined && val.SERVICE_AUDIENCE === val.AUTH_AUDIENCE) {
