@@ -9,7 +9,10 @@ import {
   ATTACHABLE_TEAMS_CALLER_LIMIT,
   attachableTeamsLimiter,
   createSlidingWindowRateLimiter,
+  GUEST_WRITES_AT_ONCE,
+  resetGuestWriteLimiters,
   resetTeamLimiters,
+  takeGuestWritePlace,
   TEAM_READ_PERSON_LIMIT,
   TEAM_READ_SERVICE_LIMIT,
   TEAM_READ_WINDOW_MS,
@@ -75,6 +78,32 @@ describe("createSlidingWindowRateLimiter", () => {
     expect(limiter.consume("a").allowed).toBe(false);
     t = 1001;
     expect(limiter.consume("a").allowed).toBe(true);
+  });
+});
+
+// specs/20261221-service-desk-portal T12, R-B6: one write may be worth several places.
+describe("an attempt with a cost", () => {
+  it("is admitted only when all of it fits, and a refused one records none of it", () => {
+    const limiter = createSlidingWindowRateLimiter({ limit: 10, windowMs: 1000 });
+    expect(limiter.consume("a", 0, 7).allowed).toBe(true);
+    expect(limiter.consume("a", 100, 4).allowed).toBe(false);
+    expect(limiter.peek("a", 100, 3).allowed).toBe(true);
+    expect(limiter.consume("a", 100, 3).allowed).toBe(true);
+    expect(limiter.consume("a", 101).allowed).toBe(false);
+  });
+
+  it("waits until enough of the oldest have left for all of it", () => {
+    const limiter = createSlidingWindowRateLimiter({ limit: 3, windowMs: 1000 });
+    for (const at of [0, 100, 200]) limiter.consume("a", at);
+    expect(limiter.peek("a", 300).retryAfterMs).toBe(700);
+    expect(limiter.peek("a", 300, 2).retryAfterMs).toBe(800);
+    expect(limiter.peek("a", 300, 3).retryAfterMs).toBe(900);
+    expect(limiter.peek("a", 1100, 2).allowed).toBe(true);
+  });
+
+  it("that can never fit says the whole window", () => {
+    const limiter = createSlidingWindowRateLimiter({ limit: 2, windowMs: 1000 });
+    expect(limiter.consume("a", 0, 3)).toEqual({ allowed: false, retryAfterMs: 1000 });
   });
 });
 
@@ -194,5 +223,30 @@ describe("the team windows (D13, D15)", () => {
     for (let i = 0; i < 121; i++) admitTeamRead("ada");
     resetTeamLimiters();
     expect(admitTeamRead("ada").admitted).toBe(true);
+  });
+});
+
+describe("a guest's writes at the same time (specs/20261221-service-desk-portal R-S1)", () => {
+  beforeEach(resetGuestWriteLimiters);
+  const take = (guest: string, n: number) => Array.from({ length: n }, () => takeGuestWritePlace(guest));
+
+  it("has 3 places per guest and no more", () => {
+    expect(GUEST_WRITES_AT_ONCE).toBe(3);
+    const taken = take("tess", 4);
+    expect(taken.map((place) => place !== null)).toEqual([true, true, true, false]);
+    expect(takeGuestWritePlace("ugo")).not.toBeNull();
+  });
+
+  it("frees one place for each one given back, once however often it is given back", () => {
+    const [first] = take("tess", 3);
+    first!();
+    first!();
+    expect(take("tess", 2).map((place) => place !== null)).toEqual([true, false]);
+  });
+
+  it("forgets every place on reset", () => {
+    take("tess", 3);
+    resetGuestWriteLimiters();
+    expect(takeGuestWritePlace("tess")).not.toBeNull();
   });
 });

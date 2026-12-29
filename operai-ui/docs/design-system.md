@@ -3,8 +3,11 @@
 The suite's shared visual and interaction rules. They are implemented once, in
 `@operai/ui` (this package, ADR 20261031-shared-ui-library-consumed-as-source):
 
-- **tokens and component classes**: `src/styles/tokens.css`, which the shell
-  loads and every remote receives as `shell/tokens.css` (ADR 20260709-suite-frontend-module-federation);
+- **tokens and component classes**: `src/styles/tokens.core.css`. The shell loads
+  it through `src/styles/tokens.css` (the Google Fonts `@import`, then that file,
+  nothing else), and every remote receives it as `shell/tokens.css`
+  (ADR 20260709-suite-frontend-module-federation). A page that may not call Google
+  imports `@operai/ui/tokens.core.css` and serves the fonts itself;
 - **React components**: `src/components/`, exported from `src/index.ts`;
 - **showcase**: Storybook (`mise run ui:storybook`), every story in both themes
   and checked for accessibility.
@@ -36,8 +39,8 @@ Three layers, each with one job:
 
 | Layer | Where | What goes there |
 |---|---|---|
-| **Tokens** | `tokens.css`, `:root` + light-theme blocks | every colour and font, as a CSS custom property (`--soft`, `--acc`, `--mono`) |
-| **Component classes** | `tokens.css`, `@layer components` | a library component's own look (`.btn`, `.card`, `.badge-success`, `.dialog`) |
+| **Tokens** | `tokens.core.css`, `:root` + light-theme blocks | every colour and font, as a CSS custom property (`--soft`, `--acc`, `--mono`) |
+| **Component classes** | `tokens.core.css`, `@layer components` | a library component's own look (`.btn`, `.card`, `.badge-success`, `.dialog`) |
 | **Utilities** | app code (`className`) | layout, spacing, type size, and token colours for page composition |
 
 Rules:
@@ -48,7 +51,7 @@ Rules:
   does not exist (`text-gray-500` generates nothing), so only tokens are colours.
 - **Never `var(--…)` in TypeScript, never a colour value inline, never an arbitrary colour
   class** (`text-[#b47fff]`, `bg-[rgba(…)]`). A missing colour becomes a token in
-  `tokens.css` (plain property + light-theme value + one `@theme inline` line). Lint enforces
+  `tokens.core.css` (plain property + light-theme value + one `@theme inline` line). Lint enforces
   this in every app (`operai-ui/eslint/design-tokens.ts`).
 - **A domain value that picks a colour maps to complete class strings**:
   `{ approved: 'text-grn bg-grn/10' }`, never `{ approved: 'var(--grn)' }` and never
@@ -56,7 +59,7 @@ Rules:
 - **Inline `style` is for runtime values only**: a computed width, a position, a transform.
 - **Router active states are classes**: `activeProps={{ className: 'text-acc border-acc' }}`
   with the inactive colours in `inactiveProps`, so the two never compete.
-- **The colour scheme follows the theme** (`color-scheme` in `tokens.css`); never set
+- **The colour scheme follows the theme** (`color-scheme` in `tokens.core.css`); never set
   `colorScheme` on an element.
 
 Utilities read the custom properties directly (`@theme inline`): `.text-soft` is
@@ -64,7 +67,7 @@ Utilities read the custom properties directly (`@theme inline`): `.text-soft` is
 
 ## Tokens
 
-Colours, fonts and the light theme are defined in `tokens.css`. Components and
+Colours, fonts and the light theme are defined in `tokens.core.css`. Components and
 pages use the Tailwind utilities generated from them (`text-text`, `bg-ink-mid`,
 see § Styling); only the library's component classes read the custom properties
 directly. Never write a hex value in a component.
@@ -277,6 +280,24 @@ open nothing behind it can be pressed.
 Never use `window.confirm()` or `window.alert()` (INC-18). The app owns the open
 state: mount the dialog to open it, unmount it to close.
 
+## A record's files — `AttachmentList`, `RichTextFilesField`
+
+`AttachmentList` shows each file's name, its size and, for whoever may, a remove
+button. Two optional members of an item:
+
+- `note`: a few words about that file, after its size ("From a guest"). The
+  app's copy. It is text in the row, not a badge or a colour;
+- `removable: false`: no remove button on that file, whatever `onRemove`. The
+  button is absent, not disabled. A `DeferredFile` takes it too, and
+  `RichTextFilesField` passes it to its list.
+
+This hides a button; it is not an access check. The server refuses by itself.
+
+`RichTextEditor` and `RichTextFilesField` take `injectStyles`. Absent, the editor
+adds its own `<style>` element, as it always has. A page whose content policy
+refuses inline styles passes `false` and ships the editor's rules in its own
+sheet.
+
 ## Menus — `Menu`
 
 A button that opens a short list of actions or links (the header's logo and
@@ -286,11 +307,14 @@ trigger; Tab, a click outside or choosing an item closes it. An action is a
 `MenuItem`; a link is the router's `<Link role="menuitem" className="menu-item">`.
 `header` holds context that is not an item (who is signed in; a second line in
 `.menu-header-secondary`). Not for choosing a value (a `select`, `Combobox`) or
-for moving between a tool's pages (`TabNav`).
+for moving between a tool's pages (`TabNav`). A list too tall for the window
+opens on the side of the trigger with more room, is limited to it and scrolls
+inside; the focused item is scrolled into view. A list that fits is never
+limited.
 
 ## Forms — `Field`
 
-`input`, `select` and `textarea` get their base look from `tokens.css` with no
+`input`, `select` and `textarea` get their base look from `tokens.core.css` with no
 class. Wrap each control in `Field`, which wires label, hint and error:
 
 ```tsx
@@ -315,7 +339,7 @@ class. Wrap each control in `Field`, which wires label, hint and error:
 
 **Sizes (INC-17).** A control inside a `Field` is the form size (14px, 6×10px
 padding); a bare control (a toolbar filter, an input in a dense table row) is
-compact (12px). Both come from `tokens.css`: never restyle a control's padding,
+compact (12px). Both come from `tokens.core.css`: never restyle a control's padding,
 font size or background per app.
 
 **Amounts and dates (INC-17).** `MoneyInput` for an amount: a text field with
@@ -362,7 +386,7 @@ with 30px of right padding reserved for it (unlayered rule: padding utilities
 do not move it). An inline `background:` shorthand erases the chevron — set
 `backgroundColor` — and never add a chevron icon of your own.
 
-A checkbox or radio is a 16px control drawn by `tokens.css`: outlined when
+A checkbox or radio is a 16px control drawn by `tokens.core.css`: outlined when
 empty, filled with the solid accent and a white mark when checked (a dash when
 indeterminate). Use the plain `<input type="checkbox">` with a `<label>`.
 
@@ -515,7 +539,9 @@ Cards in lanes, moved between lanes by dragging: the CRM pipeline (a lane per st
 person (Open, In progress, Done). Not for a list that is only read: that is `ListRows` or `DataTable`.
 
 - The board reports a drop (`onMove`) and moves nothing itself; the app writes, then re-renders the card in its new
-  lane, and shows the server's refusal as it would for a button.
+  lane, and shows the server's refusal as it would for a button. `onMove` also says how the card was dropped
+  (`'pointer'` or `'keyboard'`), so an app that brings the moved card into view after its write can focus it after a
+  keyboard drop.
 - Who may move what is the app's rule, given as `canDrag` (the card) and `canDrop` (the lane); a refused lane is dimmed
   while dragging and cannot be dropped on. Every move must also be possible without dragging (a button in the card's
   detail), so the board is never the only way.
@@ -523,7 +549,13 @@ person (Open, In progress, Done). Not for a list that is only read: that is `Lis
   actions; the card itself holds only what tells cards apart (title, owner, date, one state badge), never buttons.
   A card that must be a link (open in a new tab) is drawn by the app through `staticCard`.
 - Keyboard: Space picks up, ←/→ jump a lane, Space drops, Escape cancels; every step is announced in the app's words
-  (`copy`). A narrow screen scrolls the board sideways, never the page.
+  (`copy`). A narrow screen scrolls the board sideways, never the page; on a bounded board, Tab to a card scrolls its
+  list to it.
+- **Bounded** (`bounded`), for a board with page sections below it: each lane's card list is at most the board's bound
+  (`.board-bounded` in tokens.core.css; the value the feature's design states) and scrolls, while the lane's title, count,
+  header and footer stay in view outside it; lanes still stretch to the tallest one, so a card drops anywhere in a lane,
+  and no list scrolls during a drag. Without it lanes grow with their cards (the CRM pipeline, My tasks). An app never
+  puts a board in a fixed-height box of its own: the page scrolls past a board, a lane scrolls its cards.
 - It needs `@dnd-kit/core`, so it ships from its own entry (README § Board); tests in jsdom call `stubLayoutForBoard()`.
 
 ## Icons — `Icon` (INC-31)
@@ -591,7 +623,7 @@ Never format a date, an amount or a number by hand, and never with
 - A page or state that replaces the content takes focus on its heading through
   the library: `PageHeader focusableHeading`, `StatePanel focusOnMount`,
   `useFocusOnMount` — not a hand-written `tabIndex={-1}` + effect.
-- Focus is always visible: `tokens.css` draws a 2px `--focus-ring` outline on every
+- Focus is always visible: `tokens.core.css` draws a 2px `--focus-ring` outline on every
   keyboard-focused element (text fields show focus with their accent border instead).
   Do not remove it; a component that draws its own indicator replaces it with
   `focus-visible:outline-none` plus a visible `focus-visible:ring-*` of at least 3:1, never a

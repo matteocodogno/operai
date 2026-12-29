@@ -121,6 +121,12 @@ import { defineConfig, devices } from '@playwright/test'
  * remotes). See the R1/T2 run trace and docs/adr/0006 for the underlying MF
  * mechanism this config exercises for real, end-to-end.
  *
+ * The guests' portal journeys (desk-portal.spec.ts, and the contact journey of service-desk.spec.ts, specs/20261221-service-desk-portal)
+ * also need: crm-api, projects-api (with `ENABLE_TEST_AUTH=true`, `DESK_PORTAL_URL=http://localhost:5190`, `DESK_CODE_PEPPER` and
+ * a service client holding `crm.contacts.read emails.send desk-tickets.write`), activities-api with its bucket, notify-api, and
+ * the portal itself on 5190 (`E2E_DESK_PORTAL_URL`). This config builds and previews the portal when nothing answers there; a
+ * portal dev server already on that port (`mise run dev`) is reused and fails the content-policy test: stop it first.
+ *
  * Port assignment (resolves the T9 dev-port-collision note this file used to
  * carry — see git history, this file previously served the shell on 5174):
  *   - shell   → 5173  (a TRUSTED origin in `auth`'s committed ALLOWED_ORIGINS
@@ -224,6 +230,11 @@ const socialApiUrl =
 // ALLOWED_ORIGINS. E2E_SHELL_PORT only exists for a machine where 5173 is
 // already taken by an unrelated dev server (the services under test must then
 // be started with that origin in their own ALLOWED_ORIGINS).
+// The guests' portal (specs/20261221-service-desk-portal): a standalone app, not a remote. Built and previewed, because only
+// the built one sends its content policy. e2e/helpers/deskPortalFixtures.ts reads the same E2E_DESK_PORTAL_URL.
+const deskPortalUrl = process.env['E2E_DESK_PORTAL_URL'] ?? 'http://localhost:5190'
+const privacyNoticeUrl = process.env['VITE_PRIVACY_NOTICE_URL'] ?? 'https://example.invalid/privacy'
+
 const shellPort = process.env['E2E_SHELL_PORT'] ?? '5173'
 const shellUrl = `http://localhost:${shellPort}`
 const estimaiRemoteOrigin = `http://localhost:${process.env['E2E_ESTIMAI_REMOTE_PORT'] ?? '5175'}`
@@ -368,6 +379,19 @@ export default defineConfig({
   // remote. Playwright starts all three concurrently and waits for every
   // `url` to respond before running tests.
   webServer: [
+    {
+      command: `pnpm build && pnpm preview --port ${new URL(deskPortalUrl).port} --strictPort`,
+      cwd: '../desk-portal',
+      url: deskPortalUrl,
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: {
+        VITE_PROJECTS_API_URL: projectsApiUrl,
+        VITE_PRIVACY_NOTICE_URL: privacyNoticeUrl,
+      },
+    },
     {
       command: `pnpm build && pnpm preview --port ${new URL(estimaiRemoteOrigin).port} --strictPort`,
       cwd: '../estimai-ui',

@@ -6,7 +6,7 @@ import { StatusBadge } from '../components/StatusBadge'
 
 /**
  * Every colour token, with its value in the current theme (read from
- * tokens.css at runtime, never copied here), its role, and whether it may be
+ * tokens.core.css at runtime, never copied here), its role, and whether it may be
  * used as text. For the text tokens the swatch shows the measured contrast on
  * the page background (`--ink`) and on a panel (`--ink-soft`); WCAG AA for
  * small text is 4.5:1. Switch the Theme toolbar to see the light values.
@@ -167,7 +167,7 @@ function PaletteView({ theme }: { theme: unknown }) {
   return (
     <div className="flex flex-col gap-8">
       <p className="max-w-2xl text-sm text-soft">
-        Values are read from <code className="font-mono">tokens.css</code> in the current theme. Use them through token
+        Values are read from <code className="font-mono">tokens.core.css</code> in the current theme. Use them through token
         utilities (<code className="font-mono">text-soft</code>, <code className="font-mono">bg-ink-mid</code>,{' '}
         <code className="font-mono">border-rule</code>, <code className="font-mono">bg-org/10</code>), never as a hex
         value or <code className="font-mono">var(--…)</code> in TypeScript. Base tones are fills, borders and glyphs;

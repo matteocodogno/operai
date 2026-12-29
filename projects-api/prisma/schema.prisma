@@ -79,6 +79,7 @@ model Project {
 
   members       ProjectMember[]
   attachedTeams AttachedTeam[]
+  serviceDesk   ServiceDesk?
   terms         ProjectTerms?
   purchaseOrder PurchaseOrder?
 
@@ -189,4 +190,92 @@ model PurchaseOrder {
   updatedAt         DateTime @updatedAt
 
   @@map("purchase_order")
+}
+
+/// The service desk of a project (specs/20261221-service-desk): 0..1 per project, never deleted (a project is never
+/// deleted), only deactivated. Every foreign key here is RESTRICT.
+model ServiceDesk {
+  id                String    @id @default(cuid())
+  projectId         String    @unique
+  project           Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  active            Boolean   @default(true)
+  /// `auth` user id; may leave the project later (A16), so it is not a member reference.
+  defaultAssigneeId String
+  /// The desk's own title, the name its guests see (specs/20261221-service-desk-portal US-10); NULL = none, they see the
+  /// default. SQL beside the table: CHECK `service_desk_title_length`, 1 to 60 code points.
+  title             String?
+  /// Optimistic-concurrency counter: a change of the desk itself needs If-Match; adding or removing a guest bumps it without one.
+  version           Int       @default(1)
+  /// The last activation.
+  activatedAt       DateTime  @default(now())
+  /// Set while the desk is inactive, cleared on reactivation.
+  deactivatedAt     DateTime?
+  createdById       String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  entries           ServiceDeskEntry[]
+
+  @@map("service_desk")
+}
+
+/// A non-employee on a desk's list (ADR 20261221-a-guests-identity-lives-only-in-projects-api-…). The email is lower-cased
+/// and trimmed, NULL once erased. SQL beside the table (see the migration): a partial unique index `desk_guest_email_key`
+/// on `email WHERE email IS NOT NULL`, CHECK `desk_guest_erased_shape` and CHECK `desk_guest_email_shape`.
+model DeskGuest {
+  id        String    @id @default(cuid())
+  email     String?
+  erasedAt  DateTime?
+  createdAt DateTime  @default(now())
+  entries   ServiceDeskEntry[]
+  codes     GuestSignInCode[]
+  sessions  GuestSession[]
+
+  @@map("desk_guest")
+}
+
+/// A code emailed to a guest (specs/20261221-service-desk-portal, plan P2). Only its HMAC is stored; it lives 10 minutes, works
+/// once and stops after 5 wrong attempts. SQL beside the table: CHECK `guest_sign_in_code_attempts`.
+model GuestSignInCode {
+  id             String    @id @default(cuid())
+  guestId        String
+  /// Hex HMAC-SHA256(DESK_CODE_PEPPER, guestId ":" code).
+  codeHmac       String
+  expiresAt      DateTime
+  usedAt         DateTime?
+  failedAttempts Int       @default(0)
+  createdAt      DateTime  @default(now())
+  guest          DeskGuest @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([guestId, createdAt])
+  @@map("guest_sign_in_code")
+}
+
+/// A signed-in guest (specs/20261221-service-desk-portal, plan P2). Only the SHA-256 of the cookie's value is stored.
+model GuestSession {
+  tokenHash String    @id
+  guestId   String
+  createdAt DateTime  @default(now())
+  /// 24 h after sign-in, never extended.
+  expiresAt DateTime
+  guest     DeskGuest @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([guestId])
+  @@map("guest_session")
+}
+
+/// One guest on one desk's list. A removed or erased entry stays as a row (`removedAt`).
+model ServiceDeskEntry {
+  deskId    String
+  guestId   String
+  /// At most 120 characters, trimmed; NULL when absent or erased.
+  name      String?
+  addedById String
+  addedAt   DateTime    @default(now())
+  removedAt DateTime?
+  desk      ServiceDesk @relation(fields: [deskId], references: [id], onDelete: Restrict)
+  guest     DeskGuest   @relation(fields: [guestId], references: [id], onDelete: Restrict)
+
+  @@id([deskId, guestId])
+  @@index([guestId])
+  @@map("service_desk_entry")
 }

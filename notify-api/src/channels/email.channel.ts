@@ -67,6 +67,11 @@ export const EMAIL_TEMPLATES = [
   // typed `data` (emails.schemas.ts) that can carry no value beyond an IBAN's last 4 characters; bound to
   // `system:auth` (emails.routes.ts, EMAIL_TEMPLATE_POLICY).
   "legal_entity_change",
+  // specs/20261221-service-desk-portal T2 (AC-2.4, AC-3.1, AC-8.2) — the two emails a service desk guest gets. Sent by
+  // `system:projects-api` only, and neither the address nor a provider's error text is kept (emails.routes.ts,
+  // EMAIL_TEMPLATE_POLICY).
+  "desk_access",
+  "desk_sign_in_code",
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -76,6 +81,13 @@ export type EmailSendInput = {
   subject: string;
   html: string;
   /**
+   * `false`: `to` is used for this send and recorded nowhere (the delivery row's `to` is NULL), and a failure is
+   * stored and returned as CLOSED_SEND_ERROR, never the provider's text. Absent = both kept.
+   */
+  keepAddress?: boolean | undefined;
+  /** The name shown as the sender (specs/20261221-service-desk-portal T28): the desk guests' emails only. */
+  senderName?: string | undefined;
+  /**
    * Repeat protection (specs/20261117-legal-entities T56, AC-9.14), for the system caller that sent a key: a
    * `sent` delivery already recorded for the pair is returned as it is and nothing is sent; after `failed`
    * attempts alone the send is tried again. The pair is recorded on every attempt, and `<sub>:<key>` goes to
@@ -83,6 +95,12 @@ export type EmailSendInput = {
    */
   idempotency?: IdempotencyScope | undefined;
 };
+
+/**
+ * What is stored and answered for a failed send of a `keepAddress: false` template (R-N4): the provider's own text can
+ * quote the address, so it goes neither to the row, nor to the caller, nor to a log.
+ */
+export const CLOSED_SEND_ERROR = "send_failed";
 
 export type EmailSendResult =
   | { deliveryId: string; status: "sent"; replayed?: true }
@@ -120,6 +138,7 @@ const sentFor = (row: { id: string; replayed: boolean }): EmailSendResult =>
 export const emailChannel: Channel<EmailSendInput, EmailSendResult> = {
   send: async (input) => {
     const scope = input.idempotency;
+    const storedTo = input.keepAddress === false ? null : input.to;
 
     if (scope) {
       const exit = await Effect.runPromiseExit(findSentDelivery(scope));
@@ -131,7 +150,7 @@ export const emailChannel: Channel<EmailSendInput, EmailSendResult> = {
 
     if (!env.EMAIL_ENABLED) {
       const row = await persistDelivery({
-        to: input.to,
+        to: storedTo,
         template: input.template,
         status: "sent",
         providerId: `stub_${randomUUID()}`,
@@ -144,12 +163,13 @@ export const emailChannel: Channel<EmailSendInput, EmailSendResult> = {
       to: input.to,
       subject: input.subject,
       html: input.html,
+      ...(input.senderName !== undefined ? { senderName: input.senderName } : {}),
       ...(scope ? { idempotencyKey: resendIdempotencyKey(scope) } : {}),
     });
 
     if (result.ok) {
       const row = await persistDelivery({
-        to: input.to,
+        to: storedTo,
         template: input.template,
         status: "sent",
         providerId: result.providerId,
@@ -158,13 +178,14 @@ export const emailChannel: Channel<EmailSendInput, EmailSendResult> = {
       return sentFor(row);
     }
 
+    const error = input.keepAddress === false ? CLOSED_SEND_ERROR : result.error;
     const row = await persistDelivery({
-      to: input.to,
+      to: storedTo,
       template: input.template,
       status: "failed",
-      error: result.error,
+      error,
       ...(scope ? { scope } : {}),
     });
-    return { deliveryId: row.id, status: "failed", error: result.error };
+    return { deliveryId: row.id, status: "failed", error };
   },
 };

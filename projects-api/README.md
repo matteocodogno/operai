@@ -93,11 +93,14 @@ A won deal reaches the module through reads, never through a copy:
 ## Environment
 
 The environment is validated at startup by `src/lib/env.ts`. The resource-server set is
-required. The crm-api group is optional and all-or-nothing: without it the service starts,
-a company name is `null`, the company picker and the to-start queue answer 503 `crm_unavailable`,
-and a deal cannot be taken. The service credential is configured through that group only, so
-`ESTIMAI_INTERNAL_URL` without it answers `estimai_unconfigured`, and `NOTIFY_INTERNAL_URL` without
-it sends nothing (the take is unaffected).
+required. The service credential (`SERVICE_CLIENT_ID` and `SERVICE_CLIENT_SECRET`) is a pair,
+required with `CRM_INTERNAL_URL` or `ACTIVITIES_INTERNAL_URL` and refused without either. Without
+`CRM_INTERNAL_URL` a company name is `null`, the company picker and the to-start queue answer 503
+`crm_unavailable`, and a deal cannot be taken. Without the credential `ESTIMAI_INTERNAL_URL`
+answers `estimai_unconfigured` and `NOTIFY_INTERNAL_URL` sends nothing (the take is unaffected).
+
+In production the service also exits at start without `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`
+or `DESK_CODE_PEPPER`, and with `ENABLE_TEST_AUTH` on. Set the three before deploying.
 
 | Variable | Local value | Notes |
 |---|---|---|
@@ -107,17 +110,55 @@ it sends nothing (the take is unaffected).
 | `AUTH_ISSUER` | `http://localhost:3001` | must equal auth's `BETTER_AUTH_URL` |
 | `AUTH_AUDIENCE` | auth's `AUTH_AUDIENCE` (`operai-suite` locally) | |
 | `AUTH_BASE_URL` | `http://localhost:3001` | `/authz/resolve`, `/authz/users/identities`, `/authz/app-access-check`, `/system/service-token` |
+| `ALLOWED_SIGNUP_DOMAINS` | `welld.ch,welld.it` | required; auth's value, byte for byte. A service desk's list refuses an address on one of these domains (exact match, any case; a subdomain is not one). env-doctor compares it with auth's |
 | `PORT` | `8086` (default) | |
-| `CRM_INTERNAL_URL` | `http://localhost:8084` | optional group, all three or none: crm-api's base URL |
-| `SERVICE_CLIENT_ID` | `projects-api` | its entry in auth's `SERVICE_CLIENTS` needs scopes `crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push` |
+| `CRM_INTERNAL_URL` | `http://localhost:8084` | optional; crm-api's base URL. Needs the service credential |
+| `SERVICE_CLIENT_ID` | `projects-api` | its entry in auth's `SERVICE_CLIENTS` needs scopes `crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read emails.send desk-tickets.write` (the last two only once auth knows `desk-tickets.write`) |
 | `SERVICE_CLIENT_SECRET` | the secret of that entry, at least 32 characters | secret |
+| `ACTIVITIES_INTERNAL_URL` | `http://localhost:8087` | required in production; activities-api's base URL, for a desk's tickets (`/system/v1/desk-tickets/*`, scope `desk-tickets.write`). Needs the service credential. Unset: the routes that open or change a ticket answer 503 `desk_unconfigured` |
+| `DESK_PORTAL_URL` | `http://localhost:5190` | required in production; the guests' portal, an exact origin (no path, no trailing slash): https, or http on localhost. notify-api takes the same value |
+| `DESK_CODE_PEPPER` | `openssl rand -base64 32` | **secret**, required in production; base64 of at least 32 bytes, keys the hash of a guest's sign-in code |
+| `DESK_DEFAULT_TITLE` | unset | optional, also in production; the default title guests see (below). Absent, empty or with nothing that can be seen (only spaces or invisible characters): `Service desk WellD`. A value the title rule refuses stops the start, naming the variable and the rule, never the value. No other service holds it |
+| `ENABLE_TEST_AUTH` | unset | `true` lets `POST /test/desk-session` sign a guest in without a code, for the e2e. Refused at start in production |
 | `ESTIMAI_INTERNAL_URL` | `http://localhost:8080` | optional; estimai-api's base URL. Unset: taking a `fixed_price` deal that has an estimate answers 503 `estimai_unconfigured` |
 | `NOTIFY_INTERNAL_URL` | `http://localhost:8081` | optional; notify-api's base URL. The ops-manager's notification after a take is pushed here as `system:projects-api`. Unset, or without the service credential: no push, no failure (best effort) |
 | `SERVICE_AUDIENCE` | auth's `SERVICE_AUDIENCE` | optional; the `aud` accepted on `/system/*`, different from `AUTH_AUDIENCE`. Unset: every `/system/*` request is a 401 |
 
+### A desk's title (specs/20261221-service-desk-portal US-10)
+
+The title is the name guests see at the top of the portal and on their emails: a desk's own when it
+has one, else the default, `DESK_DEFAULT_TITLE`. `GET /projects/{id}/desk` answers both, `title`
+(`null` = none of its own) and `defaultTitle`. `PATCH` takes `title?: string | null` under the same
+rules as every other change of a desk (`project:manage` for the project's entity, `If-Match`, no
+change on a closed or cancelled project); `null`, `""` or a title in which nothing can be seen removes
+it. Activation takes no title.
+
+One rule (`src/desk/deskTitle.ts`) reads the variable and the `PATCH`: no control character, line
+break or line separator anywhere; outer spaces removed; a title in which nothing can be seen (only
+spaces, zero-width or direction characters, soft hyphens, fillers, blank Braille cells) counts as
+empty; at most 60 characters, counted as Unicode code points. Nothing is cut or rewritten: one visible
+character keeps the title as typed, its invisible ones included. A refused `PATCH` is 400 `validation_failed` with
+`field: "title"`. The database holds `NULL` or 1 to 60 characters.
+
 crm-api and estimai-api also need `SERVICE_AUDIENCE` (auth's value) to accept the credential, and
 crm-api's `SERVICE_CLIENTS` entry needs `projects.purchase-orders.read` to read
 `/system/purchase-orders`. notify-api accepts `originApp: "projects"` from `system:projects-api` only.
+
+### What a signed-in guest may write (specs/20261221-service-desk-portal D46, R-S1)
+
+Per guest, over all their desks, in the process (projects-api runs one replica,
+`scripts/check-single-replica.ts`). Over a limit: 429 `too_many_requests` with `Retry-After`, nothing
+written, activities-api not called.
+
+- In a sliding hour: 20 ticket creations; 60 file declarations and renewed links together
+  (`src/lib/rateLimiter.ts`).
+- At the same time: **3 writes** (creation, edit, file declared, link, confirm, removal), `Retry-After: 1`.
+  A write holds one of activities-api's 10 database connections while it waits for the ticket's row or
+  the bucket; without this limit one guest's requests sent together took all ten and colleagues waited.
+  The place is held until the request ends, also when the client has gone away.
+
+A new route of the portal that writes takes `guestWriteGate` (`src/desk/portal/gate.ts`) as its
+`middleware`; `portal.limits.test.ts` fails on one that does not.
 
 ## Migrations
 
@@ -158,3 +199,6 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5435/projects_test bun run
   (403 `forbidden` without `project:manage`, 403 `out_of_scope` for the other entity).
 - `src/lib/serviceToken.ts`: a shared copy (`scripts/check-shared-copies.ts`), edit every
   copy together.
+- `src/desk/deskTickets.ts`: the desk-ticket path (specs/20261221-service-desk-portal): how a ticket a
+  guest or an application opens reaches activities-api. One retry of the `PUT`, only when no answer
+  arrived.

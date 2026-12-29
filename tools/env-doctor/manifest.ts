@@ -61,6 +61,8 @@ export const SERVICES = {
   // specs/20261119-accounting: the Accounting remote, reached through the shell.
   "accounting-ui": { platform: "vercel", kind: "frontend" },
   "hours-ui": { platform: "vercel", kind: "frontend" },
+  // specs/20261221-service-desk-portal: the guests' app, standalone, never a remote of the shell.
+  "desk-portal": { platform: "vercel", kind: "frontend" },
   // specs/20261222-postforge: the Postforge remote (`/social`), reached through the shell.
   "social-ui": { platform: "vercel", kind: "frontend" },
 } as const satisfies Record<string, ServiceDef>;
@@ -96,6 +98,7 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
     "accounting-ui": "https://accounting.operai.welld.io",
     // ASSUMED (infra/provision-tool.sh derives <tool>.operai.welld.io, specs/20261112-time-tracking) — confirm once the Vercel project exists.
     "hours-ui": "https://hours.operai.welld.io",
+    "desk-portal": "https://desk.operai.welld.io",
     // ASSUMED (infra/provision-tool.sh derives <tool>.operai.welld.io, specs/20261222-postforge; the host shell/vercel.json's CSP names) — confirm once the Vercel project exists.
     "social-ui": "https://social.operai.welld.io",
   },
@@ -116,12 +119,18 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
     "letterheads-ui": "http://localhost:5182",
     "accounting-ui": "http://localhost:5183",
     "hours-ui": "http://localhost:5184",
+    "desk-portal": "http://localhost:5190",
     "social-ui": "http://localhost:5188",
   },
 };
 
 /** Vars that MUST hold a byte-for-byte identical value across the listed services. */
 export const SHARED_VARS: ReadonlyArray<{ name: string; services: ServiceName[] }> = [
+  // specs/20261221-service-desk-portal: the portal's origin. projects-api makes it the portal's CORS origin, notify-api the link of the
+  // guest emails; check.ts also holds both to ORIGINS["desk-portal"].
+  { name: "DESK_PORTAL_URL", services: ["projects-api", "notify-api"] },
+  // specs/20261221-service-desk R-B3: the sign-up domains of auth and the domains projects-api refuses on a desk's list must be one list.
+  { name: "ALLOWED_SIGNUP_DOMAINS", services: ["auth", "projects-api"] },
   { name: "AUTH_AUDIENCE", services: ["auth", "estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api", "social-api"] },
   // The `aud` auth stamps on scoped service JWTs and the resource servers that take them verify:
   // notify-api (ADR 20261006-scoped-service-jwt-fourth-notify-caller); crm-api for estimai-api's estimate notices (specs/20261101-crm-sales-flow AC-3.3, ADR 20261105-estimai-closes-the-estimate-crm-follows),
@@ -284,12 +293,12 @@ export const SERVICE_CLIENT_LINKS: ReadonlyArray<{
   // for the referent (`crm.contacts.read`, held by this client only), a deal's estimate man-days from
   // estimai-api (`estimai.estimates.read`, ADR 20261104-estimai-api-first-system-route-estimate-man-days-for-a-service-credential) and, after a take, a push to the PO's ops-manager
   // through notify-api (`notifications.push`, T22/T25). specs/20261126-teams (T10, AC-4.1, AC-4.7): it also reads the teams attached to a project, with their members and
-  // app access, from auth's `GET /system/teams` as itself (`teams:read`; no new variable, it reuses AUTH_BASE_URL and its own SERVICE_CLIENT_*). Exactly these six. The group
+  // app access, from auth's `GET /system/teams` as itself (`teams:read`; no new variable, it reuses AUTH_BASE_URL and its own SERVICE_CLIENT_*). Exactly these eight. The group
   // is optional locally and required in production (PRODUCTION_REQUIRED_KEYS).
   {
     ...LINK_BASE,
     caller: "projects-api",
-    requiredScopes: ["crm.companies.read", "crm.deals.read", "crm.contacts.read", "estimai.estimates.read", "notifications.push", "teams:read"],
+    requiredScopes: ["crm.companies.read", "crm.deals.read", "crm.contacts.read", "estimai.estimates.read", "notifications.push", "teams:read", "emails.send", "desk-tickets.write"],
   },
   // specs/20261110-activities: activities-api pushes task notifications to notify-api, some with an email notice
   // (AC-6.1/6.3, ADR 20261101-notify-api-resolves-email-notice-address-from-auth), so BOTH scopes: without emails.send notify-api refuses every email notice
@@ -358,6 +367,8 @@ export const INTERNAL_URL_VARS: ReadonlyArray<{
   services: ServiceName[];
   target: ServiceName;
 }> = [
+  // specs/20261221-service-desk-portal: projects-api writes a guest's tickets on activities-api as itself (scope desk-tickets.write).
+  { name: "ACTIVITIES_INTERNAL_URL", services: ["projects-api"], target: "activities-api" },
   { name: "AUTH_JWKS_URL", services: ["estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api"], target: "auth" },
   // specs/20261101-crm-notifications: notify-api resolves an email notice's address through auth (ADR 20261101-notify-api-resolves-email-notice-address-from-auth).
   { name: "AUTH_BASE_URL", services: ["refund-api", "inventory-api", "crm-api", "notify-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api"], target: "auth" },
@@ -423,6 +434,11 @@ export const PUBLIC_URL_VARS: ReadonlyArray<{ name: string; services: ServiceNam
   { name: "VITE_ACCOUNTING_API_URL", services: ["accounting-ui"] },
   // specs/20261112-time-tracking: hours-api's JWT `iss` (it is also in ISSUER.resourceServers).
   { name: "AUTH_ISSUER", services: ["hours-api"] },
+  // specs/20261221-service-desk-portal: the portal's address (browser-facing, and written into guest emails) and the two
+  // addresses the portal is built with.
+  { name: "DESK_PORTAL_URL", services: ["projects-api", "notify-api"] },
+  { name: "VITE_PROJECTS_API_URL", services: ["desk-portal"] },
+  { name: "VITE_PRIVACY_NOTICE_URL", services: ["desk-portal"] },
   // specs/20261222-postforge: social-api's JWT `iss` (it is also in ISSUER.resourceServers).
   { name: "AUTH_ISSUER", services: ["social-api"] },
 ];
@@ -542,6 +558,8 @@ export const REQUIRED_KEYS: Partial<Record<ServiceName, string[]>> = {
   // service-credential group is optional in env.ts, so it is listed in PRODUCTION_REQUIRED_KEYS instead.
   "projects-api": [
     "DATABASE_URL", "ALLOWED_ORIGINS", "AUTH_ISSUER", "AUTH_JWKS_URL", "AUTH_BASE_URL", "AUTH_AUDIENCE", "PORT",
+    // specs/20261221-service-desk R-B3: the domains of Operai's own people, which a desk's list refuses (projects-api's env.ts exits without it).
+    "ALLOWED_SIGNUP_DOMAINS",
   ],
   // specs/20261110-activities (ADR 20261110-activities-service-access-delegated-to-host/0082): a JWKS + host-delegating resource server. CRM_API_URL and
   // PROJECTS_API_URL are the hosts it asks (without them every read is 503 host_unavailable);
@@ -624,7 +642,13 @@ export const PRODUCTION_REQUIRED_KEYS: Partial<Record<ServiceName, string[]>> = 
   // the service-token provider both calls use) and NOTIFY_INTERNAL_URL (without it a take still
   // succeeds but the PO's ops-manager is never notified, AC-4.3 / AC-4.4 — optional in env.ts, so
   // required here only for production).
-  "projects-api": ["CRM_INTERNAL_URL", "ESTIMAI_INTERNAL_URL", "NOTIFY_INTERNAL_URL", "SERVICE_CLIENT_ID", "SERVICE_CLIENT_SECRET", "SERVICE_AUDIENCE"],
+  // specs/20261221-service-desk-portal adds the three the service desk needs: the service requires them with NODE_ENV=production.
+  "projects-api": [
+    "CRM_INTERNAL_URL", "ESTIMAI_INTERNAL_URL", "NOTIFY_INTERNAL_URL", "SERVICE_CLIENT_ID", "SERVICE_CLIENT_SECRET", "SERVICE_AUDIENCE",
+    "ACTIVITIES_INTERNAL_URL", "DESK_PORTAL_URL", "DESK_CODE_PEPPER",
+  ],
+  // specs/20261221-service-desk-portal: optional in notify-api itself, but without it every `desk_*` email is skipped.
+  "notify-api": ["DESK_PORTAL_URL"],
   // specs/20261117-legal-entities (T12, AC-3.2): letterhead-api reads the legal-entity registry with its own service client. Without the
   // pair every registry read fails closed (503 legal_entities_unavailable) and no document prints an issuer. Production states both, so
   // that the link to auth's SERVICE_CLIENTS entry (scope `legal-entities:read`) is actually checked rather than skipped as "missing".
@@ -686,6 +710,7 @@ export const SECRET_VARS: ReadonlySet<string> = new Set([
   "LETTERHEAD_S3_SECRET_ACCESS_KEY",
   "MEETINGS_GCP_SERVICE_ACCOUNT_KEY", // base64 service-account JSON key, carries a private key (specs/20261104-meetings, G-6/G-7)
   "MEETINGS_CALENDAR_SA_KEY", // base64 JSON key of the calendar service account (domain-wide delegation), a different account from the AI one (specs/20261126-meeting-scheduling, T58)
+  "DESK_CODE_PEPPER", // projects-api's key for the guests' sign-in codes (specs/20261221-service-desk-portal)
   // The retired provider credentials stay redacted: if one is found live it is flagged by name
   // (FORBIDDEN_VARS) and its value must still never be surfaced.
   "AZURE_SPEECH_KEY",
@@ -760,3 +785,15 @@ export function legalEntityConfigProblems(authEnv: Readonly<Record<string, strin
   }
   return out;
 }
+
+/**
+ * The guests' portal (specs/20261221-service-desk-portal; ADR 20261221, the portal is a standalone app outside the shell).
+ * `varName` must be exactly the origin of `frontend` in every service that holds it, and that origin belongs to no backend's
+ * `ALLOWED_ORIGINS`: projects-api answers the portal with its own CORS on `/portal/v1/*` only, and no other service is for an
+ * outsider.
+ */
+export const OUTSIDER_PORTAL: { frontend: ServiceName; varName: string; services: ServiceName[] } = {
+  frontend: "desk-portal",
+  varName: "DESK_PORTAL_URL",
+  services: ["projects-api", "notify-api"],
+};

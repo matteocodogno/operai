@@ -87,3 +87,9 @@ export const WithImages: Story = {
     },
   },
 }
+
+/**
+ * `injectStyles={false}`: the editor adds no `<style>` element, for a page whose content policy refuses inline
+ * styles. Such a page ships the editor's rules in its own sheet (here another story may already have added them).
+ */
+export const WithoutInjectedStyles: Story = { args: { injectStyles: false } }

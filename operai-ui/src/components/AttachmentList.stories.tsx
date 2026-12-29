@@ -38,3 +38,25 @@ export const Editor: Story = {}
 export const Reader: Story = { args: { onRemove: undefined, onAdd: undefined } }
 
 export const Uploading: Story = { args: { adding: true } }
+
+/** `note` says something about one file, after its size. */
+export const WithNote: Story = {
+  args: {
+    items: [
+      { id: 'a', name: 'Screenshot of the error.png', sizeBytes: 348_160, note: 'From a guest' },
+      { id: 'b', name: 'Release notes.pdf', sizeBytes: 2_516_582 },
+    ],
+    onRemove: undefined,
+    onAdd: undefined,
+  },
+}
+
+/** `removable: false` on a file takes its remove button away; the others keep theirs. */
+export const SomeNotRemovable: Story = {
+  args: {
+    items: [
+      { id: 'a', name: 'From a colleague.pdf', sizeBytes: 2_516_582, removable: false },
+      { id: 'b', name: 'My screenshot.png', sizeBytes: 348_160 },
+    ],
+  },
+}

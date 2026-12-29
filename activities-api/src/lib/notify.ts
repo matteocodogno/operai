@@ -14,6 +14,8 @@
  * token, the secret, a subject, a name or an address.
  *
  * - One request per distinct recipient; the actor is never notified.
+ * - `announceFrom` is for a write with no person behind it (a ticket the service desk opened): a
+ *   fixed label per language names the actor, nothing is asked of `auth`, nobody is left out.
  * - One 401 drops the cached token and retries ONCE with a fresh one.
  * - A no-op when the env group is absent (logged once at startup), and under
  *   `NODE_ENV=test` unless a test injects a notifier (`setNotifierForTests`).
@@ -34,6 +36,7 @@ import {
   clip,
   MAX_NAME,
   renderNotification,
+  type ActorName,
   type NotifyActivity,
   type NotifyKind,
   type NotifyTarget,
@@ -41,7 +44,7 @@ import {
 } from "./notificationCopy";
 import { serviceTokens, type ServiceTokenProvider } from "./serviceToken";
 
-export { clip, formatDueDate, type NotifyActivity, type NotifyKind, type NotifyTarget } from "./notificationCopy";
+export { clip, formatDueDate, type ActorName, type NotifyActivity, type NotifyKind, type NotifyTarget } from "./notificationCopy";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 const NAME_TIMEOUT_MS = 2_000;
@@ -52,8 +55,9 @@ export interface NotifyEvent {
   readonly kind: NotifyKind;
   /** The activity the event is about, for the log only. */
   readonly activityId: string;
-  readonly actorId: string;
-  readonly actorName: string;
+  /** The person who did it, left out of the recipients; null when no person did (`announceFrom`). */
+  readonly actorId: string | null;
+  readonly actorName: ActorName;
   readonly recipientIds: readonly (string | null | undefined)[];
   readonly activity: NotifyActivity;
   readonly target: NotifyTarget;
@@ -253,5 +257,21 @@ export async function announce(
     }
   } catch (error) {
     console.error(`[notify] could not prepare ${spec.kind} — change NOT rolled back:`, errorFacts(error));
+  }
+}
+
+/**
+ * As `announce`, for a write no person made (specs/20261221-service-desk-portal AC-5.4): `actor` is a fixed label in each
+ * language, never user-entered text and never a guest's name or address. No name lookup, no caller to leave out. Fire and
+ * forget, after the write; never throws.
+ */
+export function announceFrom(actor: Exclude<ActorName, string>, spec: Omit<NotifyEvent, "actorId" | "actorName">): void {
+  try {
+    if (!active) return;
+    const event: NotifyEvent = { ...spec, actorId: null, actorName: actor };
+    if (recipientsOf(event).length === 0) return;
+    void current.notify(event).catch(() => {});
+  } catch (error) {
+    console.error(`[notify] could not send ${spec.kind} — change NOT rolled back:`, errorFacts(error));
   }
 }

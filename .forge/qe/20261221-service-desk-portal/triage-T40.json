@@ -1,0 +1,970 @@
+{
+ "task": "T40",
+ "revision": "0f8f1825",
+ "score": {
+  "before": {
+   "revision": "dab869b8",
+   "detected": 746,
+   "mutants": 970,
+   "score": 76.9
+  },
+  "after": {
+   "detected": 882,
+   "mutants": 970,
+   "score": 90.9
+  },
+  "files": {
+   "desk-portal/src/components/DeskMenu.tsx": {
+    "before": {
+     "detected": 11,
+     "mutants": 17,
+     "score": 64.7
+    },
+    "after": {
+     "detected": 15,
+     "mutants": 17,
+     "score": 88.2
+    }
+   },
+   "desk-portal/src/components/DeskShell.tsx": {
+    "before": {
+     "detected": 19,
+     "mutants": 21,
+     "score": 90.5
+    },
+    "after": {
+     "detected": 19,
+     "mutants": 21,
+     "score": 90.5
+    }
+   },
+   "desk-portal/src/components/LocaleProvider.tsx": {
+    "before": {
+     "detected": 12,
+     "mutants": 13,
+     "score": 92.3
+    },
+    "after": {
+     "detected": 10,
+     "mutants": 13,
+     "score": 76.9
+    }
+   },
+   "desk-portal/src/components/PortalFrame.tsx": {
+    "before": {
+     "detected": 81,
+     "mutants": 89,
+     "score": 91.0
+    },
+    "after": {
+     "detected": 83,
+     "mutants": 89,
+     "score": 93.3
+    }
+   },
+   "desk-portal/src/components/SessionProvider.tsx": {
+    "before": {
+     "detected": 188,
+     "mutants": 252,
+     "score": 74.6
+    },
+    "after": {
+     "detected": 231,
+     "mutants": 252,
+     "score": 91.7
+    }
+   },
+   "desk-portal/src/components/SignInAgain.tsx": {
+    "before": {
+     "detected": 28,
+     "mutants": 38,
+     "score": 73.7
+    },
+    "after": {
+     "detected": 30,
+     "mutants": 38,
+     "score": 78.9
+    }
+   },
+   "desk-portal/src/components/SignInSteps.tsx": {
+    "before": {
+     "detected": 298,
+     "mutants": 394,
+     "score": 75.6
+    },
+    "after": {
+     "detected": 365,
+     "mutants": 394,
+     "score": 92.6
+    }
+   },
+   "desk-portal/src/components/UploadsProvider.tsx": {
+    "before": {
+     "detected": 2,
+     "mutants": 16,
+     "score": 12.5
+    },
+    "after": {
+     "detected": 15,
+     "mutants": 16,
+     "score": 93.8
+    }
+   },
+   "desk-portal/src/components/views.tsx": {
+    "before": {
+     "detected": 8,
+     "mutants": 12,
+     "score": 66.7
+    },
+    "after": {
+     "detected": 8,
+     "mutants": 12,
+     "score": 66.7
+    }
+   },
+   "desk-portal/src/pages/GuestLayout.tsx": {
+    "before": {
+     "detected": 44,
+     "mutants": 51,
+     "score": 86.3
+    },
+    "after": {
+     "detected": 48,
+     "mutants": 51,
+     "score": 94.1
+    }
+   },
+   "desk-portal/src/pages/HomePage.tsx": {
+    "before": {
+     "detected": 17,
+     "mutants": 21,
+     "score": 81.0
+    },
+    "after": {
+     "detected": 18,
+     "mutants": 21,
+     "score": 85.7
+    }
+   },
+   "desk-portal/src/pages/NoAccessPage.tsx": {
+    "before": {
+     "detected": 2,
+     "mutants": 4,
+     "score": 50.0
+    },
+    "after": {
+     "detected": 2,
+     "mutants": 4,
+     "score": 50.0
+    }
+   },
+   "desk-portal/src/pages/SignInPage.tsx": {
+    "before": {
+     "detected": 36,
+     "mutants": 42,
+     "score": 85.7
+    },
+    "after": {
+     "detected": 38,
+     "mutants": 42,
+     "score": 90.5
+    }
+   }
+  }
+ },
+ "note": "Stryker over the 13 components and pages of T40, in place, concurrency 3, with the 8 source-scanning test files set aside. Not counted: desk-portal/src/components/SignInSteps.tsx:114:7 RuntimeError (the mutated code cannot run). The classes are proposals for the quality engineer. Measured at the revision above; the commit that adds this file only reformats three test files and drops a type cast in one.",
+ "survivors": [
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 31,
+   "col": 27,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "class": "masked",
+   "why": "The router's Link writes aria-current=\"page\" on the current desk's item after this prop, so deleting line 31 changes nothing rendered (checked by hand, suite green)."
+  },
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 31,
+   "col": 51,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "masked",
+   "why": "The router's Link writes aria-current=\"page\" on the current desk's item after this prop, so deleting line 31 changes nothing rendered (checked by hand, suite green)."
+  },
+  {
+   "path": "desk-portal/src/components/DeskShell.tsx",
+   "line": 45,
+   "col": 53,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "buttonClassName({}) defaults to the secondary variant."
+  },
+  {
+   "path": "desk-portal/src/components/DeskShell.tsx",
+   "line": 45,
+   "col": 64,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "presentation",
+   "why": "Only the variant class of the \"Go to your desks\" link."
+  },
+  {
+   "path": "desk-portal/src/components/LocaleProvider.tsx",
+   "line": 19,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/LocaleProvider.tsx",
+   "line": 21,
+   "col": 19,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "class": "masked",
+   "why": "The initial state and setLocale have already set <html lang>; the effect repeats them (checked by hand, suite green)."
+  },
+  {
+   "path": "desk-portal/src/components/LocaleProvider.tsx",
+   "line": 21,
+   "col": 46,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "The effect repeats what the initial state and setLocale do, so how often it runs shows nowhere."
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 43,
+   "col": 82,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 48,
+   "col": 25,
+   "mutator": "OptionalChaining",
+   "replacement": "(router.matches.at(-1)?.params as {\n  deskId?: string;\n} | undefined).deskId",
+   "class": "equivalent",
+   "why": "The frame is drawn only as part of the root route's match, so matches.at(-1) exists."
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 58,
+   "col": 41,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "masked",
+   "why": "GuestLayout redirects a signed-out state to /sign-in by itself on every page that can sign out, a not-found one included."
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 58,
+   "col": 47,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "masked",
+   "why": "GuestLayout redirects a signed-out state to /sign-in by itself on every page that can sign out, a not-found one included."
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 55,
+   "col": 74,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "class": "equivalent",
+   "why": "The list is read only as `desks.length > 1`, false for the placeholder too."
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 72,
+   "col": 13,
+   "mutator": "OptionalChaining",
+   "replacement": "main.current.focus",
+   "class": "equivalent",
+   "why": "<main> is mounted whenever the skip link can be clicked."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 23,
+   "col": 38,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "`put` sets `stale` to false before anything reads it."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 24,
+   "col": 71,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "`signingOut` is only compared with 'busy' and 'failed'."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 35,
+   "col": 24,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "A missing `asking` or `answered` reads as false, which is the initial value."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 44,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 51,
+   "col": 52,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "`signingOut` is only compared with 'busy' and 'failed'."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 52,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 72,
+   "col": 69,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "For every other status `before.email` is undefined, which the header treats as null."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 81,
+   "col": 46,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "The only reader of the outcome, SignInSteps, acts on 'unauthorized' and 'failed' alone."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 68,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 74,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 85,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "The only reader of the outcome, SignInSteps, acts on 'unauthorized' and 'failed' alone."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 92,
+   "col": 40,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "class": "equivalent",
+   "why": "While the state is already `failed`, staying failed and being marked stale draw the same page: no reader of `stale` or `checking` differs."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 92,
+   "col": 51,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "While the state is already `failed`, staying failed and being marked stale draw the same page: no reader of `stale` or `checking` differs."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 96,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 101,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 122,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 154,
+   "col": 36,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "Only the signed-in state has `expired`."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 144,
+   "col": 5,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 159,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 163,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 174,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "The effect runs once per mount with `sender` still empty; recording document.body or null instead changes nothing, since focusing either does nothing."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "!sender.current && active instanceof HTMLElement || active !== document.body",
+   "class": "equivalent",
+   "why": "The effect runs once per mount with `sender` still empty; recording document.body or null instead changes nothing, since focusing either does nothing."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 15,
+   "col": 10,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "Only the signed-in state has `expired`."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "The effect runs once per mount with `sender` still empty; recording document.body or null instead changes nothing, since focusing either does nothing."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "!sender.current || active instanceof HTMLElement",
+   "class": "equivalent",
+   "why": "The effect runs once per mount with `sender` still empty; recording document.body or null instead changes nothing, since focusing either does nothing."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 61,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "The effect runs once per mount with `sender` still empty; recording document.body or null instead changes nothing, since focusing either does nothing."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 32,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "class": "equivalent",
+   "why": "Dependency list: everything in it is stable, so the callback or effect is made once either way."
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 35,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "With `closed` false it focuses the sender just before the dialog takes the focus, so the dialog records the sender as its opener, as now."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 55,
+   "col": 38,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "goTo or sendCode sets this value again before the step that reads it can be shown."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 57,
+   "col": 36,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "class": "equivalent",
+   "why": "goTo or sendCode sets this value again before the step that reads it can be shown."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 59,
+   "col": 56,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "goTo or sendCode sets this value again before the step that reads it can be shown."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 72,
+   "col": 23,
+   "mutator": "OptionalChaining",
+   "replacement": "field.select",
+   "class": "equivalent",
+   "why": "The field a focus is asked for is mounted for every answer projects-api can give."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 71,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "field.focus",
+   "class": "equivalent",
+   "why": "The field a focus is asked for is mounted for every answer projects-api can give."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 75,
+   "col": 22,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "class": "equivalent",
+   "why": "`asked` is false whenever the step is `email`, so `!asked` already covers it."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 75,
+   "col": 31,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "`asked` is false whenever the step is `email`, so `!asked` already covers it."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 89,
+   "col": 35,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "The dialog has no control that calls goTo('email'), so with `inDialog` true `next` is always 'code'."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 89,
+   "col": 53,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 95,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "class": "equivalent",
+   "why": "In the dialog `email` starts as `fixedEmail`, read-only, and that address passed this page's check when the guest signed in with it."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 124,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "class": "equivalent",
+   "why": "portalApi rejects only with ApiError here: no abort signal is passed."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 135,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 139,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "projects-api sends `desk_unconfigured` only with 503 and `field` only with `validation_failed`, so the half that is left decides the same."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 141,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "projects-api sends `desk_unconfigured` only with 503 and `field` only with `validation_failed`, so the half that is left decides the same."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "projects-api sends `desk_unconfigured` only with 503 and `field` only with `validation_failed`, so the half that is left decides the same."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 146,
+   "col": 16,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 146,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 166,
+   "col": 16,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 166,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 183,
+   "col": 16,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 183,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "Any focus field other than 'email' means the code field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 202,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "`asked` is true only on the code step."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 227,
+   "col": 27,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "class": "presentation",
+   "why": "The browser's spell-check underline on the field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 251,
+   "col": 33,
+   "mutator": "MethodExpression",
+   "replacement": "[asked ? sentenceId : null, control['aria-describedby']]",
+   "class": "equivalent",
+   "why": "join(' ') writes a null entry as empty: the same list of ids, with a leading space."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 256,
+   "col": 27,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "class": "presentation",
+   "why": "The browser's spell-check underline on the field."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 310,
+   "col": 27,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "class": "presentation",
+   "why": "Class string of the dialog footer."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 304,
+   "col": 88,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "presentation",
+   "why": "Class string of the form."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 36,
+   "col": 16,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "presentation",
+   "why": "Class string of the buttons' layout."
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 38,
+   "col": 17,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "presentation",
+   "why": "Class string of the buttons' layout."
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 12,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "The only extra clear is at a sign-in, the store having been emptied on entering the signed-out state; it could differ only for files a ticket created after the sign-out (the path of defect O2), which no criterion asks to keep."
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 23,
+   "col": 9,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "class": "masked",
+   "why": "router.invalidate() on the next line resets the error boundary too (router.test.tsx presses Try again)."
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 33,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "The screen's name only has to differ from the other screens' names, and '' does."
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 42,
+   "col": 51,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "buttonClassName({}) defaults to the secondary variant."
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 42,
+   "col": 62,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "presentation",
+   "why": "Only the variant class of the \"Go to your desks\" link."
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 14,
+   "col": 35,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "`pathname` only re-runs the redirect effect, which already runs on every mount and every change of `notice`; a guest page is reached while signed out only by mounting the layout."
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 14,
+   "col": 45,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "class": "equivalent",
+   "why": "`pathname` only re-runs the redirect effect, which already runs on every mount and every change of `notice`; a guest page is reached while signed out only by mounting the layout."
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 15,
+   "col": 18,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "Only the signed-out state has a `notice`; for every other status it reads undefined."
+  },
+  {
+   "path": "desk-portal/src/pages/HomePage.tsx",
+   "line": 11,
+   "col": 17,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "HomePage renders only inside GuestLayout's signed-in branch, so the status is always signed_in here."
+  },
+  {
+   "path": "desk-portal/src/pages/HomePage.tsx",
+   "line": 15,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "class": "equivalent",
+   "why": "The layout mounts HomePage only once `/me` has answered, so `first` is there at mount for every answer projects-api gives."
+  },
+  {
+   "path": "desk-portal/src/pages/HomePage.tsx",
+   "line": 18,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "class": "equivalent",
+   "why": "HomePage renders only inside GuestLayout's signed-in branch, so the status is always signed_in here."
+  },
+  {
+   "path": "desk-portal/src/pages/NoAccessPage.tsx",
+   "line": 10,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "The screen's name only has to differ from the other screens' names, and '' does."
+  },
+  {
+   "path": "desk-portal/src/pages/NoAccessPage.tsx",
+   "line": 11,
+   "col": 3,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "class": "masked",
+   "why": "Every useTabTitle takes its name back when its page unmounts, so no screen name is left for this page to clear."
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 15,
+   "col": 38,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "useSearch without `from` reads the nearest match, which is /sign-in."
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 15,
+   "col": 30,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "class": "equivalent",
+   "why": "useSearch without `from` reads the nearest match, which is /sign-in."
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 22,
+   "col": 101,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "The router's history reads '' as '/': the guest lands on the same desk."
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 34,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "class": "equivalent",
+   "why": "The screen's name only has to differ from the other screens' names, and '' does."
+  }
+ ]
+}

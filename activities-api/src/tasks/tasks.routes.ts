@@ -54,6 +54,8 @@ const ListTasksQuery = z.object({
   }),
   /** `me` (default; a person's tasks are those assigned to them and those they take part in, 017 US-8), `any`, or a user id. */
   assignee: IdParam.optional(),
+  /** `only`: the tickets among the tasks (specs/20261221-service-desk AC-6.2). */
+  ticket: z.enum(["only"]).optional(),
   ...pageQuery(),
 });
 
@@ -178,6 +180,7 @@ tasksRouter.openapi(tasksRoute, async (c) => {
         ? { completedAt: completedSince !== undefined ? { gte: new Date(completedSince) } : { not: null } }
         : { completedAt: null }),
       ...(status === "in_progress" ? { startedAt: { not: null } } : {}),
+      ...(query.ticket === "only" ? { ticketGuestId: { not: null } } : {}),
       ...(dueBefore !== undefined ? { dueDate: { lt: fromDateOnly(dueBefore)! } } : {}),
       ...(projectHost ? { hostApp: projectHost.app, hostType: projectHost.entityType, hostId: projectId! } : {}),
       ...(assignee === "any" ? {} : personsTasks(assignee === "me" ? c.get("userId") : assignee)),

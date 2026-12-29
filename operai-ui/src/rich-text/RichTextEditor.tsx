@@ -46,6 +46,11 @@ export type RichTextEditorProps = {
   /** Characters of text at most (typing stops there). */
   maxLength?: number
   readOnly?: boolean
+  /**
+   * Whether the editor adds its own `<style>` element to the page. Absent = true. A page whose content
+   * policy refuses inline styles passes false and ships the same rules in its own sheet. Read once, at mount.
+   */
+  injectStyles?: boolean
   copy: {
     /** The toolbar's accessible name. */
     toolbar: string
@@ -90,6 +95,7 @@ export function RichTextEditor({
   placeholder,
   maxLength,
   readOnly = false,
+  injectStyles = true,
   copy,
   images,
   testIdPrefix,
@@ -122,6 +128,7 @@ export function RichTextEditor({
     content: initialValue ?? '',
     editable: !readOnly,
     immediatelyRender: true,
+    injectCSS: injectStyles,
     editorProps: {
       attributes: {
         class: 'rich-text-content',

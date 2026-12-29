@@ -76,3 +76,20 @@ export const AppMenu: Story = {
     </Menu>
   ),
 }
+
+/**
+ * A list too tall for the window opens on the side with more room and scrolls inside; the arrows, Home and End
+ * scroll the focused item into view. Make the window shorter than the list to see it.
+ */
+export const LongList: Story = {
+  name: 'Longer than the window',
+  render: () => (
+    <Menu triggerLabel="Choose a catalogue" triggerVariant="icon" trigger={<Icon name="more" />}>
+      {Array.from({ length: 40 }, (_, index) => (
+        <MenuItem key={index} onClick={onSelect}>
+          Catalogue {index + 1}
+        </MenuItem>
+      ))}
+    </Menu>
+  ),
+}

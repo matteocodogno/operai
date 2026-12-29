@@ -1,0 +1,491 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-23T10-48-00Z-orchestrate-20261221-service-desk-portal",
+  "command": "orchestrate",
+  "feature": "20261221-service-desk-portal",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "profile": "full",
+  "pipeline": "feature: spec and plan approved (gates 1 and 2) -> plan review, design, ADRs -> corrections approved -> tasks -> T1-T22, T26, T27 -> US-10 added by the user (gate 1 re-opened) -> T28-T34, T24, T23 -> security (FAIL) || QE (FAIL) -> fix round 1 (T35-T38) -> security (PASS) || QE (BLOCKED on CI evidence) -> user's own scans -> QE (PASS) -> eval (FAIL 78.4) -> fix round 2, tests only (T39-T42) -> security (PASS) || QE (BLOCKED on CI evidence) -> local scan by the agent accepted by the user -> QE (PASS) -> eval (PASS 81.6) -> done",
+  "started": "2026-12-23T10:48:00Z",
+  "finished": "2026-12-28T13:51:04Z",
+  "agents": [
+    {
+      "agent": "architect",
+      "artifact": "specs/20261221-service-desk-portal/plan-review.md (independent review of the plan, risk critical)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "designer",
+      "artifact": "specs/20261221-service-desk-portal/design.md",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "adr-writer",
+      "artifact": "docs/adr/20261221-*.md",
+      "outcome": "completed",
+      "model": "claude-haiku-5-5",
+      "effort": "full"
+    },
+    {
+      "agent": "product-owner",
+      "artifact": "specs/20261221-service-desk-portal/spec.md (approved corrections, AC-3.11)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "architect",
+      "artifact": "specs/20261221-service-desk-portal/plan.md (approved corrections and amendments)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "adr-writer",
+      "artifact": "docs/adr (amendments C4, C5)",
+      "outcome": "completed",
+      "model": "claude-haiku-5-5",
+      "effort": "full"
+    },
+    {
+      "agent": "designer",
+      "artifact": "specs/20261221-service-desk-portal/design.md (aligned with the approved corrections)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "backend-dev",
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T8",
+        "T9",
+        "T10",
+        "T11",
+        "T12",
+        "T27",
+        "T28",
+        "T29",
+        "T30",
+        "T33"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "backend-dev",
+      "tasks": [
+        "T7"
+      ],
+      "outcome": "completed",
+      "model": "claude-opus-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T26",
+        "T31",
+        "T32",
+        "T34"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "devops",
+      "tasks": [
+        "T22",
+        "T24"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "orchestrator",
+      "tasks": [
+        "T22 (second part)"
+      ],
+      "outcome": "completed",
+      "model": "claude-opus-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "product-owner",
+      "artifact": "specs/20261221-service-desk-portal/spec.md (US-10, the title guests see)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "designer",
+      "artifact": "specs/20261221-service-desk-portal/design.md (US-10)",
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "architect",
+      "artifact": "specs/20261221-service-desk-portal/plan.md (US-10)",
+      "outcome": "completed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "adr-writer",
+      "artifact": "docs/adr/20261117-notify-api-system-routes-... (amendment)",
+      "outcome": "completed",
+      "model": "claude-haiku-5-5",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "tasks": [
+        "T23"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "revision": "a9d645ef8384b40d3cff274fe4d44d04e59e8053",
+      "outcome": "FAIL",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "revision": "a9d645ef8384b40d3cff274fe4d44d04e59e8053",
+      "outcome": "FAIL",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "backend-dev",
+      "tasks": [
+        "T35"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T36",
+        "T38"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T37 (first dispatch: API error during a laptop sleep, nothing written)"
+      ],
+      "outcome": "failed",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T37"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "revision": "dab869b824b576688479ee2ed11c7203438ff27a",
+      "outcome": "PASS",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "revision": "dab869b824b576688479ee2ed11c7203438ff27a",
+      "outcome": "BLOCKED",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "revision": "dab869b824b576688479ee2ed11c7203438ff27a",
+      "artifact": "specs/20261221-service-desk-portal/qe-report.md (the blocked row only, after the user's own scans)",
+      "outcome": "PASS",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "evaluator",
+      "revision": "baa201d57e69b1b755ea6c63e4670936bbbe425f",
+      "score": 78.4,
+      "artifact": "specs/20261221-service-desk-portal/eval-report.md",
+      "outcome": "FAIL",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "backend-dev",
+      "tasks": [
+        "T39"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T40",
+        "T41",
+        "T42"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "outcome": "PASS",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "outcome": "BLOCKED",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "artifact": "specs/20261221-service-desk-portal/qe-report.md (the blocked row only: a local scan by the agent, accepted by the user)",
+      "outcome": "PASS",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "evaluator",
+      "revision": "d5cc82efe3e24e859a1d88c18d527f6e17835385",
+      "score": 81.6,
+      "artifact": "specs/20261221-service-desk-portal/eval-report.md",
+      "outcome": "PASS",
+      "model": "unknown",
+      "effort": "full"
+    }
+  ],
+  "drift_events": [
+    {
+      "agent": "architect",
+      "artifact": "spec.md, plan.md",
+      "summary": "the independent plan review's corrections, approved by the user; AC-3.11 added, limits and self-hosted fonts decided"
+    },
+    {
+      "agent": "orchestrator",
+      "artifact": "spec.md, plan.md, design.md, tasks.md",
+      "summary": "US-10, a title guests see, configurable per desk over a default: asked by the user, gate 1 re-opened (D50, D51); T28-T32 added"
+    },
+    {
+      "agent": "backend-dev",
+      "artifact": "plan.md",
+      "summary": "T28: a sender name could open an encoded word; the plan's rule corrected"
+    },
+    {
+      "agent": "orchestrator",
+      "artifact": "spec.md, tasks.md",
+      "summary": "a title with nothing visible counts as empty and shows the default (D52, the user's answer); T33 added"
+    },
+    {
+      "agent": "frontend-dev",
+      "artifact": "tasks.md",
+      "summary": "T31 found the desk menu wider than the screen; T34 added"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "artifact": "plan.md, tasks.md",
+      "summary": "R-S1: at most 3 writes of one guest at the same time; T35 added"
+    },
+    {
+      "agent": "frontend-dev",
+      "artifact": "tasks.md",
+      "summary": "T37's tests found a removal loop going on after the form was left; T38 added"
+    },
+    {
+      "agent": "evaluator",
+      "artifact": "tasks.md",
+      "summary": "two regressions on named behaviour that no test would notice and surviving mutants nobody had looked at; T39-T42 added, no product change"
+    }
+  ],
+  "collision_events": [],
+  "env_faults": [
+    {
+      "agent": "frontend-dev",
+      "class": "runtime",
+      "detail": "the default Node 26 gives false failures in the frontend suites",
+      "resolved_by": "pinned Node 24 first on PATH"
+    },
+    {
+      "agent": "backend-dev",
+      "class": "env",
+      "detail": "notify-api's tests load the service's env file over the given variables",
+      "resolved_by": "a preload in the scratchpad"
+    },
+    {
+      "agent": "orchestrator",
+      "class": "env",
+      "detail": "stale Prisma clients in the main checkout after a schema change",
+      "resolved_by": "regenerated at integration"
+    },
+    {
+      "agent": "frontend-dev",
+      "class": "tooling",
+      "detail": "the browser tool disconnected for part of the run",
+      "resolved_by": "journeys through Playwright; the tool came back later"
+    },
+    {
+      "agent": "orchestrator",
+      "class": "worktree",
+      "detail": "T26 and T27 were dispatched from a wrong base commit",
+      "resolved_by": "rebased before integration"
+    },
+    {
+      "agent": "orchestrator",
+      "class": "host",
+      "detail": "the laptop slept repeatedly from 24 to 28 December: one agent lost, test timeouts",
+      "resolved_by": "re-dispatched and re-run once awake; 767 of 767 green"
+    },
+    {
+      "agent": "orchestrator",
+      "class": "host",
+      "detail": "Docker was restarted",
+      "resolved_by": "compose postgres and minio started again"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "ci",
+      "detail": "the repository has no quality workflow, so the secret scan and SAST have no CI run on dab869b8: verdict BLOCKED",
+      "resolved_by": "the user ran both scans by hand, 2026-12-28 10:41"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "ci",
+      "detail": "the same on fbadab51: verdict BLOCKED",
+      "resolved_by": "the agent's local run of both scans, accepted by the user as the evidence for the row, 2026-12-28 (.forge/qe/20261221-service-desk-portal/scan-fbadab51.md)"
+    },
+    {
+      "agent": "orchestrator",
+      "class": "tooling",
+      "detail": "installing semgrep ran the mise postinstall hook, which rewrote packageManager in the root package.json",
+      "resolved_by": "restored; not committed"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "e2e",
+      "detail": "three projects-teams journeys need hours-api, absent from the stack",
+      "resolved_by": "none (not this feature)"
+    }
+  ],
+  "process_notes": [
+    "the second evaluation's own findings, all LOW, go to the hardening spec: F1 no test holds that another address starts the pages anew (GuestLayout.tsx:36), F2 none holds the desks' order by name (desks.ts:61), F3 a late picture's resolver (TicketPage.tsx:279, TicketDescription.tsx:31), F4 below",
+    "F4: T18 left one question for the security review, two guests in two tabs of one browser: they share the cookie, so a form left open by the first is sent as the second when both see that desk. No security review gave a verdict on it. The orchestrator's reading, not a review: it needs a shared browser and shows nothing of another desk, but puts a ticket under the wrong guest. The hardening spec's security review must judge it",
+    "T37 was merged while 7 tests were red, because the integration command echoed the exit code instead of stopping; the reds were timeouts from a laptop sleep and the integrated code was then 767 of 767 green. Later integrations stop on a failure",
+    "the test file QE added at dab869b8 (desk-portal/src/components/UploadsProvider.test.tsx) was held back until T40 brought it in and completed it",
+    "the CI row was closed by the user's own run at dab869b8 and, at fbadab51, by the agent's run that the user accepted: the user had questioned the hand step, which no earlier spec had asked of them. The same secret scan over the whole history gives 41 findings, all older than this feature and on origin/main. The orchestrator classified them (.forge/qe/20261221-service-desk-portal/secret-scan-history.md): no real credential; they need allowlisting before a CI quality workflow is wired",
+    "not measured: SAST over the whole repository (a guard refused the command) and line coverage (the project sets no threshold)",
+    "three activities-projects.spec.ts cases fail on older test code (a card that is aria-disabled); follow-up bugfix",
+    "eight LOW security notes and two LOW QE observations (O1 wording of the writes-at-once refusal, O2 a save that goes on while a sign-out is unanswered) go to one follow-up hardening spec; L3 (orphan files) must be fixed before the guest-erasure spec, N1 before the portal opens to clients"
+  ],
+  "verdicts": {
+    "qe": "PASS",
+    "security": "PASS",
+    "eval": "PASS"
+  },
+  "revisions": {
+    "qe": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+    "security": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+    "eval": "d5cc82efe3e24e859a1d88c18d527f6e17835385"
+  },
+  "evidence": {
+    "qe": {
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    },
+    "security": {
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    }
+  },
+  "security": {
+    "matched_rules": [
+      "always_at_tier:production",
+      "**/migrations/**",
+      "auth/**",
+      "path_contains:auth",
+      "path_contains:session",
+      "path_contains:token",
+      "path_contains:upload"
+    ],
+    "dispatched": true,
+    "notes": [
+      "N1 LOW, new at fbadab51 (the code is older): a code block's language is any text, so a guest's ticket can put the shell's own CSS classes on an element when a colleague opens it in Edit and cover the screen with the guest's text; no script, link or request; activities-api/src/files/editorDoc.ts:74; traced in the code, not seen in a browser; to fix before the portal opens to clients",
+      "L1 LOW: several listed guests together (4 x 3 writes) can still fill activities-api's 10 connections; repair: a service-wide cap and the opaque guest id in desk.write_limited",
+      "L2 LOW: no hourly limit on a guest's reads, edits, confirms and removals",
+      "L3 LOW: a guest can leave objects in the bucket that no row points to (declare, delete while pending, then POST with the still valid link; about 1.2 GiB an hour), activities-api/src/system/deskTickets.files.ts:197-214; to fix before the guest-erasure spec",
+      "F2 LOW: a file's extension is not tied to its declared type",
+      "F3 LOW: sign-ins and wrong codes are not logged",
+      "F4 LOW, accepted (R15): anyone who knows a listed address can have its codes replaced",
+      "F5 LOW, on a condition: per-address windows count one IPv6 address, not its /64; MEDIUM if Railway accepts inbound IPv6, to check before going live",
+      "Not verified: X-Real-IP and IPv6 on Railway, the real bucket, Resend, the deployed headers"
+    ]
+  },
+  "fix_rounds": {
+    "used": 2,
+    "cap": 2,
+    "extensions": []
+  },
+  "worktree": {
+    "mode": "worktree",
+    "agents": [
+      "one worktree for each dev and QE dispatch, removed after integration"
+    ]
+  },
+  "result": "success",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}

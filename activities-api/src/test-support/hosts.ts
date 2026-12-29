@@ -7,10 +7,10 @@
  *   POST {url}/projects/activity-host/v1/resolve   as projects-api answers it
  *
  * The two hosts keep their REAL differences, because the client must cope with both:
- *   - validation: crm-api strict, 422; projects-api strict, 400 (`related` accepted, ignored)
+ *   - validation: crm-api strict, 422; projects-api strict, 400 (`related` accepted; only `guest` is ever answered)
  *   - a caller who may not read: crm `{reader:false, items:[], related:[]}`;
  *     projects `{reader:false, items:[every id missing]}` (no `related` key at all)
- *   - `assignees` only from projects; `related` only from crm
+ *   - `assignees` only from projects; `related` from crm (contacts, deals) and from projects (guests only, specs/20261221-service-desk T2)
  *
  * A test scripts it per case: who is a reader, each entity (open/missing, `writable`, `may`
  * per caller, `assignees`), the related contacts/deals, and failures (status, malformed body,
@@ -63,7 +63,7 @@ export interface TestHost {
   readonly app: "crm" | "projects";
   /** An entity the host knows. An id never set is `missing`. */
   setEntity(id: string, entity: ScriptedEntity): void;
-  /** A contact or deal (crm only). */
+  /** A contact or deal (crm), or a guest of a project's desk (projects): answered only when asked, under a parent that was asked. */
   setRelated(item: HostRelated): void;
   /** Who may read this host's activities. `"*"` (the default is everyone) or a JWT `sub`. */
   setReader(who: string, reader: boolean): void;
@@ -183,12 +183,12 @@ function createHost(app: "crm" | "projects") {
         ...(app === "projects" ? { assignees: [...(entity.assignees ?? [])] } : {}),
       };
     });
-    if (app === "projects") return Response.json({ reader: true, items });
-
     const askedByType = asked.related ?? {};
+    // One item per asked id and asked parent that has an entry: a guest on two asked projects is two items with one id.
     const related = relatedItems.filter(
       (r) => (askedByType[r.type] ?? []).includes(r.id) && distinct.includes(r.parentId) && entities.has(r.parentId),
     );
+    if (app === "projects") return Response.json({ reader: true, items, related });
     return Response.json({ reader: true, salesTeam: sub !== null && salesTeam.has(sub), items, related });
   }
 

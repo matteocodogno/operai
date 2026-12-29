@@ -507,7 +507,7 @@ let testOffsetMs = 0;
 
 if (serviceTokens === null && env.NODE_ENV !== "test") {
   console.warn(
-    "[teams] the service client is not configured (CRM_INTERNAL_URL, SERVICE_CLIENT_ID, SERVICE_CLIENT_SECRET): every team read fails closed (teams_unavailable)",
+    "[teams] the service client is not configured (SERVICE_CLIENT_ID, SERVICE_CLIENT_SECRET, with CRM_INTERNAL_URL or ACTIVITIES_INTERNAL_URL): every team read fails closed (teams_unavailable)",
   );
 }
 

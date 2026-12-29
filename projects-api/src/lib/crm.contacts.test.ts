@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it } from "bun:test";
 import { CRM_CONTACT_IDS_LIMIT, crm, makeContact, resetWorld, SERVICE_JWT } from "../test-support/world";
-import { assertValidReferent, companyContacts, contactsById, CrmUnavailableError } from "./crm";
+import { assertValidReferent, companyContacts, contactsById, CrmUnavailableError, findCompanyContact } from "./crm";
 import { ProblemError } from "./problem";
 
 beforeEach(resetWorld);
@@ -90,6 +90,27 @@ describe("contactsById() — contacts asked for by id", () => {
   it("throws CrmUnavailableError when crm-api is down", async () => {
     crm.down = true;
     await expect(contactsById(["c-1"])).rejects.toBeInstanceOf(CrmUnavailableError);
+  });
+});
+
+describe("findCompanyContact() — the one predicate for a contact of a company (specs/20261221-service-desk-portal T10)", () => {
+  it("returns the non-archived contact of the company with exactly that id", async () => {
+    crm.contacts = [makeContact({ id: "c-1", email: "one@example.test" })];
+    expect(await findCompanyContact("c-1", "co-acme")).toMatchObject({ id: "c-1", email: "one@example.test" });
+  });
+
+  it("returns null for an unknown, another company's, a companyless and an archived contact", async () => {
+    crm.contacts = [
+      makeContact({ id: "c-other", companyId: "co-zeta" }),
+      makeContact({ id: "c-none", companyId: null }),
+      makeContact({ id: "c-old", archived: true }),
+    ];
+    for (const id of ["c-missing", "c-other", "c-none", "c-old"]) expect(await findCompanyContact(id, "co-acme")).toBeNull();
+  });
+
+  it("returns null for an id of another shape, without asking the CRM", async () => {
+    expect(await findCompanyContact("a,b", "co-acme")).toBeNull();
+    expect(crm.contactCalls).toBe(0);
   });
 });
 

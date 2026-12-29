@@ -77,6 +77,10 @@ describe("checkFile and the real file", () => {
     expect(SINGLE_REPLICA[0]!.service).toBe("projects-api");
     for (const s of SINGLE_REPLICA) expect(s.why.length).toBeGreaterThan(20);
   });
+  test("projects-api's reason names every limiter a second replica would double (specs/20261221-service-desk-portal R-B6)", () => {
+    const { why } = SINGLE_REPLICA.find((s) => s.service === "projects-api")!;
+    for (const named of ["team-read", "sign-in code", "verify", "add-guest", "guest-write"]) expect(why).toContain(named);
+  });
   test("the real file with projects-api at 2 replicas fails naming projects-api only", () => {
     const real = readFileSync(join(import.meta.dir, "..", RAILWAY_FILE), "utf8");
     const mutated = real.replace(/(service\("projects-api",[\s\S]*?replicas: \{ "europe-west4-drams3a": )1/, "$12");

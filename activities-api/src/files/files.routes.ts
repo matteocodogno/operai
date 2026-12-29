@@ -175,8 +175,8 @@ filesRouter.openapi(confirmRoute, async (c) => {
     });
   }
   const stored = await db.activityFile.findUniqueOrThrow({ where: { id: fileId }, select: storedFiles.select });
-  const { person } = await loadPeople(c, [stored.uploadedByUserId]);
-  return c.json(toFileView(stored, person), 200);
+  const { maybe } = await loadPeople(c, [stored.uploadedByUserId]);
+  return c.json(toFileView(stored, maybe), 200);
 });
 
 filesRouter.openapi(urlRoute, async (c) => {

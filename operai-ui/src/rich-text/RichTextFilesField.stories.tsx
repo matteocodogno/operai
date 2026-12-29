@@ -11,8 +11,8 @@ const STORED: DeferredFile[] = [
 
 type Args = Omit<RichTextFilesFieldProps, 'files'>
 
-function WithFiles(args: Args) {
-  const files = useDeferredFiles(STORED)
+function WithFiles({ stored = STORED, ...args }: Args & { stored?: DeferredFile[] }) {
+  const files = useDeferredFiles(stored)
   return <RichTextFilesField {...args} files={files} />
 }
 
@@ -54,3 +54,14 @@ const meta = {
 export default meta
 
 export const Default: StoryObj<typeof meta> = {}
+
+/** A stored file with `removable: false` has no remove button; the editor adds no `<style>` of its own. */
+export const SomeoneElsesFile: StoryObj<typeof meta> = {
+  args: {
+    stored: [
+      { id: 'f-1', kind: 'attachment', name: 'From a colleague.pdf', sizeBytes: 2_516_582, removable: false },
+      { id: 'f-2', kind: 'attachment', name: 'My notes.docx', sizeBytes: 348_160 },
+    ],
+    injectStyles: false,
+  },
+}

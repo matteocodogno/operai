@@ -3,7 +3,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RichTextEditor } from './RichTextEditor'
 import type { RichTextDoc } from './RichTextEditor'
 import { stubLayoutForRichText } from './jsdomLayout'
@@ -65,5 +65,37 @@ describe('RichTextEditor', () => {
     render(<RichTextEditor initialValue={doc('Fixed')} onChange={() => {}} label="My notes" readOnly copy={copy} testIdPrefix="t" />)
     expect(screen.queryByRole('toolbar')).toBeNull()
     expect(screen.getByRole('textbox', { name: 'My notes' }).getAttribute('contenteditable')).toBe('false')
+  })
+})
+
+describe('RichTextEditor — injectStyles', () => {
+  const injected = () => document.querySelectorAll('style')
+  const editor = (injectStyles?: boolean) => (
+    <RichTextEditor
+      initialValue={doc('Styled')}
+      onChange={() => {}}
+      label="My notes"
+      copy={copy}
+      testIdPrefix="t"
+      {...(injectStyles === undefined ? {} : { injectStyles })}
+    />
+  )
+  // The editor's tag is shared by the document and only removed with the last editor: start from none.
+  beforeEach(() => injected().forEach((tag) => tag.remove()))
+
+  it('absent or true: the editor adds its own <style>, as it always did', () => {
+    render(editor())
+    expect(document.querySelectorAll('style[data-tiptap-style]')).toHaveLength(1)
+    cleanup()
+    injected().forEach((tag) => tag.remove())
+    render(editor(true))
+    expect(document.querySelectorAll('style[data-tiptap-style]')).toHaveLength(1)
+  })
+
+  it('false: no <style> is added, on mount or while writing', async () => {
+    render(editor(false))
+    await userEvent.click(screen.getByRole('button', { name: 'Bulleted list' }))
+    expect(screen.getByRole('textbox', { name: 'My notes' }).querySelector('ul li')?.textContent).toBe('Styled')
+    expect(injected()).toHaveLength(0)
   })
 })

@@ -7,13 +7,16 @@
  *
  * Runs against the `*_test` database (src/test-support/env.ts, the `bun test` preload).
  */
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { db } from "./lib/db";
 import type { Prisma } from "./lib/generated/prisma/client";
 
 type ProjectType = "t_and_m" | "fixed_price" | "maintenance" | "saas" | "internal";
 
 beforeEach(async () => {
+  // A desk, and its list, hold RESTRICT keys on the project: they go first, also when another file left one behind.
+  await db.serviceDeskEntry.deleteMany();
+  await db.serviceDesk.deleteMany();
   await db.projectTermsPosition.deleteMany();
   await db.projectTerms.deleteMany();
   await db.purchaseOrder.deleteMany();
@@ -282,5 +285,35 @@ describe("ids", () => {
     }
     const project = await makeProject();
     expect(project.id).not.toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+});
+
+describe("a desk's title (specs/20261221-service-desk-portal T29, AC-10.3, AC-10.4)", () => {
+  // Nothing of this block is left for a file that deletes projects without knowing of desks.
+  afterAll(async () => {
+    await db.serviceDesk.deleteMany();
+  });
+
+  const makeDesk = async (title?: string | null) => {
+    const project = await makeProject();
+    return db.serviceDesk.create({
+      data: { projectId: project.id, defaultAssigneeId: "u1", createdById: "u1", ...(title !== undefined ? { title } : {}) },
+    });
+  };
+
+  it("is none unless one is given: no title is made up", async () => {
+    expect((await makeDesk()).title).toBeNull();
+  });
+
+  it("holds 1 to 60 characters, counted as code points", async () => {
+    for (const title of ["a", "a".repeat(60), "🙂".repeat(60)]) {
+      expect((await makeDesk(title)).title).toBe(title);
+    }
+  });
+
+  it("refuses an empty one (none is NULL) and one of 61 characters", async () => {
+    for (const title of ["", "a".repeat(61), "🙂".repeat(61)]) {
+      await refusedBy("service_desk_title_length", makeDesk(title));
+    }
   });
 });

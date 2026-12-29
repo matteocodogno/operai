@@ -1,0 +1,22 @@
+/*
+ * The portal's one Tailwind sheet: the suite's tokens and component classes WITHOUT the Google Fonts import
+ * (`tokens.core.css`; the fonts are ./styles/fonts.css), then the few rules that are the portal's own. A new token
+ * or component class belongs in the library, not here.
+ */
+@import 'tailwindcss';
+@import '../../operai-ui/src/styles/tokens.core.css';
+
+@source '../../operai-ui/src';
+
+/*
+ * iOS zooms the page on focusing a control under 16 px (R-G11). Unlayered, so it wins over the library's sizes,
+ * which stay as they are for a mouse.
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  .rich-text-content {
+    font-size: 16px;
+  }
+}

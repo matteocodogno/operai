@@ -3,7 +3,8 @@
 **Date:** 2026-11-10  
 **Status:** Accepted (decided by the owner, Matteo Codogno, at the specs/20261110-activities plan gate; extends ADR 20261104-meeting-host-contract-resolve-and-notices's resolve pattern to a second consumer)  
 **Deciders:** Matteo Codogno (owner), wellD  
-**Project:** Operai
+**Project:** Operai  
+**Amended by:** ADR 20261221-guest-and-webhook-ticket-writes-reach-activities-api-through-projects-api-as-a-system-caller (2026-12-23), for principals without an Operai JWT (a guest or an application) and for a ticket with no author: its points (a), (b) and (c) on the caller, the activity's author and the route's deciding credential.
 
 ---
 

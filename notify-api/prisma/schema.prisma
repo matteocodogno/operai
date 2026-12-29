@@ -61,6 +61,9 @@ model Notification {
 // no `User` table in this service (users live only in the auth DB), so this
 // is deliberately NOT a foreign key, mirroring recipientId on Notification.
 //
+// `to` is NULL for a template whose policy keeps no address (`keepAddress: false`, the service desk guest emails,
+// specs/20261221-service-desk-portal T2, R-A2), and for those `error` is only ever `send_failed` (R-N4).
+//
 // One row per send ATTEMPT (create + resend both write a new row — no update-
 // in-place), so the log is an audit trail of attempts, not current state.
 // `status` is the outcome of the synchronous send ("queued" is reserved for a
@@ -71,7 +74,7 @@ model Notification {
 // internal token or email content; this column follows the same posture).
 model EmailDelivery {
   id             String   @id @default(cuid())
-  to             String
+  to             String?
   template       String // "invitation" | "invitation_resend" (closed set validated at the zod boundary)
   status         String // "queued" | "sent" | "failed"
   providerId     String? // Resend message id, present only when status == "sent"

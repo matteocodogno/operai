@@ -92,6 +92,12 @@ describe('navigation', () => {
 })
 
 describe('the mixed board', () => {
+  it('is not bounded: its lanes grow with their cards, as before (AC-6.9)', async () => {
+    await renderPage({ 'GET /tasks': tasks([projectTask('t1')]) })
+    await screen.findByTestId('my-task-t1')
+    expect(screen.getByTestId('my-tasks-board').className).toBe('board')
+  })
+
   it('asks for the caller’s open and recently done tasks of both kinds, keeps the server order, pre-sales badged', async () => {
     await renderPage({ 'GET /tasks': tasks([projectTask('p1'), preSalesTask('s1'), projectTask('p2')]) })
 

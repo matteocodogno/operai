@@ -82,6 +82,18 @@ const envSchema = z.object({
     .refine((v) => /^https?:\/\//i.test(v), "APP_BASE_URL must be an http(s) URL")
     .optional(),
   AUTH_BASE_URL: z.string().url("AUTH_BASE_URL must be a valid URL").optional(),
+  // ─── Service desk guest emails (specs/20261221-service-desk-portal T2, R-B7) ─────────────────────────────
+  // The portal's address, the same value as projects-api's: the only link `desk_access` and `desk_sign_in_code`
+  // carry. OPTIONAL at start: without it (blank counts as absent) those two templates are `skipped` /
+  // `not_configured` and everything else is unaffected.
+  DESK_PORTAL_URL: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z
+      .string()
+      .url("DESK_PORTAL_URL must be an absolute URL")
+      .refine((v) => /^https?:\/\//i.test(v), "DESK_PORTAL_URL must be an http(s) URL")
+      .optional(),
+  ),
   SERVICE_CLIENT_ID: z.string().min(1, "SERVICE_CLIENT_ID must not be empty").optional(),
   SERVICE_CLIENT_SECRET: z
     .string()
@@ -223,5 +235,8 @@ if (env.APP_BASE_URL === undefined) {
   console.warn(
     "[env] APP_BASE_URL, AUTH_BASE_URL, SERVICE_CLIENT_ID and SERVICE_CLIENT_SECRET are not set — email notices are disabled (emailStatus: \"skipped\")",
   );
+}
+if (env.DESK_PORTAL_URL === undefined) {
+  console.warn('[env] DESK_PORTAL_URL is not set — service desk guest emails are disabled (status: "skipped")');
 }
 export type Env = typeof env;

@@ -53,4 +53,28 @@ describe('AttachmentList', () => {
     render(<AttachmentList items={[]} copy={copy} testIdPrefix="f" />)
     expect(screen.queryByTestId('f-list')).toBeNull()
   })
+
+  it('a note follows the size on its own file, in the row text; without one the row is as before', () => {
+    const noted = [{ ...items[0], note: 'From a guest' }, items[1]]
+    const { rerender } = render(<AttachmentList items={noted} copy={copy} testIdPrefix="f" />)
+    const meta = (id: string) => screen.getByTestId(`f-item-${id}`).querySelector('.attachment-list-meta')!.textContent
+    expect(meta('a')).toMatch(/^2[.,]4\s?MB · From a guest$/)
+    expect(meta('b')).toMatch(/^300\s?(B|byte) · waiting to upload$/)
+
+    rerender(<AttachmentList items={items} copy={copy} testIdPrefix="f" />)
+    expect(meta('a')).toMatch(/^2[.,]4\s?MB$/)
+  })
+
+  it('a file that is not removable has no remove button, the others keep theirs', () => {
+    const mixed = [
+      { ...items[0], removable: false },
+      { ...items[1], removable: true },
+      { id: 'c', name: 'photo.png', sizeBytes: 12 },
+    ]
+    render(<AttachmentList items={mixed} onRemove={() => {}} onDownload={() => {}} copy={copy} testIdPrefix="f" />)
+    expect(screen.queryByRole('button', { name: 'Remove offer.pdf' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Download offer.pdf' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove notes.txt' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove photo.png' })).toBeTruthy()
+  })
 })

@@ -526,3 +526,37 @@ describe("renderEmailTemplate — legal_entity_change (specs/20261117-legal-enti
     expect(html).toContain("New IBAN: …3000.");
   });
 });
+
+describe("renderEmailTemplate — service desk guest emails (specs/20261221-service-desk-portal T2)", () => {
+  const context = { deskPortalUrl: "https://desk.example.test" };
+  const access = (deskName: string, ctx = context) =>
+    renderEmailTemplate({ template: "desk_access", data: { deskName } }, ctx).html;
+  /** The desk name as the reader gets it: the text of the first bold run. */
+  const namedDesk = (html: string) => /<strong[^>]*>([\s\S]*?)<\/strong>/.exec(html)?.[1];
+
+  it("escapes the desk name: it is text, never markup", () => {
+    const html = access(`<a href="https://evil.example">R&D</a>`);
+
+    expect(html).not.toContain(`<a href="https://evil.example"`);
+    expect(namedDesk(html)).toBe("&lt;a href=&quot;https://evil.example&quot;&gt;R&amp;D&lt;/a&gt;");
+  });
+
+  it("drops line breaks, control and bidi characters from the desk name", () => {
+    expect(namedDesk(access("Portal\r\n\u202eRewrite\u200b"))).toBe("Portal Rewrite");
+  });
+
+  it("clips the desk name to 200 characters, never splitting one", () => {
+    expect(namedDesk(access("a".repeat(500)))).toBe("a".repeat(200));
+    expect(namedDesk(access("😀".repeat(300)))).toBe("😀".repeat(200));
+  });
+
+  it("links to the portal's root once, with or without a trailing slash in DESK_PORTAL_URL", () => {
+    for (const deskPortalUrl of ["https://desk.example.test", "https://desk.example.test/"]) {
+      expect(access("D", { deskPortalUrl })).toContain(`href="https://desk.example.test/"`);
+    }
+  });
+
+  it("refuses to render without DESK_PORTAL_URL", () => {
+    expect(() => renderEmailTemplate({ template: "desk_access", data: { deskName: "D" } })).toThrow("DESK_PORTAL_URL");
+  });
+});

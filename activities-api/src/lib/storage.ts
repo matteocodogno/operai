@@ -47,6 +47,11 @@ export const MAX_FILES_PER_TASK = 20;
 export const POST_EXPIRES_SECONDS = 60;
 /** Seconds a presigned GET stays valid. */
 export const DOWNLOAD_URL_SECONDS = 60;
+/**
+ * The longest a HEAD or a DELETE may take. A desk ticket's file write holds the ticket's row while it calls the bucket
+ * (specs/20261221-service-desk-portal R-B3), so a bucket that does not answer must not hold a colleague's Start.
+ */
+export const BUCKET_CALL_LIMIT_MS = 4_000;
 
 export const objectKeyOf = (activityId: string, fileId: string): string => `activities/${activityId}/${fileId}`;
 
@@ -116,8 +121,28 @@ export interface Storage {
   deleteObject(objectKey: string): Promise<void>;
 }
 
-export function createStorage(deps: { client: S3Client; bucket: string }): Storage {
-  const { client, bucket } = deps;
+/**
+ * One call to the bucket within `limitMs`, the SDK's own retries included: the request is aborted, and the caller gets
+ * the refusal at the limit whatever the SDK is doing then.
+ */
+async function within<T>(limitMs: number, call: (abortSignal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(Object.assign(new Error("The bucket did not answer in time"), { name: "BucketTimeout" }));
+    }, limitMs);
+  });
+  try {
+    return await Promise.race([call(controller.signal), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function createStorage(deps: { client: S3Client; bucket: string; limitMs?: number }): Storage {
+  const { client, bucket, limitMs = BUCKET_CALL_LIMIT_MS } = deps;
   return {
     async mintPresignedPost(objectKey, contentType, maxBytes) {
       const { url, fields } = await createPresignedPost(client, {
@@ -135,7 +160,9 @@ export function createStorage(deps: { client: S3Client; bucket: string }): Stora
 
     async headObject(objectKey) {
       try {
-        const result = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
+        const result = await within(limitMs, (abortSignal) =>
+          client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }), { abortSignal }),
+        );
         return { sizeBytes: result.ContentLength ?? 0, contentType: result.ContentType };
       } catch (err) {
         if (err instanceof NotFound) return null;
@@ -159,7 +186,9 @@ export function createStorage(deps: { client: S3Client; bucket: string }): Stora
     },
 
     async deleteObject(objectKey) {
-      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+      await within(limitMs, (abortSignal) =>
+        client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }), { abortSignal }),
+      );
     },
   };
 }

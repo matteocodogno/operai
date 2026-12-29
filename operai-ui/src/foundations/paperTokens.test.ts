@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest'
 /**
  * The preview paper (specs/20261115-crm-offer-wizard design § Preview pane): a
  * light page that represents the print, so it stays light in BOTH themes.
- * Read straight from tokens.css, like the Colours story does at runtime.
+ * Read straight from tokens.core.css, like the Colours story does at runtime.
  */
-const css = readFileSync(resolve(__dirname, '../styles/tokens.css'), 'utf8')
+const css = readFileSync(resolve(__dirname, '../styles/tokens.core.css'), 'utf8')
 
 const TOKENS = ['paper', 'paper-ink', 'paper-soft', 'paper-rule', 'paper-head', 'paper-mark', 'paper-mark-ink'] as const
 

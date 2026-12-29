@@ -91,3 +91,45 @@ describe("sendEmail → Resend SDK 6.17.2", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+// The sender name of the desk guests' emails (specs/20261221-service-desk-portal T28, AC-10.8, AC-10.9).
+describe("sendEmail → `from`", () => {
+  const ADDRESS = "no-reply@operai.example.test";
+  const message = { to: "guest@client.example", subject: "S", html: "<p>H</p>" };
+
+  const posted = async (resendFrom: string, senderName?: string): Promise<Record<string, unknown>> => {
+    env.RESEND_API_KEY = "re_test_not_a_real_key";
+    env.RESEND_FROM = resendFrom;
+    const seen = stubFetch(ok);
+    await real.sendEmail({ ...message, ...(senderName !== undefined ? { senderName } : {}) });
+    expect(seen).toHaveLength(1);
+    return seen[0]!.body;
+  };
+
+  for (const setting of [ADDRESS, `Operai by wellD <${ADDRESS}>`]) {
+    it(`without a sender name posts RESEND_FROM unchanged (${setting})`, async () => {
+      expect(await posted(setting)).toEqual({ from: setting, ...message });
+    });
+  }
+
+  for (const [title, from] of [
+    ["Service desk WellD", `Service desk WellD <${ADDRESS}>`],
+    ['Città, "S&A" <Test> 🙂', `"Città, ＂S&A＂ ＜Test＞ 🙂" <${ADDRESS}>`],
+    ['x" <victim@evil.example>, "y', `"x＂ ＜victim＠evil.example＞, ＂y" <${ADDRESS}>`],
+    ["x\r\nBcc: victim@evil.example", `"xBcc: victim＠evil.example" <${ADDRESS}>`],
+  ] as const) {
+    // The whole body, member by member: no cc, bcc, reply_to or headers can have appeared.
+    it(`posts the title as the name, the setting's address and the same recipient: ${JSON.stringify(title)}`, async () => {
+      expect(await posted(`Operai <${ADDRESS}>`, title)).toEqual({ ...message, from });
+    });
+  }
+
+  it("with a sender name and no RESEND_FROM is the same soft failure as without", async () => {
+    env.RESEND_API_KEY = "re_test_not_a_real_key";
+    env.RESEND_FROM = undefined;
+    const seen = stubFetch(ok);
+
+    expect(await real.sendEmail({ ...message, senderName: "Acme" })).toEqual({ ok: false, error: "RESEND_FROM is not configured" });
+    expect(seen).toHaveLength(0);
+  });
+});

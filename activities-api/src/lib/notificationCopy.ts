@@ -9,7 +9,7 @@
  * - Projects: the same sentences with "Project: <name>." as the context, opening the project
  *   (`/projects/<id>`).
  * - Pure: no env, no I/O. A function takes the activity's own fields, the host's labels and
- *   the actor's display name, nothing else, so no other content can get into a notification.
+ *   the actor (a person's display name, or a fixed label in each language), nothing else, so no other content can get into a notification.
  *
  * Adding a kind means adding it to `NOTIFY_KINDS` AND to `KINDS` below: the `Record` type
  * makes a missing one a compile error, and the parity test a failing test.
@@ -50,6 +50,12 @@ export interface NotifyActivity {
   readonly subject: string;
   readonly dueDate: string | Date | null;
 }
+
+/**
+ * Who did it, as a sentence names them: a person's display name, the same in every language, or a fixed label said in each
+ * one (specs/20261221-service-desk-portal AC-5.4: a ticket the service desk opened has no person behind it).
+ */
+export type ActorName = string | { readonly en: string; readonly it: string };
 
 export interface NotifyContext {
   readonly activity: NotifyActivity;
@@ -152,11 +158,11 @@ export interface RenderedNotification {
  * inside its sentence first (the fixed words survive), then the whole is clipped to
  * notify-api's limits.
  */
-export function renderNotification(kind: NotifyKind, ctx: NotifyContext, actorName: string): RenderedNotification {
+export function renderNotification(kind: NotifyKind, ctx: NotifyContext, actorName: ActorName): RenderedNotification {
   const subject = clip(ctx.activity.subject, MAX_NAME);
-  const actor = clip(actorName, MAX_NAME);
   const render = (lang: Lang): Words => {
     const copy = KINDS[lang][kind];
+    const actor = clip(typeof actorName === "string" ? actorName : actorName[lang], MAX_NAME);
     return {
       title: clip(copy.title(subject), MAX_TITLE),
       body: clip(copy.body(actor, ctx.activity, contextOf(lang, ctx.target)), MAX_BODY),

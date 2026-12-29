@@ -170,3 +170,22 @@ Where else these shapes appear, in the position opposite to where they were met:
     point 4's "writes are entity-scoped", to be recorded when that spec lands, not a quiet
     loosening of this one.
   - If a project ever shows money, it needs ADR 20261101-crm-financial-visibility-permission's server-side omission, not a hidden column.
+
+---
+
+## Amendment 2026-12-23 — removing a guest from a service desk takes no `If-Match`
+
+**Date:** 2026-12-23  
+**Amends:** § Decision 6 (every write takes `If-Match`, creates excepted). The original text is unchanged.  
+**Source:** specs/20261221-service-desk, plan P11; code review of the base service desk.
+
+A project's service desk has its own `version`. Changing the desk itself (`PATCH /projects/{id}/desk`) takes `If-Match` like every
+other write of the module. Adding a guest is a create, already excepted. `DELETE /projects/{id}/desk/guests/{guestId}` is a second
+exception: it takes no `If-Match`, although it bumps the desk's version and answers the version it produced.
+
+The precondition protects a caller from overwriting a value they never saw. A removal carries no value: it names one entry, and it
+gives the same result whatever else changed on the desk. If a colleague removed the entry first, the answer is 404
+`guest_not_listed` and nothing is bumped. Asking for the version would refuse a removal because somebody added another guest.
+
+The exception covers only a write that names one row, carries no value and answers 404 when the row is gone. A route that changes
+an entry (its name, for example) sends a value and takes `If-Match`.

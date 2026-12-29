@@ -445,7 +445,12 @@ describe("per-template caller binding", () => {
 });
 
 describe("the production table", () => {
-  it("binds exactly legal_entity_change: system:auth only, recipientId allowed", () => {
-    expect(EMAIL_TEMPLATE_POLICY).toEqual({ legal_entity_change: { callers: ["system:auth"], allowRecipientId: true } });
+  // specs/20261221-service-desk-portal T2 adds the two desk guest templates: projects-api only, address not kept.
+  it("binds exactly legal_entity_change (system:auth, recipientId allowed) and the desk templates (system:projects-api, no address kept)", () => {
+    expect(EMAIL_TEMPLATE_POLICY).toEqual({
+      legal_entity_change: { callers: ["system:auth"], allowRecipientId: true },
+      desk_access: { callers: ["system:projects-api"], keepAddress: false },
+      desk_sign_in_code: { callers: ["system:projects-api"], keepAddress: false },
+    });
   });
 });

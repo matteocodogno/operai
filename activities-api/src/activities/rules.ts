@@ -15,7 +15,8 @@ import type { OpenEntity } from "./access";
 
 export interface RuleRow {
   readonly type: string;
-  readonly authorUserId: string;
+  /** Null on a ticket a guest or an application opened: it matches no caller. */
+  readonly authorUserId: string | null;
   readonly assigneeUserId: string | null;
 }
 

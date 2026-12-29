@@ -182,12 +182,6 @@ describe("POST /activity-host/v1/resolve", () => {
     expect((await resolve({ entityType: "project", ids: [], related: { deal: [nul] } })).status).toBe(400);
   });
 
-  it("ignores `related` (CRM-only), which this host never answers", async () => {
-    const res = await resolve({ entityType: "project", ids: [], related: { deal: ["d1"] } });
-    expect(res.status).toBe(200);
-    expect(res.json).toEqual({ reader: true, items: [] });
-  });
-
   it("changes nothing", async () => {
     const project = await seed();
     const before = JSON.stringify(await db.project.findMany());
@@ -342,5 +336,158 @@ describe("POST /activity-host/v1/resolve under a slow permission check (R13 a)",
     expect(retry.status).toBe(200);
     expect(retry.json.items[0].state).toBe("open");
     expect(authzFake.calls).toBe(1); // served from the cache the late answer filled
+  });
+});
+
+// ─── Guests of a project's service desk (specs/20261221-service-desk T9: AC-1.9, AC-2.7, AC-2.9, AC-6.3; R-N1) ─────────
+
+describe("POST /activity-host/v1/resolve: related guests", () => {
+  type Related = { type: string; id: string; parentId: string; label: string; href: null; guest: { state: string; name: string | null; email: string | null } };
+  const resolveGuests = async (projectIds: string[], guestIds: string[], as: PersonaName | null = "viewer") => {
+    const res = await resolve({ entityType: "project", ids: projectIds, related: { guest: guestIds } }, as);
+    expect(res.status).toBe(200);
+    return res.json as { reader: boolean; items: unknown[]; related: Related[] };
+  };
+  const seedDesk = async (projectId: string, over: Partial<Prisma.ServiceDeskUncheckedCreateInput> = {}) =>
+    db.serviceDesk.create({ data: { projectId, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch", ...over } });
+  const seedGuest = (email: string | null = "ada@client.test") =>
+    db.deskGuest.create({ data: email === null ? { email: null, erasedAt: new Date() } : { email } });
+  const list = (deskId: string, guestId: string, over: Partial<Prisma.ServiceDeskEntryUncheckedCreateInput> = {}) =>
+    db.serviceDeskEntry.create({ data: { deskId, guestId, addedById: "user-pm-ch", ...over } });
+
+  it("answers a current entry on the active desk as `listed`, labelled by its name (AC-2.9)", async () => {
+    const project = await seed();
+    const desk = await seedDesk(project.id);
+    const guest = await seedGuest();
+    await list(desk.id, guest.id, { name: "Ada Client" });
+    const body = await resolveGuests([project.id], [guest.id]);
+    expect(body.related).toEqual([
+      {
+        type: "guest",
+        id: guest.id,
+        parentId: project.id,
+        label: "Ada Client",
+        href: null,
+        guest: { state: "listed", name: "Ada Client", email: "ada@client.test" },
+      },
+    ]);
+  });
+
+  it("labels with the address when the entry has no name (AC-2.9)", async () => {
+    const project = await seed();
+    const desk = await seedDesk(project.id);
+    const guest = await seedGuest();
+    await list(desk.id, guest.id);
+    const [item] = (await resolveGuests([project.id], [guest.id])).related;
+    expect(item).toMatchObject({ label: "ada@client.test", guest: { state: "listed", name: null, email: "ada@client.test" } });
+  });
+
+  it("answers a removed entry as `removed` with its label, and so the tickets it owns stay readable (AC-2.7)", async () => {
+    const project = await seed();
+    const desk = await seedDesk(project.id);
+    const guest = await seedGuest();
+    await list(desk.id, guest.id, { name: "Ada Client", removedAt: new Date() });
+    const [item] = (await resolveGuests([project.id], [guest.id])).related;
+    expect(item).toMatchObject({ label: "Ada Client", guest: { state: "removed", name: "Ada Client", email: "ada@client.test" } });
+  });
+
+  it("answers `removed` for every entry of an inactive desk; reactivating through the routes makes it `listed` again (AC-1.9)", async () => {
+    const project = await seed();
+    const desk = await seedDesk(project.id);
+    const guest = await seedGuest();
+    await list(desk.id, guest.id, { name: "Ada Client" });
+    const patch = (body: unknown, version: number) =>
+      call("PATCH", `/projects/${project.id}/desk`, { as: "pmCh", body, ifMatch: version });
+
+    expect((await patch({ active: false }, 1)).status).toBe(200);
+    expect((await resolveGuests([project.id], [guest.id])).related[0]!.guest.state).toBe("removed");
+    expect((await patch({ active: true }, 2)).status).toBe(200);
+    expect((await resolveGuests([project.id], [guest.id])).related[0]!.guest.state).toBe("listed");
+  });
+
+  it("answers an erased guest as `erased`: empty label, no name, no email", async () => {
+    const project = await seed();
+    const desk = await seedDesk(project.id);
+    const guest = await seedGuest(null);
+    await list(desk.id, guest.id, { removedAt: new Date() });
+    const [item] = (await resolveGuests([project.id], [guest.id])).related;
+    expect(item).toEqual({ type: "guest", id: guest.id, parentId: project.id, label: "", href: null, guest: { state: "erased", name: null, email: null } });
+  });
+
+  it("omits an id with no entry on THAT project's desk: another project's desk gives it no address (R-N1)", async () => {
+    const asked = await seed({ name: "Asked" });
+    const other = await seed({ name: "Other" });
+    await seedDesk(asked.id);
+    const otherDesk = await seedDesk(other.id);
+    const guest = await seedGuest();
+    await list(otherDesk.id, guest.id, { name: "Ada Client" });
+    expect((await resolveGuests([asked.id], [guest.id])).related).toEqual([]);
+    const noDesk = await seed({ name: "No desk" });
+    expect((await resolveGuests([noDesk.id], [guest.id])).related).toEqual([]);
+    expect((await resolveGuests([asked.id], ["no-such-guest"])).related).toEqual([]);
+  });
+
+  it("answers the same guest on two projects with two labels, each under its own parent (AC-6.3, R-N1)", async () => {
+    const a = await seed({ name: "A" });
+    const b = await seed({ name: "B" });
+    const guest = await seedGuest();
+    await list((await seedDesk(a.id)).id, guest.id, { name: "Ada on A" });
+    await list((await seedDesk(b.id)).id, guest.id, { name: "Ada on B", removedAt: new Date() });
+    const { related } = await resolveGuests([a.id, b.id], [guest.id]);
+    expect(related).toHaveLength(2);
+    expect(related.find((r) => r.parentId === a.id)).toMatchObject({ id: guest.id, label: "Ada on A", guest: { state: "listed" } });
+    expect(related.find((r) => r.parentId === b.id)).toMatchObject({ id: guest.id, label: "Ada on B", guest: { state: "removed" } });
+  });
+
+  it("answers only the asked guests of the asked projects, nothing else of the desk", async () => {
+    const project = await seed();
+    const desk = await seedDesk(project.id);
+    const [asked, unasked] = [await seedGuest("asked@client.test"), await seedGuest("unasked@client.test")];
+    await list(desk.id, asked.id);
+    await list(desk.id, unasked.id);
+    expect((await resolveGuests([project.id], [asked.id])).related.map((r) => r.id)).toEqual([asked.id]);
+    expect((await resolveGuests([project.id], [])).related).toEqual([]);
+  });
+
+  it("answers no guest for a project that does not exist, and none to a caller who is not a reader (no `related` key at all)", async () => {
+    const project = await seed();
+    const guest = await seedGuest();
+    await list((await seedDesk(project.id)).id, guest.id);
+    expect((await resolveGuests(["missing-project"], [guest.id])).related).toEqual([]);
+    const refused = await resolve({ entityType: "project", ids: [project.id], related: { guest: [guest.id] } }, "outsider");
+    expect(refused.status).toBe(200);
+    expect(refused.json).toEqual({ reader: false, items: [{ id: project.id, state: "missing" }] });
+  });
+
+  it("answers guests of a closed project too (the tickets it holds stay readable), and writes nothing", async () => {
+    const project = await seed({ state: "closed" });
+    const desk = await seedDesk(project.id);
+    const guest = await seedGuest();
+    await list(desk.id, guest.id);
+    const before = JSON.stringify([await db.serviceDesk.findMany(), await db.serviceDeskEntry.findMany(), await db.deskGuest.findMany()]);
+    expect((await resolveGuests([project.id], [guest.id])).related).toHaveLength(1);
+    expect(JSON.stringify([await db.serviceDesk.findMany(), await db.serviceDeskEntry.findMany(), await db.deskGuest.findMany()])).toBe(before);
+  });
+
+  it("is a 400 for more than 100 guest ids, and still ignores a `related` type it never answers", async () => {
+    expect((await resolve({ entityType: "project", ids: [], related: { guest: Array.from({ length: 101 }, (_, i) => `g${i}`) } })).status).toBe(400);
+    const res = await resolve({ entityType: "project", ids: [], related: { deal: ["d1"] } });
+    expect(res.json).toEqual({ reader: true, items: [] }); // no project asked: nothing to look under
+  });
+
+  it("never logs a guest's name or address", async () => {
+    const project = await seed();
+    const guest = await seedGuest("secret.person@client.test");
+    await list((await seedDesk(project.id)).id, guest.id, { name: "Secret Person" });
+    const logs: string[] = [];
+    const spies = (["log", "info", "warn", "error"] as const).map((m) =>
+      spyOn(console, m).mockImplementation((...args: unknown[]) => void logs.push(args.map(String).join(" "))),
+    );
+    try {
+      await resolveGuests([project.id], [guest.id]);
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+    expect(logs.join("\n")).not.toMatch(/Secret Person|secret\.person/i);
   });
 });

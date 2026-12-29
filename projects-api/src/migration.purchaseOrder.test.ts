@@ -65,12 +65,15 @@ const seedProject = (id: string, type: string, companyId: string | null) =>
    VALUES ('${id}', 'P ${id}', '${type}', 'welld_ch', ${companyId === null ? "NULL" : `'${companyId}'`}, 'user-1', 'user-1', now())`;
 
 describe("the migrations directory", () => {
-  it("holds specs/20261103-projects's init as shipped, then purchase_order, the tender link (2026-11-24, US-10) and the attached teams (specs/20261126-teams)", () => {
-    expect(MIGRATION_DIRS).toHaveLength(4);
+  it("holds specs/20261103-projects's init as shipped, then purchase_order, the tender link (2026-11-24, US-10) and the attached teams (specs/20261126-teams), the service desk (specs/20261221-service-desk) its guests' sign-in and a desk's title (specs/20261221-service-desk-portal)", () => {
+    expect(MIGRATION_DIRS).toHaveLength(7);
     expect(MIGRATION_DIRS[0]).toBe("20261103163000_init");
     expect(MIGRATION_DIRS[1]).toMatch(/^\d{14}_purchase_order$/);
     expect(MIGRATION_DIRS[2]).toBe("20261124160000_project_tender_deal");
     expect(MIGRATION_DIRS[3]).toBe("20261126120000_attached_team");
+    expect(MIGRATION_DIRS[4]).toBe("20261221120000_service_desk");
+    expect(MIGRATION_DIRS[5]).toBe("20261223130000_desk_guest_sign_in");
+    expect(MIGRATION_DIRS[6]).toBe("20261223140000_service_desk_title");
   });
 });
 

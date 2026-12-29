@@ -18,7 +18,8 @@
  *
  * Contacts (specs/20261103-projects-handoff T24, scope `crm.contacts.read`) are read the same way and are personal data of a
  * third party: `companyContacts(companyId)` for the referent picker, `contactsById(ids)` for the checks,
- * `assertValidReferent(id, companyId)` for a referent being set. Never cached, never stored.
+ * `assertValidReferent(id, companyId)` for a referent being set, `findCompanyContact(id, companyId)` for one contact of a
+ * desk's add form (specs/20261221-service-desk-portal P15). Never cached, never stored.
  *
  * Nothing here logs a token or a response body.
  */
@@ -286,12 +287,21 @@ export const referentInvalid = (): ProblemError =>
   });
 
 /**
- * 422 `referent_invalid` unless `contactId` is a non-archived CRM contact of `companyId` (T18 M3): the
- * item whose id equals it EXACTLY, with that company (the live deal's, or the project's; derived by the
- * server, never from a request body). crm-api down is a 503 `crm_unavailable`, not a refusal.
+ * The one predicate for "a current contact of this company" (T18 M3): the non-archived contact whose id equals `contactId`
+ * EXACTLY and whose company is `companyId` (the live deal's, or the project's; derived by the server, never from a request).
+ * `null` for every other case, so a caller cannot answer them apart. An id of another shape is not asked about: a comma would
+ * split the CRM's `ids` list. Throws `CrmUnavailableError`.
+ */
+export async function findCompanyContact(contactId: string, companyId: string): Promise<CrmContact | null> {
+  if (!CONTACT_ID.test(contactId)) return null;
+  const contact = (await contactsById([contactId])).get(contactId);
+  return contact && contact.companyId === companyId && !contact.archived ? contact : null;
+}
+
+/**
+ * 422 `referent_invalid` unless `contactId` is a current contact of `companyId` (`findCompanyContact`). crm-api down is a 503
+ * `crm_unavailable`, not a refusal.
  */
 export async function assertValidReferent(contactId: string, companyId: string): Promise<void> {
-  if (!CONTACT_ID.test(contactId)) throw referentInvalid();
-  const contact = (await orCrmUnavailable(contactsById([contactId]))).get(contactId);
-  if (!contact || contact.companyId !== companyId || contact.archived) throw referentInvalid();
+  if (!(await orCrmUnavailable(findCompanyContact(contactId, companyId)))) throw referentInvalid();
 }

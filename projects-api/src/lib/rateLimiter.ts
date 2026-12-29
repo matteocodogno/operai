@@ -31,10 +31,13 @@ export interface RateLimitResult {
 }
 
 export interface RateLimiter {
-  /** Records one attempt for `key` when the window has room (and says so), else records nothing. */
-  consume(key: string, now?: number): RateLimitResult;
+  /**
+   * Records `cost` attempts (1 when absent) for `key` when the window has room for all of them (and says so), else records
+   * nothing.
+   */
+  consume(key: string, now?: number, cost?: number): RateLimitResult;
   /** The answer `consume` would give for `key` right now, recording nothing. */
-  peek(key: string, now?: number): RateLimitResult;
+  peek(key: string, now?: number, cost?: number): RateLimitResult;
   /** Forgets every key. */
   reset(): void;
 }
@@ -82,13 +85,16 @@ export function createSlidingWindowRateLimiter(options: RateLimiterOptions): Rat
     lastPruneAt = now;
   }
 
-  const answer = (existing: number[], now: number): RateLimitResult =>
-    existing.length >= limit
-      ? { allowed: false, retryAfterMs: Math.max(0, windowMs - (now - existing[0]!)) }
-      : { allowed: true, retryAfterMs: 0 };
+  // The wait is until enough of the oldest attempts have left to make room for all of `cost`.
+  const answer = (existing: number[], now: number, cost: number): RateLimitResult => {
+    const over = existing.length + cost - limit;
+    if (over <= 0) return { allowed: true, retryAfterMs: 0 };
+    const last = existing[Math.min(over, existing.length) - 1];
+    return { allowed: false, retryAfterMs: last === undefined ? windowMs : Math.max(0, windowMs - (now - last)) };
+  };
 
   return {
-    consume(key, now = clock()) {
+    consume(key, now = clock(), cost = 1) {
       lastPruneAt ??= now;
       if (now - lastPruneAt >= pruneIntervalMs) pruneAll(now);
 
@@ -98,17 +104,17 @@ export function createSlidingWindowRateLimiter(options: RateLimiterOptions): Rat
       }
 
       const existing = freshTimestamps(hits.get(key) ?? [], now);
-      const result = answer(existing, now);
+      const result = answer(existing, now, cost);
       // Reject without recording: a refused attempt must not further delay the caller's recovery.
-      if (result.allowed) existing.push(now);
+      if (result.allowed) for (let i = 0; i < cost; i++) existing.push(now);
       hits.set(key, existing);
       return result;
     },
 
-    peek(key, now = clock()) {
+    peek(key, now = clock(), cost = 1) {
       // Mirrors `consume`'s key choice (a new key at the cap reads the overflow key) but changes nothing, not even a prune.
       if (maxKeys !== undefined && !hits.has(key) && hits.size >= maxKeys) key = OVERFLOW_KEY;
-      return answer(freshTimestamps(hits.get(key) ?? [], now), now);
+      return answer(freshTimestamps(hits.get(key) ?? [], now), now, cost);
     },
 
     reset() {
@@ -212,4 +218,165 @@ export function resetTeamLimiters(): void {
 /** Tests: moves the clock of every team window forward, as time passing would. */
 export function advanceTeamLimitersForTests(ms: number): void {
   testOffsetMs += ms;
+}
+
+// ─── The guests' sign-in windows (specs/20261221-service-desk-portal T8; plan § Security, "portal enumeration") ──────
+// Keys are a source address, a guest id or one constant: no limiter ever holds an email address.
+
+/** Code requests one source address may make per 10 minutes. */
+export const CODE_REQUEST_SOURCE_LIMIT = 20;
+/** Codes SENT to one guest per 10 minutes. */
+export const CODE_SENT_GUEST_LIMIT = 3;
+/** Codes SENT by the whole service per hour. Only a code that is about to be sent spends it (A21). */
+export const CODE_SENT_TOTAL_LIMIT = 600;
+/** Code entries one source address may make per 10 minutes. */
+export const VERIFY_SOURCE_LIMIT = 30;
+/** Distinct addresses remembered by a per-source window; past it new ones share one count. */
+const MAX_SOURCE_KEYS = 10_000;
+
+let signInOffsetMs = 0;
+const signInClock = (): number => Date.now() + signInOffsetMs;
+
+const signInWindow = (limit: number, windowMs: number, maxKeys?: number): RateLimiter =>
+  createSlidingWindowRateLimiter({ limit, windowMs, clock: signInClock, ...(maxKeys === undefined ? {} : { maxKeys }) });
+
+export const codeRequestSourceLimiter = signInWindow(CODE_REQUEST_SOURCE_LIMIT, 600_000, MAX_SOURCE_KEYS);
+export const codeSentGuestLimiter = signInWindow(CODE_SENT_GUEST_LIMIT, 600_000);
+export const codeSentTotalLimiter = signInWindow(CODE_SENT_TOTAL_LIMIT, 3_600_000);
+export const verifySourceLimiter = signInWindow(VERIFY_SOURCE_LIMIT, 600_000, MAX_SOURCE_KEYS);
+
+/** Tests: forgets every sign-in window and the clock offset. */
+export function resetSignInLimiters(): void {
+  codeRequestSourceLimiter.reset();
+  codeSentGuestLimiter.reset();
+  codeSentTotalLimiter.reset();
+  verifySourceLimiter.reset();
+  signInOffsetMs = 0;
+}
+
+/** Tests: moves the clock of every sign-in window forward. */
+export function advanceSignInLimitersForTests(ms: number): void {
+  signInOffsetMs += ms;
+}
+
+// ─── Adds to a desk's list (specs/20261221-service-desk-portal T9; base security note A04) ────────────────────────────
+// An add sends mail to an outside address, so a person may add only so many in a while.
+
+/** Adds one person may make per 10 minutes, over every desk. */
+export const GUEST_ADD_LIMIT = 60;
+
+let guestAddOffsetMs = 0;
+
+export const guestAddLimiter: RateLimiter = createSlidingWindowRateLimiter({
+  limit: GUEST_ADD_LIMIT,
+  windowMs: 600_000,
+  clock: () => Date.now() + guestAddOffsetMs,
+});
+
+/** Tests: forgets every add window and the clock offset. */
+export function resetGuestAddLimiter(): void {
+  guestAddLimiter.reset();
+  guestAddOffsetMs = 0;
+}
+
+/** Tests: moves the clock of the add window forward. */
+export function advanceGuestAddLimiterForTests(ms: number): void {
+  guestAddOffsetMs += ms;
+}
+
+// ─── What a signed-in guest may write (specs/20261221-service-desk-portal T12; D46, R-B6) ─────────────────────────────
+// Per guest id, over all their desks: what may be written in a sliding hour, and how many writes may be under way at the
+// same time (T35, R-S1). Tickets of an external application do not count here.
+
+export const GUEST_WRITE_WINDOW_MS = 3_600_000;
+/** Ticket creations per guest per hour, a guest's own retry included. */
+export const GUEST_CREATION_LIMIT = 20;
+/** Files declared (in a creation or added) and upload links renewed, together, per guest per hour. */
+export const GUEST_FILE_LIMIT = 60;
+
+let guestWriteOffsetMs = 0;
+const guestWriteClock = (): number => Date.now() + guestWriteOffsetMs;
+
+const guestWindow = (limit: number): RateLimiter =>
+  createSlidingWindowRateLimiter({ limit, windowMs: GUEST_WRITE_WINDOW_MS, clock: guestWriteClock });
+
+export const guestCreationLimiter = guestWindow(GUEST_CREATION_LIMIT);
+export const guestFileLimiter = guestWindow(GUEST_FILE_LIMIT);
+
+export interface GuestWrite {
+  /** 1 for a ticket creation, 0 for a file or a link alone. */
+  readonly creations: 0 | 1;
+  readonly files: number;
+}
+
+export type GuestWriteAdmission =
+  | { readonly admitted: true }
+  | {
+      readonly admitted: false;
+      /** Which window makes the guest wait longest. */
+      readonly scope: "creations" | "files";
+      readonly retryAfterSeconds: number;
+    };
+
+/**
+ * Whether the guest may make this write. Both windows are looked at first and spent only when both have room, with no
+ * `await` in between, so writes that arrive together cannot pass the limit. A refused write records nothing.
+ */
+export function admitGuestWrite(guestId: string, write: GuestWrite): GuestWriteAdmission {
+  const now = guestWriteClock();
+  const windows = [
+    { scope: "creations" as const, limiter: guestCreationLimiter, cost: write.creations },
+    { scope: "files" as const, limiter: guestFileLimiter, cost: write.files },
+  ].filter((window) => window.cost > 0);
+
+  const refused = windows
+    .map((window) => ({ scope: window.scope, ...window.limiter.peek(guestId, now, window.cost) }))
+    .filter((answer) => !answer.allowed)
+    .sort((a, b) => b.retryAfterMs - a.retryAfterMs)[0];
+  if (refused) {
+    return { admitted: false, scope: refused.scope, retryAfterSeconds: Math.max(1, Math.ceil(refused.retryAfterMs / 1000)) };
+  }
+  for (const window of windows) window.limiter.consume(guestId, now, window.cost);
+  return { admitted: true };
+}
+
+/**
+ * Writes of one guest under way at the same time, over all their desks and every write route (R-S1). A write holds one of
+ * activities-api's 10 database connections while it waits for the ticket's row or the bucket, so one guest's requests sent
+ * together would otherwise take them all. Not a window: a place is held for as long as the request lasts.
+ */
+export const GUEST_WRITES_AT_ONCE = 3;
+
+/** Places taken, by guest id; a guest with none has no entry. In process, like the windows above. */
+const guestWritesUnderWay = new Map<string, number>();
+
+/**
+ * Takes one of the guest's places, or answers `null` when all are taken. The caller calls the answer when its request has
+ * ended, however it ended; a second call does nothing. No `await` between the look and the take.
+ */
+export function takeGuestWritePlace(guestId: string): (() => void) | null {
+  const taken = guestWritesUnderWay.get(guestId) ?? 0;
+  if (taken >= GUEST_WRITES_AT_ONCE) return null;
+  guestWritesUnderWay.set(guestId, taken + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const left = (guestWritesUnderWay.get(guestId) ?? 0) - 1;
+    if (left > 0) guestWritesUnderWay.set(guestId, left);
+    else guestWritesUnderWay.delete(guestId);
+  };
+}
+
+/** Tests: forgets both guest windows, the places taken and the clock offset. */
+export function resetGuestWriteLimiters(): void {
+  guestCreationLimiter.reset();
+  guestFileLimiter.reset();
+  guestWritesUnderWay.clear();
+  guestWriteOffsetMs = 0;
+}
+
+/** Tests: moves the clock of both guest windows forward. */
+export function advanceGuestWriteLimitersForTests(ms: number): void {
+  guestWriteOffsetMs += ms;
 }

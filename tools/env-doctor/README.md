@@ -184,6 +184,21 @@ Added with specs/20261112-meeting-hours (`meetings-api` also posts a meeting's h
 `meeting-hours-notices.send` to the `meetings-api` entry of production `SERVICE_CLIENTS` only **after** the auth that knows it is live, and set
 `HOURS_API_URL` on `meetings-api` **before** its release deploys. The doctor checks the contract, not the order.
 
+Added with specs/20261221-service-desk-portal (the guests' portal: `desk-portal`, a standalone Vercel frontend at `https://desk.operai.welld.io`, local `:5190`, never a remote of the shell and in no `CORS_REQUIREMENTS`):
+
+| Invariant | Bug it catches |
+|---|---|
+| `DESK_PORTAL_URL` identical in `projects-api` and `notify-api`, and exactly the portal's origin (no path, no final slash). `notify-api`'s own `env.ts` is looser than `projects-api`'s, so the rule is applied to both | a portal every request of which the browser refuses; guest emails linking somewhere else; `projects-api` refusing to start |
+| Production and preview require `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL` and `DESK_CODE_PEPPER` on `projects-api`, and `DESK_PORTAL_URL` on `notify-api` | `projects-api` exiting at start; every guest email skipped |
+| `projects-api`'s `SERVICE_CLIENTS` entry also holds `emails.send` and `desk-tickets.write` (eight scopes, exactly) | the ticket routes of the portal answering `desk_unconfigured`, access emails and sign-in codes never leaving |
+| The portal's origin is in no backend's `ALLOWED_ORIGINS` | the suite's CORS (and, on `auth`, its trusted origins) opened to an outsider's page |
+| `ACTIVITIES_INTERNAL_URL` on `projects-api`: `http://` + `*.railway.internal` (production) + `activities-api`'s `PORT` | guest tickets failing, or the service token leaving the private network |
+| `DESK_CODE_PEPPER`, when its value can be read: standard base64 of at least 32 bytes; a secret, never printed | `projects-api` exiting at start |
+| `ENABLE_TEST_AUTH` off on `projects-api` in production | `projects-api` exiting at start (`POST /test/desk-session` signs a guest in without a code) |
+| `desk-portal`'s `VITE_PROJECTS_API_URL` public `https://` without a path; `VITE_PRIVACY_NOTICE_URL`, when set, public `https://` and no `.invalid` host | the portal's build failing |
+
+`VITE_PRIVACY_NOTICE_URL` is not a required key: management gives the address, and until then the portal's production build is the guard. The doctor cannot see bucket CORS, the Vercel project, DNS or the deploy order: `infra/README.md` § Service desk portal release.
+
 What it cannot express: two *different* `${{shared.X}}` references (e.g. `SERVICE_AUDIENCE`
 vs `AUTH_AUDIENCE`) or a reference vs a literal cannot be compared offline — that is a
 warning for the secret match and silent for the distinctness check; use `--dir` with resolved

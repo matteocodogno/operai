@@ -16,6 +16,7 @@ import {
   INTERNAL_URL_VARS,
   ISSUER,
   ORIGINS,
+  OUTSIDER_PORTAL,
   PRODUCTION_REQUIRED_KEYS,
   PUBLIC_URL_VARS,
   REQUIRED_KEYS,
@@ -612,6 +613,84 @@ function checkMeetingsModelId(suite: SuiteEnv, opts: CheckOptions): Finding[] {
   return [];
 }
 
+// ── Layer B11: the guests' portal (specs/20261221-service-desk-portal) ───────
+// Mirrors projects-api/src/lib/env.ts (origin, pepper, test sign-in) and desk-portal/buildConfig.ts (the two build addresses).
+// notify-api's own check of DESK_PORTAL_URL is looser, so the rule is applied to both services here.
+/** Standard base64 of at least 32 bytes; a URL-safe value (`-`, `_`) is refused, as projects-api does. */
+const isPepper = (v: string): boolean => /^[A-Za-z0-9+/]+={0,2}$/.test(v) && Buffer.from(v, "base64").length >= 32;
+
+function checkDeskPortal(suite: SuiteEnv, opts: CheckOptions): Finding[] {
+  const out: Finding[] = [];
+  const { frontend, varName, services } = OUTSIDER_PORTAL;
+  const origin = ORIGINS[opts.env]?.[frontend];
+  if (origin) {
+    for (const svc of services) {
+      const v = suite[svc]?.[varName];
+      if (isEmpty(v) || !isConcrete(v) || v === origin) continue;
+      out.push({
+        scope: svc,
+        level: "error",
+        message: `${varName} must be exactly the portal's origin ${origin} (no path, no final slash), got ${showValue(varName, v)}`,
+        fix: `Set ${svc}.${varName}=${origin}.`,
+      });
+    }
+    for (const backend of BACKENDS) {
+      const raw = suite[backend]?.["ALLOWED_ORIGINS"];
+      if (isEmpty(raw)) continue;
+      // Entry by entry: a list may mix references and literals.
+      if (parseOrigins(raw).some((entry) => parseUrl(entry)?.origin === origin)) {
+        out.push({
+          scope: backend,
+          level: "error",
+          message: `${backend}.ALLOWED_ORIGINS holds the guests' portal origin ${origin}; no service trusts it there (projects-api takes it from ${varName})`,
+          fix: `Remove ${origin} from ${backend}.ALLOWED_ORIGINS.`,
+        });
+      }
+    }
+  }
+
+  const projects = suite["projects-api"];
+  const pepper = projects?.["DESK_CODE_PEPPER"];
+  if (!isEmpty(pepper) && isConcrete(pepper) && !isPepper(pepper)) {
+    out.push({
+      scope: "projects-api",
+      level: "error",
+      message: "DESK_CODE_PEPPER must be standard base64 of at least 32 bytes (URL-safe base64 is refused): the service refuses to start",
+      fix: "Make a new one with `openssl rand -base64 32`.",
+    });
+  }
+  if (opts.isProdLike && /^(true|1|yes)$/i.test(projects?.["ENABLE_TEST_AUTH"] ?? "")) {
+    out.push({
+      scope: "projects-api",
+      level: "error",
+      message: "ENABLE_TEST_AUTH must not be on in production: the service refuses to start (it would sign a guest in without a code)",
+      fix: "Remove ENABLE_TEST_AUTH from projects-api.",
+    });
+  }
+
+  const api = suite[frontend]?.["VITE_PROJECTS_API_URL"];
+  if (!isEmpty(api) && isConcrete(api)) {
+    const url = parseUrl(api);
+    if (url && (url.pathname !== "/" || url.search !== "" || url.hash !== "")) {
+      out.push({
+        scope: frontend,
+        level: "error",
+        message: `VITE_PROJECTS_API_URL must be projects-api's origin without a path, got ${showValue("VITE_PROJECTS_API_URL", api)}: the portal's build fails`,
+      });
+    }
+  }
+  const privacy = suite[frontend]?.["VITE_PRIVACY_NOTICE_URL"];
+  if (opts.isProdLike && !isEmpty(privacy) && isConcrete(privacy) && parseUrl(privacy)?.hostname.endsWith(".invalid")) {
+    out.push({
+      scope: frontend,
+      level: "error",
+      message: "VITE_PRIVACY_NOTICE_URL is a placeholder address: the portal's production build refuses it",
+      fix: "Use the privacy notice address management gives.",
+    });
+  }
+  return out;
+}
+
 export function checkSuite(suite: SuiteEnv, opts: CheckOptions): Finding[] {
   return [
     ...checkRequiredKeys(suite, opts),
@@ -626,6 +705,7 @@ export function checkSuite(suite: SuiteEnv, opts: CheckOptions): Finding[] {
     ...checkS3Residency(suite),
     ...checkSignupDomains(suite, opts),
     ...checkMeetingsModelId(suite, opts),
+    ...checkDeskPortal(suite, opts),
   ];
 }
 

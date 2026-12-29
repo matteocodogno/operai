@@ -1,0 +1,5 @@
+# A byte-for-byte copy of TipTap's rules (src/styles/prosemirror.test.ts compares them).
+src/styles/prosemirror.css
+pnpm-lock.yaml
+dist
+src/assets/fonts/README.md

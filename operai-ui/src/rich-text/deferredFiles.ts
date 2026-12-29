@@ -10,6 +10,8 @@ export type DeferredFile = {
   sizeBytes: number
   /** Chosen in this form; `file` is what will be uploaded on save. */
   local?: { file: File }
+  /** False: the list offers no remove button for this file (someone else's). Absent = true. */
+  removable?: boolean
 }
 
 const LOCAL_PREFIX = 'local:'

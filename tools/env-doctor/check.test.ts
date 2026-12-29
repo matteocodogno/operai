@@ -71,6 +71,7 @@ function validSuite(): SuiteEnv {
       AUTH_JWKS_URL: "http://auth.railway.internal:3001/auth/jwks",
       AUTH_AUDIENCE: AUD,
       SERVICE_AUDIENCE: SVC_AUD,
+      DESK_PORTAL_URL: "https://desk.operai.welld.io", // specs/20261221-service-desk-portal
       PORT: "8080",
     },
     "refund-api": {
@@ -277,6 +278,7 @@ describe("env-doctor checker", () => {
     s["refund-api"]!.REFUND_APP_BASE_URL = "http://localhost:5173";
     // refund-api serves admin-ui's direct calls, so it must allow admin-ui's local origin too (5177).
     s["refund-api"]!.ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5177";
+    s["notify-api"]!.DESK_PORTAL_URL = "http://localhost:5190";
     // notify-api PORT stays 8080 but the local NOTIFY_INTERNAL_URL uses 8081 → keep them consistent for this test
     s.auth!.NOTIFY_INTERNAL_URL = "http://localhost:8080";
     s["refund-api"]!.NOTIFY_INTERNAL_URL = "http://localhost:8080";
@@ -913,8 +915,14 @@ describe("env-doctor checker — meetings (specs/20261104-meetings)", () => {
 // projects-api, and all of auth, notify-api, estimai-api, crm-api and projects-api share one SERVICE_AUDIENCE. Used by the specs/20261103-projects
 // and specs/20261103-projects-handoff blocks below.
 const CLIENT_SECRET_PROJECTS = "p".repeat(40);
+/** The three variables specs/20261221-service-desk-portal requires on projects-api in production. The pepper is zero bytes. */
+const DESK_VARS = {
+  ACTIVITIES_INTERNAL_URL: "http://activities-api.railway.internal:8087",
+  DESK_PORTAL_URL: "https://desk.operai.welld.io",
+  DESK_CODE_PEPPER: Buffer.alloc(32).toString("base64"),
+};
 const CLIENT_SECRET_CRM = "m".repeat(40);
-const PROJECTS_SCOPES = "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read";
+const PROJECTS_SCOPES = "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read emails.send desk-tickets.write";
 const CRM_SCOPES = "notifications.push emails.send deal-link-notices.send activities.write projects.purchase-orders.read letterhead:render legal-entities:read";
 const projectsRegistry = (scope = PROJECTS_SCOPES, crmScope = CRM_SCOPES) =>
   JSON.stringify({
@@ -950,9 +958,11 @@ function projectsSuite(): SuiteEnv {
     AUTH_BASE_URL: "http://auth.railway.internal:3001",
     AUTH_AUDIENCE: AUD,
     SERVICE_AUDIENCE: SVC_AUD,
+    ALLOWED_SIGNUP_DOMAINS: "welld.ch,welld.it",
     CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
     ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
     NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080",
+    ...DESK_VARS,
     SERVICE_CLIENT_ID: "projects-api",
     SERVICE_CLIENT_SECRET: CLIENT_SECRET_PROJECTS,
     PORT: "8086",
@@ -999,6 +1009,20 @@ describe("env-doctor checker — projects-api and the crm-api service audience (
     expect(errText(checkSuite(s, PROD))).toContain("SERVICE_AUDIENCE is not identical");
   });
 
+  // specs/20261221-service-desk R-B3: projects-api refuses an address on auth's sign-up domains, so it needs the same list.
+  test("ALLOWED_SIGNUP_DOMAINS is required on projects-api, in production and locally", () => {
+    const s = projectsSuite();
+    delete s["projects-api"]!.ALLOWED_SIGNUP_DOMAINS;
+    expect(errText(checkSuite(s, PROD))).toContain("ALLOWED_SIGNUP_DOMAINS is missing");
+    expect(errText(checkSuite(s, LOCAL))).toContain("ALLOWED_SIGNUP_DOMAINS is missing");
+  });
+
+  test("ALLOWED_SIGNUP_DOMAINS drift between auth and projects-api → error", () => {
+    const s = projectsSuite();
+    s["projects-api"]!.ALLOWED_SIGNUP_DOMAINS = "welld.ch";
+    expect(errText(checkSuite(s, PROD))).toContain("ALLOWED_SIGNUP_DOMAINS is not identical");
+  });
+
   test("projects-api AUTH_AUDIENCE drift → error", () => {
     const s = projectsSuite();
     s["projects-api"]!.AUTH_AUDIENCE = "different";
@@ -1033,12 +1057,12 @@ describe("env-doctor checker — projects-api and the crm-api service audience (
 
   test("service client: projects-api holds exactly its scopes — a missing or an extra scope → error", () => {
     const s = projectsSuite();
-    s.auth!.SERVICE_CLIENTS = projectsRegistry("emails.send");
+    s.auth!.SERVICE_CLIENTS = projectsRegistry("users.contact");
     const missing = errText(checkSuite(s, PROD));
     expect(missing).toContain('lacks the "crm.companies.read" scope');
-    expect(missing).toContain('holds the "emails.send" scope, which projects-api does not need');
-    s.auth!.SERVICE_CLIENTS = projectsRegistry(`${PROJECTS_SCOPES} emails.send`);
-    expect(errText(checkSuite(s, PROD))).toContain('holds the "emails.send" scope, which projects-api does not need');
+    expect(missing).toContain('holds the "users.contact" scope, which projects-api does not need');
+    s.auth!.SERVICE_CLIENTS = projectsRegistry(`${PROJECTS_SCOPES} users.contact`);
+    expect(errText(checkSuite(s, PROD))).toContain('holds the "users.contact" scope, which projects-api does not need');
   });
 
   test("service client: projects-api's secret differing from the registry entry → error", () => {
@@ -1298,9 +1322,11 @@ describe("env-doctor checker — activities-api (specs/20261110-activities)", ()
       AUTH_BASE_URL: "http://auth.railway.internal:3001",
       AUTH_AUDIENCE: AUD,
       SERVICE_AUDIENCE: SVC_AUD,
+      ALLOWED_SIGNUP_DOMAINS: "welld.ch,welld.it", // specs/20261221-service-desk R-B3, required
       CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
       ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
       NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080", // specs/20261103-projects-handoff, production-required
+      ...DESK_VARS,
       SERVICE_CLIENT_ID: "projects-api",
       SERVICE_CLIENT_SECRET: CLIENT_SECRET_PRJ,
       PORT: "8086",
@@ -1501,9 +1527,11 @@ describe("env-doctor checker — legal-entities:read (specs/20261117-legal-entit
     s["projects-api"] = {
       ...rs,
       DATABASE_URL: "postgres://…/projects",
+      ALLOWED_SIGNUP_DOMAINS: "welld.ch,welld.it", // specs/20261221-service-desk R-B3, required
       CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
       ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
       NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080",
+      ...DESK_VARS,
       SERVICE_CLIENT_ID: "projects-api",
       SERVICE_CLIENT_SECRET: CLIENT_SECRET_PRJ,
       PORT: "8086",
@@ -2146,6 +2174,139 @@ describe("env-doctor checker — hours-api (specs/20261112-time-tracking)", () =
   test("hours-api's service-client secret is redacted", () => {
     expect(isSecretVar("SERVICE_CLIENT_SECRET")).toBe(true);
     expect(showValue("SERVICE_CLIENT_SECRET", CLIENT_SECRET_HOURS)).toStartWith("<redacted sha256:");
+  });
+});
+
+// specs/20261221-service-desk-portal (plan § Environment): the guests' portal. Values are made up; the pepper is zero bytes.
+describe("env-doctor checker — the guests' portal (specs/20261221-service-desk-portal)", () => {
+  const PORTAL = "https://desk.operai.welld.io";
+  const PEPPER = Buffer.alloc(32).toString("base64");
+
+  function deskSuite(): SuiteEnv {
+    const s = projectsSuite();
+    s["desk-portal"] = { VITE_PROJECTS_API_URL: "https://projects-api.operai.welld.io" };
+    return s;
+  }
+
+  test("desk-portal is a standalone Vercel frontend with its two origins, and no backend must allow it", () => {
+    expect(SERVICES["desk-portal"]).toEqual({ platform: "vercel", kind: "frontend" });
+    expect(ORIGINS.production!["desk-portal"]).toBe(PORTAL);
+    expect(ORIGINS.local!["desk-portal"]).toBe("http://localhost:5190");
+    expect(BACKENDS).not.toContain("desk-portal");
+    expect(CORS_REQUIREMENTS.flatMap((r) => r.mustAllow)).not.toContain("desk-portal");
+  });
+
+  test("a correct suite passes with no errors or warnings, without the privacy address", () => {
+    const f = checkSuite(deskSuite(), PROD);
+    expect(errs(f)).toEqual([]);
+    expect(warns(f)).toEqual([]);
+  });
+
+  test("projects-api's three desk variables and notify-api's portal address are required in production, not locally", () => {
+    for (const [svc, key] of [
+      ["projects-api", "ACTIVITIES_INTERNAL_URL"],
+      ["projects-api", "DESK_PORTAL_URL"],
+      ["projects-api", "DESK_CODE_PEPPER"],
+      ["notify-api", "DESK_PORTAL_URL"],
+    ] as const) {
+      const s = deskSuite();
+      delete s[svc]![key];
+      expect(errs(checkSuite(s, PROD))).toContainEqual(expect.objectContaining({ scope: svc, message: `${key} is missing` }));
+      expect(errText(checkSuite(s, LOCAL))).not.toContain(`${key} is missing`);
+    }
+  });
+
+  test("projects-api's service client needs emails.send and desk-tickets.write", () => {
+    for (const scope of ["emails.send", "desk-tickets.write"]) {
+      const s = deskSuite();
+      s.auth!.SERVICE_CLIENTS = projectsRegistry(PROJECTS_SCOPES.split(" ").filter((x) => x !== scope).join(" "));
+      expect(errText(checkSuite(s, PROD))).toContain(`entry "projects-api" lacks the "${scope}" scope`);
+    }
+  });
+
+  test("DESK_PORTAL_URL differing between projects-api and notify-api → error", () => {
+    const s = deskSuite();
+    s["notify-api"]!.DESK_PORTAL_URL = "https://desk.example.com";
+    expect(errText(checkSuite(s, PROD))).toContain("DESK_PORTAL_URL is not identical");
+  });
+
+  test("DESK_PORTAL_URL must be exactly the portal's origin, in both services, also when both agree", () => {
+    for (const bad of [`${PORTAL}/`, `${PORTAL}/app`, "http://desk.operai.welld.io", "https://desk.example.com"]) {
+      const s = deskSuite();
+      s["projects-api"]!.DESK_PORTAL_URL = bad;
+      s["notify-api"]!.DESK_PORTAL_URL = bad;
+      const scopes = errs(checkSuite(s, PROD))
+        .filter((x) => x.message.includes("DESK_PORTAL_URL must be exactly the portal's origin"))
+        .map((x) => x.scope)
+        .sort();
+      expect(scopes).toEqual(["notify-api", "projects-api"]);
+    }
+  });
+
+  test("locally DESK_PORTAL_URL is http://localhost:5190", () => {
+    const s = deskSuite();
+    s["projects-api"]!.DESK_PORTAL_URL = "http://localhost:5190";
+    s["notify-api"]!.DESK_PORTAL_URL = "http://localhost:5190";
+    expect(errText(checkSuite(s, LOCAL))).not.toContain("DESK_PORTAL_URL");
+    s["projects-api"]!.DESK_PORTAL_URL = "http://localhost:5173";
+    expect(errText(checkSuite(s, LOCAL))).toContain("must be exactly the portal's origin");
+  });
+
+  test("the portal's origin in any backend's ALLOWED_ORIGINS → error, however it is written", () => {
+    for (const svc of ["projects-api", "auth", "notify-api"] as const) {
+      for (const entry of [PORTAL, `${PORTAL}/`, "https://DESK.operai.welld.io"]) {
+        const s = deskSuite();
+        s[svc]!.ALLOWED_ORIGINS = `${s[svc]!.ALLOWED_ORIGINS},${entry}`;
+        expect(errText(checkSuite(s, PROD))).toContain(`${svc}.ALLOWED_ORIGINS holds the guests' portal origin`);
+      }
+    }
+  });
+
+  test("ACTIVITIES_INTERNAL_URL is a private call to activities-api's port", () => {
+    const s = deskSuite();
+    s["activities-api"] = { PORT: "8087" };
+    s["projects-api"]!.ACTIVITIES_INTERNAL_URL = "https://activities-api.operai.welld.io";
+    expect(errText(checkSuite(s, PROD))).toContain("ACTIVITIES_INTERNAL_URL");
+    s["projects-api"]!.ACTIVITIES_INTERNAL_URL = "http://activities-api.railway.internal:9999";
+    expect(errText(checkSuite(s, PROD))).toContain("ACTIVITIES_INTERNAL_URL targets port 9999 but activities-api.PORT is 8087");
+    s["projects-api"]!.ACTIVITIES_INTERNAL_URL = "http://${{activities-api.RAILWAY_PRIVATE_DOMAIN}}:${{activities-api.PORT}}";
+    expect(errText(checkSuite(s, PROD))).not.toContain("ACTIVITIES_INTERNAL_URL");
+  });
+
+  test("DESK_CODE_PEPPER: short or URL-safe → error that does not hold the value; a reference is not judged", () => {
+    for (const bad of [Buffer.alloc(31).toString("base64"), "-_".repeat(30)]) {
+      const s = deskSuite();
+      s["projects-api"]!.DESK_CODE_PEPPER = bad;
+      const text = errText(checkSuite(s, PROD));
+      expect(text).toContain("DESK_CODE_PEPPER must be standard base64");
+      expect(text).not.toContain(bad);
+    }
+    const s = deskSuite();
+    s["projects-api"]!.DESK_CODE_PEPPER = "${{shared.DESK_CODE_PEPPER}}";
+    expect(errs(checkSuite(s, PROD))).toEqual([]);
+    expect(showValue("DESK_CODE_PEPPER", PEPPER)).toStartWith("<redacted sha256:");
+  });
+
+  test("ENABLE_TEST_AUTH on projects-api is refused in production and allowed locally", () => {
+    const s = deskSuite();
+    s["projects-api"]!.ENABLE_TEST_AUTH = "true";
+    expect(errText(checkSuite(s, PROD))).toContain("ENABLE_TEST_AUTH must not be on in production");
+    expect(errText(checkSuite(s, LOCAL))).not.toContain("ENABLE_TEST_AUTH");
+  });
+
+  test("the portal's build addresses: public https without a path; no placeholder privacy address", () => {
+    const s = deskSuite();
+    for (const bad of ["http://localhost:8086", "https://projects-api.operai.welld.io/portal"]) {
+      s["desk-portal"]!.VITE_PROJECTS_API_URL = bad;
+      expect(errText(checkSuite(s, PROD))).toContain("VITE_PROJECTS_API_URL");
+    }
+    const t = deskSuite();
+    for (const bad of ["http://wellD.ch/privacy", "https://example.invalid/privacy"]) {
+      t["desk-portal"]!.VITE_PRIVACY_NOTICE_URL = bad;
+      expect(errText(checkSuite(t, PROD))).toContain("VITE_PRIVACY_NOTICE_URL");
+    }
+    t["desk-portal"]!.VITE_PRIVACY_NOTICE_URL = "https://www.welld.ch/privacy";
+    expect(errs(checkSuite(t, PROD))).toEqual([]);
   });
 });
 

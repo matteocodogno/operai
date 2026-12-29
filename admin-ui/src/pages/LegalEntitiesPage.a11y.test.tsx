@@ -9,13 +9,13 @@
  * words (WCAG 2.5.3), and Italian once (`<html lang="it">`, no English left over).
  *
  * What jsdom cannot judge, and where it is judged instead:
- *   - Colour contrast. jsdom computes no layout or cascade from `tokens.css`, so axe's `color-contrast` rule is off
- *     (as in every admin-ui test). Both themes' text tokens are measured here straight from `tokens.css`
+ *   - Colour contrast. jsdom computes no layout or cascade from `tokens.core.css`, so axe's `color-contrast` rule is
+ *     off (as in every admin-ui test). Both themes' text tokens are measured here straight from `tokens.core.css`
  *     ("the tokens the page uses"); the rendered page's contrast is left to a real browser (T45 QE, T68).
  *   - Reflow at 320 px (FU-3). No layout either: the classes that make the entity strip and the section nav wrap are
- *     asserted, together with the rules of `tokens.css` behind them. That the page really has no horizontal scroll
+ *     asserted, together with the rules of `tokens.core.css` behind them. That the page really has no horizontal scroll
  *     at 320 px is a real-browser check left to T45 and T68 (e2e), and is NOT claimed here.
- * Dark and light therefore differ in this suite by the attribute only, which is what `tokens.css` keys on.
+ * Dark and light therefore differ in this suite by the attribute only, which is what `tokens.core.css` keys on.
  */
 import axe from 'axe-core'
 import { readFileSync } from 'node:fs'
@@ -1191,7 +1191,7 @@ describe('the page in Italian (AC-8.2): lang="it", no English left, every contro
 // ---------------------------------------------------------------------------------------------------------------------
 
 // The suite runs from admin-ui/ (as operai-ui's own stylesheet tests run from their package).
-const tokensCss = readFileSync(resolve(process.cwd(), '../operai-ui/src/styles/tokens.css'), 'utf8').replace(
+const tokensCss = readFileSync(resolve(process.cwd(), '../operai-ui/src/styles/tokens.core.css'), 'utf8').replace(
   /\/\*[\s\S]*?\*\//g,
   '',
 )
@@ -1290,8 +1290,8 @@ describe('the text tokens the page uses, measured in both themes (what jsdom can
   ] as const) {
     for (const text of TEXT) {
       for (const surface of SURFACES) {
-        // The library measured the tone texts on `--ink-soft` and on their own tint (tokens.css); body and secondary
-        // text on every surface. A pair outside that is not one the design lets the page use.
+        // The library measured the tone texts on `--ink-soft` and on their own tint (tokens.core.css); body and
+        // secondary text on every surface. A pair outside that is not one the design lets the page use.
         const measured = text === 'text' || text === 'soft' || surface !== 'ink-mid'
         if (!measured) continue
         it(`--${text} on --${surface} is at least 4.5:1 (${theme})`, () => {

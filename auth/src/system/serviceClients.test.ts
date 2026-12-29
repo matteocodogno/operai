@@ -69,7 +69,7 @@ describe("parseServiceClients", () => {
     if (!result.ok) expect(result.errors.join("\n")).not.toContain(SECRET_A);
   });
 
-  test("the scope allowlist is exactly the known service scopes (specs/20261103-projects, specs/20261103-projects-handoff, specs/20261112-time-tracking, specs/20261126-meeting-scheduling, specs/20261112-meeting-hours)", () => {
+  test("the scope allowlist is exactly the known service scopes (specs/20261103-projects, specs/20261103-projects-handoff, specs/20261112-time-tracking, specs/20261126-meeting-scheduling, specs/20261112-meeting-hours, specs/20261221-service-desk-portal)", () => {
     expect([...KNOWN_SERVICE_SCOPES]).toEqual([
       "notifications.push",
       "emails.send",
@@ -91,6 +91,7 @@ describe("parseServiceClients", () => {
       "users.status.read",
       "task-meetings.write",
       "meeting-hours-notices.send",
+      "desk-tickets.write",
     ]);
   });
 
@@ -355,7 +356,7 @@ describe("parseServiceClients", () => {
     expect(result.clients.get("projects-api")?.scopes).toEqual(["crm.companies.read"]);
   });
 
-  test("the documented projects-api entry is its six read/push scopes (teams:read since specs/20261126-teams) and has no emails.send (specs/20261103-projects, 026)", () => {
+  test("the documented projects-api entry is its eight scopes: teams:read since specs/20261126-teams, emails.send and desk-tickets.write since specs/20261221-service-desk-portal (specs/20261103-projects, 026)", () => {
     const documented = DOCUMENTED_CLIENT_SCOPES["projects-api"];
     const result = parseServiceClients(raw({ "projects-api": { secret: SECRET_A, scope: documented } }));
     expect(result.ok).toBe(true);
@@ -365,11 +366,12 @@ describe("parseServiceClients", () => {
       "crm.companies.read",
       "crm.contacts.read",
       "crm.deals.read",
+      "desk-tickets.write",
+      "emails.send",
       "estimai.estimates.read",
       "notifications.push",
       "teams:read",
     ]);
-    expect(scopes).not.toContain("emails.send");
   });
 
   test("activities.write is an accepted scope; a nearby misspelling is still refused (specs/20261110-activities)", () => {

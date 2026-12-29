@@ -1,0 +1,1107 @@
+{
+  "task": "T42",
+  "revision": "ea3c72ddc3bb244a96882499ed8887851ad0e01e",
+  "score": {
+    "before": 92.4,
+    "after": 94.8,
+    "files": {
+      "desk-portal/src/components/SavedNotice.tsx": {
+        "before": 94.4,
+        "after": 100.0
+      },
+      "desk-portal/src/components/TicketDescription.tsx": {
+        "before": 76.5,
+        "after": 88.2
+      },
+      "desk-portal/src/components/TicketFiles.tsx": {
+        "before": 84.4,
+        "after": 91.1
+      },
+      "desk-portal/src/components/TicketList.tsx": {
+        "before": 86.0,
+        "after": 92.0
+      },
+      "desk-portal/src/components/UploadStatus.tsx": {
+        "before": 81.1,
+        "after": 94.4
+      },
+      "desk-portal/src/lib/api.ts": {
+        "before": 100.0,
+        "after": 95.3
+      },
+      "desk-portal/src/lib/download.ts": {
+        "before": 92.6,
+        "after": 100.0
+      },
+      "desk-portal/src/lib/editTicket.ts": {
+        "before": 91.3,
+        "after": 96.5
+      },
+      "desk-portal/src/lib/leaveGuard.ts": {
+        "before": 91.7,
+        "after": 75.0
+      },
+      "desk-portal/src/lib/locale.ts": {
+        "before": 100.0,
+        "after": 92.9
+      },
+      "desk-portal/src/lib/localeContext.ts": {
+        "before": 83.3,
+        "after": 66.7
+      },
+      "desk-portal/src/lib/newTicket.ts": {
+        "before": 98.0,
+        "after": 99.0
+      },
+      "desk-portal/src/lib/next.ts": {
+        "before": 100.0,
+        "after": 98.0
+      },
+      "desk-portal/src/lib/owner.ts": {
+        "before": 100.0,
+        "after": 100.0
+      },
+      "desk-portal/src/lib/safeDoc.ts": {
+        "before": 98.0,
+        "after": 98.0
+      },
+      "desk-portal/src/lib/saveTicket.ts": {
+        "before": 96.6,
+        "after": 99.0
+      },
+      "desk-portal/src/lib/screens.ts": {
+        "before": 100.0,
+        "after": 100.0
+      },
+      "desk-portal/src/lib/session.ts": {
+        "before": 87.5,
+        "after": 75.0
+      },
+      "desk-portal/src/lib/ticketForm.ts": {
+        "before": 100.0,
+        "after": 97.2
+      },
+      "desk-portal/src/lib/ticketWrites.ts": {
+        "before": 78.7,
+        "after": 97.9
+      },
+      "desk-portal/src/lib/tickets.ts": {
+        "before": 98.3,
+        "after": 98.3
+      },
+      "desk-portal/src/lib/title.ts": {
+        "before": 98.1,
+        "after": 98.1
+      },
+      "desk-portal/src/lib/uploads.ts": {
+        "before": 91.3,
+        "after": 96.6
+      },
+      "desk-portal/src/lib/useRead.ts": {
+        "before": 100.0,
+        "after": 84.8
+      },
+      "desk-portal/src/pages/DeskPage.tsx": {
+        "before": 63.9,
+        "after": 63.9
+      },
+      "desk-portal/src/pages/TicketPage.tsx": {
+        "before": 81.2,
+        "after": 81.8
+      }
+    }
+  },
+  "survivors": [
+    {
+      "path": "desk-portal/src/components/TicketDescription.tsx",
+      "line": 28,
+      "col": 95,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The thrown message is never read; only the rejection is."
+    },
+    {
+      "path": "desk-portal/src/components/TicketDescription.tsx",
+      "line": 31,
+      "col": 5,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "masked",
+      "why": "The component is keyed by the ticket's file ids, so the callback is made anew anyway."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFiles.tsx",
+      "line": 28,
+      "col": 23,
+      "mutator": "BooleanLiteral",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "The effect sets the ref to true on mount whatever it started as."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFiles.tsx",
+      "line": 34,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The dependency list stays constant either way."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFiles.tsx",
+      "line": 59,
+      "col": 24,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "equivalent",
+      "why": "The add and adding words are not drawn when the list has no onAdd."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFiles.tsx",
+      "line": 59,
+      "col": 36,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "equivalent",
+      "why": "The add and adding words are not drawn when the list has no onAdd."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 28,
+      "col": 5,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "The list is keyed by desk and tab, so these never change in one instance."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 67,
+      "col": 5,
+      "mutator": "OptionalChaining",
+      "replacement": "list.current?.querySelectorAll('a')[focusRow.current].focus",
+      "class": "equivalent",
+      "why": "The list and the row are there whenever a row is to be focused."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 67,
+      "col": 5,
+      "mutator": "OptionalChaining",
+      "replacement": "list.current.querySelectorAll",
+      "class": "equivalent",
+      "why": "The list and the row are there whenever a row is to be focused."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 72,
+      "col": 9,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "masked",
+      "why": "The button that calls it is only drawn while there is a next page."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 66,
+      "col": 9,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "With no row to focus, indexing the links with null finds nothing."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 78,
+      "col": 39,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "With nothing added the row to focus does not exist, so nothing is focused."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 78,
+      "col": 39,
+      "mutator": "EqualityOperator",
+      "replacement": "added.length >= 0",
+      "class": "equivalent",
+      "why": "With nothing added the row to focus does not exist, so nothing is focused."
+    },
+    {
+      "path": "desk-portal/src/components/TicketList.tsx",
+      "line": 141,
+      "col": 18,
+      "mutator": "StringLiteral",
+      "replacement": "``",
+      "class": "presentation",
+      "why": "Class names only."
+    },
+    {
+      "path": "desk-portal/src/components/UploadStatus.tsx",
+      "line": 25,
+      "col": 23,
+      "mutator": "BooleanLiteral",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "The effect sets the ref to true on mount whatever it started as."
+    },
+    {
+      "path": "desk-portal/src/components/UploadStatus.tsx",
+      "line": 34,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "The store and the key never change while the line is mounted."
+    },
+    {
+      "path": "desk-portal/src/components/UploadStatus.tsx",
+      "line": 58,
+      "col": 51,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "presentation",
+      "why": "Class names only."
+    },
+    {
+      "path": "desk-portal/src/components/UploadStatus.tsx",
+      "line": 58,
+      "col": 65,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "presentation",
+      "why": "Class names only."
+    },
+    {
+      "path": "desk-portal/src/components/UploadStatus.tsx",
+      "line": 96,
+      "col": 12,
+      "mutator": "LogicalOperator",
+      "replacement": "why || <p>{why}</p>",
+      "class": "presentation",
+      "why": "Draws the same words."
+    },
+    {
+      "path": "desk-portal/src/lib/api.ts",
+      "line": 57,
+      "col": 53,
+      "mutator": "ArrowFunction",
+      "replacement": "() => undefined",
+      "class": "equivalent",
+      "why": "A null and an undefined body are both read as an empty problem."
+    },
+    {
+      "path": "desk-portal/src/lib/api.ts",
+      "line": 86,
+      "col": 13,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "JSON.stringify(undefined) is undefined."
+    },
+    {
+      "path": "desk-portal/src/lib/api.ts",
+      "line": 35,
+      "col": 11,
+      "mutator": "StringLiteral",
+      "replacement": "``",
+      "class": "equivalent",
+      "why": "The message is a diagnostic no screen shows."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 25,
+      "col": 40,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "equivalent",
+      "why": "Every node of a safeDoc document has a type."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 53,
+      "col": 75,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "Only a list's start is ever the number 1."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 54,
+      "col": 27,
+      "mutator": "LogicalOperator",
+      "replacement": "node.type === 'heading' || name === 'level'",
+      "class": "masked",
+      "why": "Every compared heading carries only a level, which the editor writes as 3."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 54,
+      "col": 27,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "masked",
+      "why": "Every compared heading carries only a level, which the editor writes as 3."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 54,
+      "col": 54,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "masked",
+      "why": "Every compared heading carries only a level, which the editor writes as 3."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 62,
+      "col": 20,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "A mark list of one untyped entry joins to the same empty string as no marks."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 43,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "masked",
+      "why": "With nothing stripped the second path differs only for an empty list or quote, which the editor never writes."
+    },
+    {
+      "path": "desk-portal/src/lib/editTicket.ts",
+      "line": 81,
+      "col": 50,
+      "mutator": "OptionalChaining",
+      "replacement": "blocks.at(-1).content",
+      "class": "equivalent",
+      "why": "The second test only runs when the first found a last block."
+    },
+    {
+      "path": "desk-portal/src/lib/leaveGuard.ts",
+      "line": 20,
+      "col": 31,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/leaveGuard.ts",
+      "line": 28,
+      "col": 19,
+      "mutator": "BlockStatement",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The one caller that passes a discard closes over values that never change."
+    },
+    {
+      "path": "desk-portal/src/lib/leaveGuard.ts",
+      "line": 20,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/locale.ts",
+      "line": 7,
+      "col": 35,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "Within one build the key is only read and written back under itself."
+    },
+    {
+      "path": "desk-portal/src/lib/localeContext.ts",
+      "line": 11,
+      "col": 31,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/localeContext.ts",
+      "line": 11,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/newTicket.ts",
+      "line": 63,
+      "col": 40,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "equivalent",
+      "why": "Every node of a form's document has a type."
+    },
+    {
+      "path": "desk-portal/src/lib/next.ts",
+      "line": 16,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "masked",
+      "why": "The character check above refuses what would change the origin."
+    },
+    {
+      "path": "desk-portal/src/lib/safeDoc.ts",
+      "line": 27,
+      "col": 3,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "A null passed through the cast is still null."
+    },
+    {
+      "path": "desk-portal/src/lib/safeDoc.ts",
+      "line": 46,
+      "col": 110,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "An extra entry among the written types matches no mark."
+    },
+    {
+      "path": "desk-portal/src/lib/safeDoc.ts",
+      "line": 50,
+      "col": 17,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "The set of known names holds only strings."
+    },
+    {
+      "path": "desk-portal/src/lib/saveTicket.ts",
+      "line": 90,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "Anything that is no ApiError has no status or code, and ends as null either way."
+    },
+    {
+      "path": "desk-portal/src/lib/saveTicket.ts",
+      "line": 161,
+      "col": 10,
+      "mutator": "CallExpression",
+      "replacement": ";",
+      "class": "masked",
+      "why": "An entry not marked done is ignored by every reader and overwritten if the file is sent again."
+    },
+    {
+      "path": "desk-portal/src/lib/saveTicket.ts",
+      "line": 201,
+      "col": 7,
+      "mutator": "CallExpression",
+      "replacement": ";",
+      "class": "masked",
+      "why": "Every id it adds is already among the form's removed ones or is a file the form did not open with."
+    },
+    {
+      "path": "desk-portal/src/lib/saveTicket.ts",
+      "line": 186,
+      "col": 81,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The added string equals no canonical text."
+    },
+    {
+      "path": "desk-portal/src/lib/session.ts",
+      "line": 53,
+      "col": 33,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/session.ts",
+      "line": 53,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/ticketForm.ts",
+      "line": 17,
+      "col": 3,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "presentation",
+      "why": "Class names only."
+    },
+    {
+      "path": "desk-portal/src/lib/ticketWrites.ts",
+      "line": 48,
+      "col": 37,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The code of this error is never read."
+    },
+    {
+      "path": "desk-portal/src/lib/tickets.ts",
+      "line": 30,
+      "col": 25,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "masked",
+      "why": "A string or a list has none of the fields, so reading them fails the same way."
+    },
+    {
+      "path": "desk-portal/src/lib/tickets.ts",
+      "line": 107,
+      "col": 23,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "safeDoc(null) is null, so a null description comes out the same."
+    },
+    {
+      "path": "desk-portal/src/lib/tickets.ts",
+      "line": 107,
+      "col": 30,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "safeDoc(null) is null, so a null description comes out the same."
+    },
+    {
+      "path": "desk-portal/src/lib/title.ts",
+      "line": 72,
+      "col": 60,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The default value is only used outside the frame, which draws every screen."
+    },
+    {
+      "path": "desk-portal/src/lib/uploads.ts",
+      "line": 185,
+      "col": 31,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/uploads.ts",
+      "line": 53,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "Anything that is no ApiError has no status or code, and ends as null either way."
+    },
+    {
+      "path": "desk-portal/src/lib/uploads.ts",
+      "line": 121,
+      "col": 32,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "Nobody reads the items of a run that is going."
+    },
+    {
+      "path": "desk-portal/src/lib/uploads.ts",
+      "line": 166,
+      "col": 11,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "Setting a null run to null shows nothing different."
+    },
+    {
+      "path": "desk-portal/src/lib/uploads.ts",
+      "line": 145,
+      "col": 14,
+      "mutator": "ArrowFunction",
+      "replacement": "() => undefined",
+      "class": "equivalent",
+      "why": "React ignores a call to the listener of a gone component."
+    },
+    {
+      "path": "desk-portal/src/lib/uploads.ts",
+      "line": 169,
+      "col": 11,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "Setting a null notice to null shows nothing different."
+    },
+    {
+      "path": "desk-portal/src/lib/uploads.ts",
+      "line": 185,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "Throws only when a provider is missing, which the app never is; a message of a programming error that no guest sees."
+    },
+    {
+      "path": "desk-portal/src/lib/useRead.ts",
+      "line": 23,
+      "col": 56,
+      "mutator": "ArithmeticOperator",
+      "replacement": "count - 1",
+      "class": "equivalent",
+      "why": "Counting down also changes the number the effect watches."
+    },
+    {
+      "path": "desk-portal/src/lib/useRead.ts",
+      "line": 23,
+      "col": 68,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The dependency list stays constant either way."
+    },
+    {
+      "path": "desk-portal/src/lib/useRead.ts",
+      "line": 27,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "reload never changes, so retry is the same function either way."
+    },
+    {
+      "path": "desk-portal/src/lib/useRead.ts",
+      "line": 30,
+      "col": 73,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The dependency list stays constant either way."
+    },
+    {
+      "path": "desk-portal/src/lib/useRead.ts",
+      "line": 38,
+      "col": 12,
+      "mutator": "ArrowFunction",
+      "replacement": "() => undefined",
+      "class": "equivalent",
+      "why": "A listener left behind only sets state on a gone component, which React ignores."
+    },
+    {
+      "path": "desk-portal/src/lib/useRead.ts",
+      "line": 38,
+      "col": 45,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "A listener left behind only sets state on a gone component, which React ignores."
+    },
+    {
+      "path": "desk-portal/src/lib/useRead.ts",
+      "line": 39,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "retry never changes."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 20,
+      "col": 69,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "masked",
+      "why": "The page is only drawn while the guest is signed in (GuestLayout)."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 16,
+      "col": 32,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 16,
+      "col": 40,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 17,
+      "col": 39,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 17,
+      "col": 47,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 20,
+      "col": 17,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "masked",
+      "why": "The page is only drawn while the guest is signed in (GuestLayout)."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 36,
+      "col": 27,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "params {} keeps the desk id of the route on show."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 37,
+      "col": 46,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "presentation",
+      "why": "Only the look of the button."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 37,
+      "col": 57,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "presentation",
+      "why": "Only the look of the button."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 37,
+      "col": 79,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "presentation",
+      "why": "Only the look of the button."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 48,
+      "col": 23,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "params {} keeps the desk id of the route on show."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 49,
+      "col": 23,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "An empty search is the same address as state: undefined."
+    },
+    {
+      "path": "desk-portal/src/pages/DeskPage.tsx",
+      "line": 57,
+      "col": 23,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "params {} keeps the desk id of the route on show."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 62,
+      "col": 78,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "masked",
+      "why": "Ticket is only drawn while the guest is signed in, so the other branch is never taken."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 227,
+      "col": 69,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "masked",
+      "why": "Ticket is only drawn while the guest is signed in, so the other branch is never taken."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 35,
+      "col": 42,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 35,
+      "col": 50,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 56,
+      "col": 5,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "The page is keyed by desk and ticket, so the values the loader closes over never change in one instance."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 62,
+      "col": 26,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "masked",
+      "why": "Ticket is only drawn while the guest is signed in, so the other branch is never taken."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 88,
+      "col": 9,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "The ref only guards a setState on a page already left, which React ignores."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 91,
+      "col": 19,
+      "mutator": "BlockStatement",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The ref only guards a setState on a page already left, which React ignores."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 90,
+      "col": 23,
+      "mutator": "BooleanLiteral",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "The ref only guards a setState on a page already left, which React ignores."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 93,
+      "col": 18,
+      "mutator": "BlockStatement",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The ref only guards a setState on a page already left, which React ignores."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 94,
+      "col": 22,
+      "mutator": "BooleanLiteral",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "The ref only guards a setState on a page already left, which React ignores."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 96,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The dependency list stays constant either way."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 120,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "The dialog is only asked for from a ticket that was read, and the other states carry no ticket to open."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 128,
+      "col": 26,
+      "mutator": "OptionalChaining",
+      "replacement": "heading.current.focus",
+      "class": "equivalent",
+      "why": "The heading is mounted whenever a file can be left out, so the ref is never null there."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 183,
+      "col": 31,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 183,
+      "col": 39,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 186,
+      "col": 37,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "params {} keeps the desk id of the route on show."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 195,
+      "col": 31,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 195,
+      "col": 39,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The route id given to useParams/useSearch only types the result; the nearest match is this same route."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 196,
+      "col": 18,
+      "mutator": "StringLiteral",
+      "replacement": "``",
+      "class": "equivalent",
+      "why": "The screen name is only compared with the next screen's, which differs from an empty one too."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 205,
+      "col": 19,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "params {} keeps the desk id of the route on show."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 207,
+      "col": 38,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "presentation",
+      "why": "Only the look of the link."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 207,
+      "col": 49,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "presentation",
+      "why": "Only the look of the link."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 227,
+      "col": 17,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "masked",
+      "why": "Ticket is only drawn while the guest is signed in, so the other branch is never taken."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 228,
+      "col": 18,
+      "mutator": "StringLiteral",
+      "replacement": "``",
+      "class": "equivalent",
+      "why": "No link leads from a ticket to another ticket, so the name only has to differ from the other screens'."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 269,
+      "col": 17,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The fact id is only a React key, still distinct from its neighbour."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 270,
+      "col": 17,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The fact id is only a React key, still distinct from its neighbour."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 276,
+      "col": 10,
+      "mutator": "OptionalChaining",
+      "replacement": "ticket.description?.content.some",
+      "class": "equivalent",
+      "why": "safeDoc gives every document a content list."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 279,
+      "col": 35,
+      "mutator": "ArrowFunction",
+      "replacement": "() => undefined",
+      "class": "masked",
+      "why": "The description's resolver changes with the ticket's files, so a picture asks again without the new key."
+    },
+    {
+      "path": "desk-portal/src/pages/TicketPage.tsx",
+      "line": 290,
+      "col": 8,
+      "mutator": "LogicalOperator",
+      "replacement": "why || <p className=\"text-soft\">{why}</p>",
+      "class": "presentation",
+      "why": "Draws the same words."
+    }
+  ],
+  "note": "score.before is read from the records the task names (components and lib-changed at dab869b8, lib at a9d645ef). The a9d645ef record counts as detected some mutants that no test can kill (useRead's constant dependency lists), so its per-file figures for the files it alone covers are not comparable with score.after. score.after is this task's runs: pages and components from one run, src/lib files with changed tests from a second one with title.test.ts in place. One mutant of newTicket.ts:27 (ATTACHMENT_ACCEPT) was checked by hand after the run and counted as killed."
+}

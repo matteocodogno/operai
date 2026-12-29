@@ -15,6 +15,7 @@
  */
 
 import { Resend } from "resend";
+import { fromWithSenderName } from "@/channels/senderName";
 import { env } from "./env";
 
 let client: Resend | undefined;
@@ -42,6 +43,12 @@ export type SendEmailInput = {
    * itself, so no raw header is needed. Absent: no header, as before.
    */
   idempotencyKey?: string | undefined;
+  /**
+   * The name shown as the sender, beside the address of RESEND_FROM (specs/20261221-service-desk-portal T28, D50:
+   * the desk guests' emails only). It may be any text: `fromWithSenderName` makes it unable to change the address.
+   * Absent: `from` is RESEND_FROM as it is.
+   */
+  senderName?: string | undefined;
 };
 
 export type SendEmailResult =
@@ -68,7 +75,7 @@ export const sendEmail = async (
   try {
     const { data, error } = await getClient().emails.send(
       {
-        from: env.RESEND_FROM,
+        from: input.senderName === undefined ? env.RESEND_FROM : fromWithSenderName(env.RESEND_FROM, input.senderName),
         to: input.to,
         subject: input.subject,
         html: input.html,

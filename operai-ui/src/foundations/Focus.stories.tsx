@@ -12,7 +12,7 @@ import { Icon } from '../components/Icon'
 /**
  * One keyboard focus ring for every focusable element: a 2px `--focus-ring`
  * outline (= `--acc-hi`, at least 5.2:1 on every surface in both themes),
- * drawn by `tokens.css` on `:focus-visible`. Text fields show focus with their
+ * drawn by `tokens.core.css` on `:focus-visible`. Text fields show focus with their
  * accent border instead. Never remove it; a component that draws its own
  * indicator must keep at least 3:1.
  */

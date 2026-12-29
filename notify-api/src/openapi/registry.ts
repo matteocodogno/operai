@@ -48,7 +48,8 @@ export function setupOpenAPI(app: OpenAPIHono): void {
           "answers 200 with it, a repeat of a sent email answers 200 with the same deliveryId, and nothing new " +
           "is sent (the email key also reaches Resend as `<sub>:<key>`, which keeps keys 24 hours). An email " +
           "template may be bound to specific callers (403 `template_not_allowed`) and may be addressed by " +
-          "`recipientId` instead of `to` (exactly one of the two; only for a template that allows it).",
+          "`recipientId` instead of `to` (exactly one of the two; only for a template that allows it). The service desk " +
+          "guest templates (`desk_access`, `desk_sign_in_code`) keep no recipient address.",
       },
     ],
   });

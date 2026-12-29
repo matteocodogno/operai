@@ -6,7 +6,8 @@ the suite's page types. Shared by every Operai frontend (ADR 20261031-shared-ui-
 
 | What | Where |
 |---|---|
-| Tokens, themes, fonts, component classes | `src/styles/tokens.css` |
+| Tokens, themes, component classes | `src/styles/tokens.core.css` |
+| The suite's fonts from Google, then the sheet above: what the shell and every remote load | `src/styles/tokens.css` |
 | React components | `src/components/`, exported from `src/index.ts` |
 | Token names and roles as data | `src/foundations/tokens.ts` |
 | Example pages of a generic tool (list, detail, form, deletion, navigation, states) | `src/pages/` (Storybook § Pages) |
@@ -27,7 +28,7 @@ the suite's page types. Shared by every Operai frontend (ADR 20261031-shared-ui-
 - **Helpers:** `useFocusOnMount`, `cx`
 
 Every component takes its user-visible copy as props; the library has no strings.
-Components render only the classes defined in `tokens.css` (no Tailwind
+Components render only the classes defined in `tokens.core.css` (no Tailwind
 utilities, no inline colours), so they look the same in every build.
 
 ## Working on the library
@@ -147,11 +148,20 @@ Tests in jsdom call `stubLayoutForRichText()` (from the same entry) once: ProseM
 does not have. Today's consumers: meetings-ui (personal meeting notes), crm-ui and projects-ui (task
 descriptions with images and attachments, ADR 20261113-task-description-files-in-activities-api-bucket).
 
+## The two style sheets
+
+`@operai/ui/tokens.css` is what the suite loads (through the shell): exactly two statements, the Google Fonts
+`@import` and `@import './tokens.core.css'`. `@operai/ui/tokens.core.css` holds every token and component class and
+asks for nothing from another origin, for a page that may not call Google (the service desk portal,
+specs/20261221-service-desk-portal). Such a page declares the three families itself, with `@font-face` rules named
+`DM Sans`, `DM Mono` and `Syne`. A rule always goes into `tokens.core.css`; a test holds `tokens.css` to its two
+statements.
+
 ## Board (`@operai/ui/board`)
 
 `Board` (cards in lanes, moved by dragging; design-system.md § Board) needs `@dnd-kit/core`, so it ships from its own
-entry, like the rich text, and the main `@operai/ui` stays dependency-free. Its classes (`.board*`) are in
-`tokens.css`, so the shell must be live with them before a remote shows a board. An app that uses it:
+entry, like the rich text, and the main `@operai/ui` stays dependency-free. Its classes (`.board*`, `.board-bounded` included) are in
+`tokens.core.css`, so the shell must be live with them before a remote shows a board. An app that uses it:
 
 1. installs `@dnd-kit/core` at the version this library's devDependencies pin, exactly;
 2. compiles the entry ITSELF: in `vite.config.ts` an exact-match alias
@@ -162,7 +172,7 @@ entry, like the rich text, and the main `@operai/ui` stays dependency-free. Its 
    `"@dnd-kit/*": ["./node_modules/@dnd-kit/*"]`.
 
 Tests in jsdom call `stubLayoutForBoard()` (same entry) before a keyboard drag: jsdom lays nothing out. Today's
-consumers: crm-ui (the pipeline) and projects-ui (the tasks of a project, My tasks).
+consumers: crm-ui (the pipeline) and projects-ui (the tasks of a project, `bounded`; My tasks).
 
 ## Versioning
 

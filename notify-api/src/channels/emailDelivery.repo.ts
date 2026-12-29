@@ -13,7 +13,7 @@ import { isUniqueViolation, type IdempotencyScope } from "@/notifications/notifi
 
 export type EmailDeliveryDto = {
   id: string;
-  to: string;
+  to: string | null;
   template: string;
   status: string;
   providerId: string | null;
@@ -22,7 +22,8 @@ export type EmailDeliveryDto = {
 };
 
 export type RecordEmailDeliveryInput = {
-  to: string;
+  /** NULL = no address is kept for this template (emails.routes.ts `keepAddress: false`). */
+  to: string | null;
   template: string;
   status: "sent" | "failed";
   providerId?: string;
@@ -33,7 +34,7 @@ export type RecordEmailDeliveryInput = {
 
 const toDto = (row: {
   id: string;
-  to: string;
+  to: string | null;
   template: string;
   status: string;
   providerId: string | null;

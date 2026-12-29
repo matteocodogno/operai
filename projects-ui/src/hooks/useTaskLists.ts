@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MyTask, ProjectTaskQuery } from '../lib/activitiesApi'
 import type { Page } from '../lib/types'
 
@@ -43,7 +43,7 @@ export type TaskList = {
   loadingMore: boolean
   /** Why the last "Load more" failed (the same button retries). */
   moreError: unknown
-  /** Reads every page loaded so far again, keeping the rows on screen until the answer lands. */
+  /** Reads every page loaded so far of the list on screen now again, keeping the rows until the answer lands. */
   reload: () => void
   /** Appends the next page. */
   loadMore: () => void
@@ -128,15 +128,21 @@ function usePagedTasks(fetcher: PageFetcher): TaskList {
 
   const current = inner !== null && inner.fetcher === fetcher ? inner : null
 
-  const reload = () => {
-    const pages = current?.data?.pages ?? 1
-    setInner((previous) =>
-      previous !== null && previous.fetcher === fetcher
-        ? { ...previous, failed: false, error: null, refreshing: true, loadingMore: false, moreError: null }
-        : previous,
-    )
-    read(pages)
-  }
+  // `reload` reads the list on screen when it RUNS, not the one it was handed out for: a write keeps the `reload` of the
+  // render that started it, and the person may have changed the list (Tickets only, Show older) before it answers. The old
+  // list's read would abort the new one's and store an answer nobody waits for, leaving the list `loading` for good.
+  const reloadCurrent = useRef<() => void>(() => undefined)
+  useLayoutEffect(() => {
+    reloadCurrent.current = () => {
+      setInner((previous) =>
+        previous !== null && previous.fetcher === fetcher
+          ? { ...previous, failed: false, error: null, refreshing: true, loadingMore: false, moreError: null }
+          : previous,
+      )
+      read(current?.data?.pages ?? 1)
+    }
+  })
+  const reload = useCallback(() => reloadCurrent.current(), [])
 
   const loadMore = () => {
     const data = current?.data

@@ -87,6 +87,11 @@ import { createHash, timingSafeEqual } from "node:crypto";
  * - `meeting-hours-notices.send`: tell hours-api the current hours facts of a meeting (start, duration,
  *   creator, Operai participants) through `POST /system/meeting-hours/v1/notices` (specs/20261112-meeting-hours).
  *   Only meetings-api holds it; hours-api's sub allowlist names `system:meetings-api`.
+ * - `desk-tickets.write`: open and change the tickets of a project's service desk, and their files, through
+ *   activities-api's `/system/v1/desk-tickets/*` (specs/20261221-service-desk-portal, AC-5.1; ADR
+ *   20261221-guest-and-webhook-ticket-writes-reach-activities-api-through-projects-api-as-a-system-caller).
+ *   activities-api verifies it and checks the `sub` against its own allowlist `system:projects-api`. Only
+ *   projects-api holds it: a guest has no Operai JWT, so projects-api authenticates the guest and acts as itself.
  */
 export const KNOWN_SERVICE_SCOPES = [
   "notifications.push",
@@ -109,6 +114,7 @@ export const KNOWN_SERVICE_SCOPES = [
   "users.status.read",
   "task-meetings.write",
   "meeting-hours-notices.send",
+  "desk-tickets.write",
 ] as const;
 
 /**
@@ -123,9 +129,11 @@ export const KNOWN_SERVICE_SCOPES = [
  *   (`meeting-hours-notices.send`, ADR 20261124-meeting-hours-facts-pushed-by-their-owner-as-a-versioned-state-built-at-send-time-through-an-until-delivered-outbox-and-applied-by-hours-api-only-when-not-older).
  * - `projects-api` (specs/20261103-projects, 026): reads CRM companies, won deals and a PO's
  *   referent contacts, an estimate's man-days, and pushes the ops-manager's
- *   notification; it sends no email, so no `emails.send` (ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired one scope per
- *   capability; env-doctor's manifest holds the same five). Since specs/20261126-teams it also holds `teams:read`
- *   (six): grant it only after the auth that knows the scope is live, or auth stops at startup (T10 runbook).
+ *   notification. Since specs/20261126-teams it also holds `teams:read`. Since
+ *   specs/20261221-service-desk-portal it sends a guest's access email and sign-in code through notify-api
+ *   (`emails.send`, AC-2.4; ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired one scope per
+ *   capability) and writes a desk's tickets to activities-api (`desk-tickets.write`, AC-5.1). Eight in all; a scope
+ *   is granted in production only after the auth that knows it is live, or auth stops at startup.
  * - `crm-api` (specs/20261103-projects-handoff, specs/20261110-activities, specs/20261117-legal-entities): its notify
  *   and deal-link scopes, the purchase orders of its deals (`projects.purchase-orders.read`), `activities.write`
  *   the issuer's details (`legal-entities:read`) and the rendering of a document's pages (`letterhead:render`,
@@ -143,7 +151,7 @@ export const KNOWN_SERVICE_SCOPES = [
 export const DOCUMENTED_CLIENT_SCOPES = {
   "meetings-api": "notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send",
   "projects-api":
-    "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read",
+    "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read emails.send desk-tickets.write",
   "crm-api":
     "notifications.push emails.send deal-link-notices.send activities.write projects.purchase-orders.read legal-entities:read letterhead:render",
   "activities-api": "notifications.push emails.send",

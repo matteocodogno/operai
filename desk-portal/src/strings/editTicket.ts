@@ -1,0 +1,61 @@
+/** Editing one's own open ticket (design § S7, § Copy). */
+const en = {
+  edit: 'Edit',
+  heading: 'Edit ticket',
+  save: 'Save changes',
+  saving: 'Saving…',
+  saved: 'Changes saved.',
+  pending: 'uploaded when you save',
+  picturesRemoved: 'Some pictures never arrived and were taken out of the text. Add them again if you need them.',
+  changedTitle: 'This ticket was changed while you were editing',
+  changedBody: 'Saving replaces the parts you changed.',
+  saveAnyway: 'Save anyway',
+  notSaved: 'Your changes were not saved.',
+  partlyNotSaved: 'Some of your changes were not saved.',
+  showTicket: 'Show the ticket',
+  filesNotSaved: (names: string) => `Some files were not saved: ${names}.`,
+  alreadyRemoved: (names: string) => `Already removed: ${names}.`,
+  alreadyAdded: (names: string) => `Already added: ${names}.`,
+  tooMany: (minutes: number | null) =>
+    `Too many requests, so your text was not saved. Try again ${minutes === null ? 'in a few minutes' : `in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}.`,
+  fullTicket: (max: number) => `A ticket holds at most ${max} files.`,
+  unconfigured: 'Changes cannot be saved right now.',
+  unconfirmed: 'We could not confirm that your changes were saved. Press Save changes again.',
+  pictureGone: 'A picture in the text is no longer available. Remove it and save again.',
+  outstandingTitle: 'Some files have not been uploaded',
+  outstandingBody: 'If you edit the ticket now, add them again.',
+  editAnyway: 'Edit anyway',
+  stayHere: 'Stay here',
+}
+
+const it: typeof en = {
+  edit: 'Modifica',
+  heading: 'Modifica il ticket',
+  save: 'Salva le modifiche',
+  saving: 'Salvataggio…',
+  saved: 'Modifiche salvate.',
+  pending: 'caricato al salvataggio',
+  picturesRemoved:
+    'Alcune immagini non sono mai arrivate e sono state tolte dal testo. Se ti servono, aggiungile di nuovo.',
+  changedTitle: 'Il ticket è stato modificato mentre scrivevi',
+  changedBody: 'Salvando sostituisci le parti che hai cambiato.',
+  saveAnyway: 'Salva comunque',
+  notSaved: 'Le modifiche non sono state salvate.',
+  partlyNotSaved: 'Alcune modifiche non sono state salvate.',
+  showTicket: 'Mostra il ticket',
+  filesNotSaved: (names) => `Alcuni file non sono stati salvati: ${names}.`,
+  alreadyRemoved: (names) => `Già rimossi: ${names}.`,
+  alreadyAdded: (names) => `Già aggiunti: ${names}.`,
+  tooMany: (minutes) =>
+    `Troppe richieste: il testo non è stato salvato. Riprova ${minutes === null ? 'tra qualche minuto' : `tra ${minutes} ${minutes === 1 ? 'minuto' : 'minuti'}`}.`,
+  fullTicket: (max) => `Un ticket contiene al massimo ${max} file.`,
+  unconfigured: 'Al momento non è possibile salvare le modifiche.',
+  unconfirmed: 'Non è stato possibile confermare il salvataggio. Premi di nuovo Salva le modifiche.',
+  pictureGone: 'Un’immagine nel testo non è più disponibile. Rimuovila e salva di nuovo.',
+  outstandingTitle: 'Alcuni file non sono stati caricati',
+  outstandingBody: 'Se modifichi il ticket ora, dovrai aggiungerli di nuovo.',
+  editAnyway: 'Modifica comunque',
+  stayHere: 'Resta qui',
+}
+
+export const editTicket = { en, it }

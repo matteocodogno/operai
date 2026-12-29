@@ -92,6 +92,9 @@ services:
       # service name 'postgres' on its internal port 5432.
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/notify
       NODE_ENV: production
+      # specs/20261221-service-desk-portal: the portal's local address, the link of the guest emails. The same value
+      # as projects-api's below.
+      DESK_PORTAL_URL: ${DESK_PORTAL_URL:-http://localhost:5190}
     depends_on:
       postgres:
         condition: service_healthy
@@ -243,6 +246,12 @@ services:
       # service name 'postgres' on its internal port 5432.
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/projects
       NODE_ENV: production
+      # specs/20261221-service-desk-portal: required at start with NODE_ENV=production. The portal's local address
+      # (http is accepted on localhost only) and activities-api by its name in this network; the latter needs the
+      # SERVICE_CLIENT_ID / SERVICE_CLIENT_SECRET pair of the service's env_file. DESK_CODE_PEPPER, the third, is a
+      # secret: it comes from the env_file and is never written here.
+      ACTIVITIES_INTERNAL_URL: http://activities-api:8087
+      DESK_PORTAL_URL: ${DESK_PORTAL_URL:-http://localhost:5190}
     depends_on:
       postgres:
         condition: service_healthy

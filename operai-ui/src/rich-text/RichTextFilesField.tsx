@@ -16,6 +16,8 @@ export type RichTextFilesFieldProps = {
   onChange: (doc: RichTextDoc, textLength: number) => void
   placeholder?: string
   maxLength?: number
+  /** The editor's `injectStyles`: false for a page whose content policy refuses a `<style>` element. */
+  injectStyles?: boolean
   /** The form's files (`useDeferredFiles`): pictures and attachments wait for the save. */
   files: DeferredFiles
   /** A URL for a STORED image (a local one is shown from its `blob:` URL). */
@@ -51,6 +53,7 @@ export function RichTextFilesField({
   onChange,
   placeholder,
   maxLength,
+  injectStyles,
   files,
   resolveStoredUrl,
   onDownload,
@@ -92,6 +95,7 @@ export function RichTextFilesField({
     name: file.name,
     sizeBytes: file.sizeBytes,
     pending: !!file.local,
+    ...(file.removable === false ? { removable: false } : {}),
   }))
   const byId = new Map(attachments.map((file) => [file.id, file]))
 
@@ -112,6 +116,7 @@ export function RichTextFilesField({
         {...(describedBy ? { describedBy } : {})}
         {...(placeholder ? { placeholder } : {})}
         {...(maxLength ? { maxLength } : {})}
+        {...(injectStyles === undefined ? {} : { injectStyles })}
         copy={copy.editor}
         images={images}
         testIdPrefix={testIdPrefix}

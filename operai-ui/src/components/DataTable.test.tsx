@@ -196,7 +196,7 @@ describe('DataTable pin: room for a focused cell', () => {
 describe('DataTable pin: the stylesheet', () => {
   // jsdom applies no media query, so the "from 48 rem up" rule is checked on the source: every rule
   // that makes a pinned cell stick, and the scroll padding that goes with it, sits inside one block.
-  const source = readFileSync(resolve(import.meta.dirname, '../styles/tokens.css'), 'utf8')
+  const source = readFileSync(resolve(import.meta.dirname, '../styles/tokens.core.css'), 'utf8')
   const css = source.replace(/\/\*[\s\S]*?\*\//g, '')
   const start = css.indexOf('@media (min-width: 48rem) {')
   const block = (() => {

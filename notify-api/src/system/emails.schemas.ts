@@ -162,7 +162,41 @@ export const LegalEntityChangeDataSchema = z
     }
   });
 
+// specs/20261221-service-desk-portal T2 (plan § notify-api: templates and policy) — the desk guest's emails. STRICT and
+// CLOSED: no member can hold a link or an address, and the only free text is the desk's name and its title. The portal
+// link is built from notify-api's own DESK_PORTAL_URL, so a caller cannot send one (an extra `url` member is a 400).
+
+// T28 (US-10): the title guests see, shown in the header and the footer and as the sender's name. 120 UTF-16 units:
+// wide enough for every title projects-api accepts (60 code points). It is any text: what it may do in `from` is
+// limited where `from` is built (channels/senderName.ts), not here. Absent: DESK_BRAND.
+const DeskTitleSchema = z.string().min(1, "data.title must not be empty").max(120).refine(hasNoNul, NO_NUL).optional();
+
+export const DeskAccessDataSchema = z.strictObject({
+  // The project's name (projects-api `project.name`, VarChar(200)).
+  deskName: z.string().min(1, "data.deskName is required").max(200).refine(hasNoNul, NO_NUL),
+  title: DeskTitleSchema,
+});
+
+export const DeskSignInCodeDataSchema = z.strictObject({
+  // 8 digits, made by projects-api. The regex is anchored, so no other text can travel in this member.
+  code: z.string().regex(/^\d{8}$/, "data.code must be 8 digits"),
+  validMinutes: z.literal(10),
+  title: DeskTitleSchema,
+});
+
 const ToSchema = z.string().email("to must be a valid email address").max(320);
+
+// specs/20261221-service-desk-portal T2 — `to` of the two desk guest templates is what a desk's list can hold, which is
+// wider than ToSchema (zod's email rule refuses `r&d@…` or a punycode top-level domain, so a listed guest would never
+// get a code): a local part of unquoted atoms, 1 to 64 characters, no leading, trailing or double dot (plan § API
+// contracts "Address shape"), and projects-api's domain rule. No space, comma, quote, bracket or second `@`, so the
+// string is one address and never a list.
+const GUEST_ATOM = "[a-z0-9!#$%&'*+/=?^_{|}~-]+";
+const GUEST_ADDRESS = new RegExp(`^(?=[^@]{1,64}@)${GUEST_ATOM}(\\.${GUEST_ATOM})*@[a-z0-9-]+(\\.[a-z0-9-]+)+$`, "i");
+const GuestToSchema = z
+  .string()
+  .max(254, "to must be a valid email address")
+  .regex(GUEST_ADDRESS, "to must be a valid email address");
 
 // specs/20261117-legal-entities T56 (AC-9.13, plan G5): a recipient is named either by a raw address (`to`, the
 // way every template has always been addressed) or, for a template that allows it, by an auth user id
@@ -214,6 +248,18 @@ export const SendEmailRequestSchema = z
       ...envelope,
       template: z.literal("legal_entity_change"),
       data: LegalEntityChangeDataSchema,
+    }),
+    z.object({
+      ...envelope,
+      to: GuestToSchema.optional(),
+      template: z.literal("desk_access"),
+      data: DeskAccessDataSchema,
+    }),
+    z.object({
+      ...envelope,
+      to: GuestToSchema.optional(),
+      template: z.literal("desk_sign_in_code"),
+      data: DeskSignInCodeDataSchema,
     }),
   ])
   // `to` and `recipientId` together, or neither: 400 (the same body shape as any other schema failure).

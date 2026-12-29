@@ -1,0 +1,526 @@
+{
+ "summary": {
+  "mutants": 128,
+  "detected": 78,
+  "survived": 7,
+  "no_coverage": 43,
+  "excluded": 0,
+  "compiler_generated": 0,
+  "score": 60.9,
+  "covered_score": 91.8,
+  "files": {
+   "operai-ui/src/components/AttachmentList.stories.tsx": {
+    "detected": 0,
+    "survived": 0,
+    "no_coverage": 20,
+    "other": 0,
+    "generated": 0,
+    "score": 0.0
+   },
+   "operai-ui/src/components/AttachmentList.tsx": {
+    "detected": 10,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "operai-ui/src/components/Menu.stories.tsx": {
+    "detected": 0,
+    "survived": 0,
+    "no_coverage": 6,
+    "other": 0,
+    "generated": 0,
+    "score": 0.0
+   },
+   "operai-ui/src/components/Menu.tsx": {
+    "detected": 58,
+    "survived": 6,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 90.6
+   },
+   "operai-ui/src/rich-text/RichTextEditor.stories.tsx": {
+    "detected": 0,
+    "survived": 0,
+    "no_coverage": 3,
+    "other": 0,
+    "generated": 0,
+    "score": 0.0
+   },
+   "operai-ui/src/rich-text/RichTextEditor.tsx": {
+    "detected": 1,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "operai-ui/src/rich-text/RichTextFilesField.stories.tsx": {
+    "detected": 0,
+    "survived": 0,
+    "no_coverage": 14,
+    "other": 0,
+    "generated": 0,
+    "score": 0.0
+   },
+   "operai-ui/src/rich-text/RichTextFilesField.tsx": {
+    "detected": 9,
+    "survived": 1,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 90.0
+   }
+  },
+  "scope": "changed lines"
+ },
+ "undetected": [
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "open && placed || !menuRef.current?.contains(document.activeElement)",
+   "status": "Survived"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "open || placed",
+   "status": "Survived"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "col": 28,
+   "mutator": "OptionalChaining",
+   "replacement": "menuRef.current.contains",
+   "status": "Survived"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "col": 79,
+   "mutator": "OptionalChaining",
+   "replacement": "items()[0].focus",
+   "status": "Survived"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.tsx",
+   "line": 119,
+   "col": 14,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 43,
+   "col": 32,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 44,
+   "col": 9,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 45,
+   "col": 12,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 46,
+   "col": 7,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 46,
+   "col": 13,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 46,
+   "col": 24,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 46,
+   "col": 81,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 47,
+   "col": 7,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 47,
+   "col": 13,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 47,
+   "col": 24,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 55,
+   "col": 40,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 56,
+   "col": 9,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 57,
+   "col": 12,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 58,
+   "col": 7,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 58,
+   "col": 13,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 58,
+   "col": 24,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 58,
+   "col": 81,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 59,
+   "col": 7,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 59,
+   "col": 13,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/AttachmentList.stories.tsx",
+   "line": 59,
+   "col": 24,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.stories.tsx",
+   "line": 84,
+   "col": 32,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.stories.tsx",
+   "line": 85,
+   "col": 9,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.stories.tsx",
+   "line": 86,
+   "col": 11,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.stories.tsx",
+   "line": 88,
+   "col": 19,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.stories.tsx",
+   "line": 88,
+   "col": 35,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.stories.tsx",
+   "line": 90,
+   "col": 22,
+   "mutator": "ArithmeticOperator",
+   "replacement": "index - 1",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextEditor.stories.tsx",
+   "line": 95,
+   "col": 45,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextEditor.stories.tsx",
+   "line": 95,
+   "col": 53,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextEditor.stories.tsx",
+   "line": 95,
+   "col": 69,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 14,
+   "col": 86,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 59,
+   "col": 56,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 60,
+   "col": 9,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 61,
+   "col": 13,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 62,
+   "col": 7,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 62,
+   "col": 13,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 62,
+   "col": 26,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 62,
+   "col": 46,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 62,
+   "col": 103,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 63,
+   "col": 7,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 63,
+   "col": 13,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 63,
+   "col": 26,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 63,
+   "col": 46,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.stories.tsx",
+   "line": 65,
+   "col": 19,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "NoCoverage"
+  }
+ ],
+ "accepted": [
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "mutator": "ConditionalExpression",
+   "why": "equivalent: the focus effect runs only when open or placed change, and items() is empty while the menu is closed"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "mutator": "LogicalOperator",
+   "why": "equivalent: the focus effect runs only when open or placed change, and items() is empty while the menu is closed"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "mutator": "ConditionalExpression",
+   "why": "equivalent: the focus effect runs only when open or placed change, and items() is empty while the menu is closed"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "mutator": "LogicalOperator",
+   "why": "equivalent: the focus effect runs only when open or placed change, and items() is empty while the menu is closed"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "mutator": "OptionalChaining",
+   "why": "equivalent: the focus effect runs only when open or placed change, and items() is empty while the menu is closed"
+  },
+  {
+   "path": "operai-ui/src/components/Menu.tsx",
+   "line": 151,
+   "mutator": "OptionalChaining",
+   "why": "equivalent: the focus effect runs only when open or placed change, and items() is empty while the menu is closed"
+  },
+  {
+   "path": "operai-ui/src/rich-text/RichTextFilesField.tsx",
+   "line": 119,
+   "mutator": "ConditionalExpression",
+   "why": "equivalent: passing injectStyles as undefined is the default"
+  }
+ ],
+ "accepted_note": "The 43 no-coverage mutants are Storybook story files: not behaviour."
+}

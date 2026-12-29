@@ -13,6 +13,9 @@ export interface FakeStorage extends Storage {
   readonly gets: { objectKey: string; contentType: string; fileName: string; disposition: "inline" | "attachment" }[];
   readonly deletes: string[];
   failDeletes: boolean;
+  failHeads: boolean;
+  /** Awaited inside a delete, before it takes effect: a test holds the bucket call open while something else runs. */
+  beforeDelete: (() => Promise<void>) | null;
   upload(objectKey: string, sizeBytes: number, contentType?: string): void;
 }
 
@@ -24,6 +27,8 @@ export function fakeStorage(): FakeStorage {
     gets: [],
     deletes: [],
     failDeletes: false,
+    failHeads: false,
+    beforeDelete: null,
     upload(objectKey, sizeBytes, contentType = "application/pdf") {
       objects.set(objectKey, { sizeBytes, contentType });
     },
@@ -32,6 +37,7 @@ export function fakeStorage(): FakeStorage {
       return { url: "https://bucket.test/activities", fields: { key: objectKey, "Content-Type": contentType } };
     },
     async headObject(objectKey): Promise<HeadResult | null> {
+      if (fake.failHeads) throw new Error("bucket unavailable");
       const object = objects.get(objectKey);
       return object ? { sizeBytes: object.sizeBytes, contentType: object.contentType } : null;
     },
@@ -40,6 +46,7 @@ export function fakeStorage(): FakeStorage {
       return `https://bucket.test/${objectKey}?signed=1`;
     },
     async deleteObject(objectKey) {
+      await fake.beforeDelete?.();
       if (fake.failDeletes) throw new Error("bucket unavailable");
       fake.deletes.push(objectKey);
       objects.delete(objectKey);

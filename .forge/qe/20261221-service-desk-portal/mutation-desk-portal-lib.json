@@ -1,0 +1,1347 @@
+{
+ "summary": {
+  "mutants": 1666,
+  "detected": 1519,
+  "survived": 111,
+  "no_coverage": 36,
+  "excluded": 0,
+  "compiler_generated": 0,
+  "score": 91.2,
+  "covered_score": 93.2,
+  "files": {
+   "desk-portal/src/lib/api.ts": {
+    "detected": 64,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/lib/download.ts": {
+    "detected": 22,
+    "survived": 0,
+    "no_coverage": 5,
+    "other": 0,
+    "generated": 0,
+    "score": 81.5
+   },
+   "desk-portal/src/lib/editTicket.ts": {
+    "detected": 202,
+    "survived": 27,
+    "no_coverage": 2,
+    "other": 0,
+    "generated": 0,
+    "score": 87.4
+   },
+   "desk-portal/src/lib/leaveGuard.ts": {
+    "detected": 11,
+    "survived": 0,
+    "no_coverage": 1,
+    "other": 0,
+    "generated": 0,
+    "score": 91.7
+   },
+   "desk-portal/src/lib/locale.ts": {
+    "detected": 14,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/lib/localeContext.ts": {
+    "detected": 5,
+    "survived": 0,
+    "no_coverage": 1,
+    "other": 0,
+    "generated": 0,
+    "score": 83.3
+   },
+   "desk-portal/src/lib/newTicket.ts": {
+    "detected": 97,
+    "survived": 1,
+    "no_coverage": 1,
+    "other": 0,
+    "generated": 0,
+    "score": 98.0
+   },
+   "desk-portal/src/lib/next.ts": {
+    "detected": 51,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/lib/owner.ts": {
+    "detected": 16,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/lib/safeDoc.ts": {
+    "detected": 144,
+    "survived": 2,
+    "no_coverage": 1,
+    "other": 0,
+    "generated": 0,
+    "score": 98.0
+   },
+   "desk-portal/src/lib/saveTicket.ts": {
+    "detected": 317,
+    "survived": 49,
+    "no_coverage": 22,
+    "other": 0,
+    "generated": 0,
+    "score": 81.7
+   },
+   "desk-portal/src/lib/screens.ts": {
+    "detected": 34,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/lib/session.ts": {
+    "detected": 7,
+    "survived": 0,
+    "no_coverage": 1,
+    "other": 0,
+    "generated": 0,
+    "score": 87.5
+   },
+   "desk-portal/src/lib/ticketForm.ts": {
+    "detected": 36,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/lib/ticketWrites.ts": {
+    "detected": 47,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/lib/tickets.ts": {
+    "detected": 176,
+    "survived": 3,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 98.3
+   },
+   "desk-portal/src/lib/title.ts": {
+    "detected": 53,
+    "survived": 1,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 98.1
+   },
+   "desk-portal/src/lib/uploads.ts": {
+    "detected": 177,
+    "survived": 28,
+    "no_coverage": 2,
+    "other": 0,
+    "generated": 0,
+    "score": 85.5
+   },
+   "desk-portal/src/lib/useRead.ts": {
+    "detected": 46,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   }
+  },
+  "scope": "files"
+ },
+ "undetected": [
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 53,
+   "col": 32,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 53,
+   "col": 32,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 53,
+   "col": 32,
+   "mutator": "LogicalOperator",
+   "replacement": "value !== null || value !== undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 53,
+   "col": 50,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 53,
+   "col": 75,
+   "mutator": "LogicalOperator",
+   "replacement": "name === 'start' || value === 1",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 53,
+   "col": 75,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 53,
+   "col": 95,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 25,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 25,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 25,
+   "mutator": "LogicalOperator",
+   "replacement": "!(node.type === 'heading' && name === 'level') || name !== 'language'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 25,
+   "mutator": "LogicalOperator",
+   "replacement": "!(node.type === 'heading' && name === 'level') && name !== 'language' || name !== 'type'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 27,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 27,
+   "mutator": "LogicalOperator",
+   "replacement": "node.type === 'heading' || name === 'level'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 27,
+   "mutator": "EqualityOperator",
+   "replacement": "node.type !== 'heading'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 27,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 41,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 54,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 54,
+   "mutator": "EqualityOperator",
+   "replacement": "name !== 'level'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 63,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 75,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 84,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 98,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 54,
+   "col": 107,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 62,
+   "col": 5,
+   "mutator": "MethodExpression",
+   "replacement": "(node.marks ?? []).map(mark => mark.type)",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 62,
+   "col": 20,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 63,
+   "col": 12,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 68,
+   "col": 58,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/newTicket.ts",
+   "line": 85,
+   "col": 49,
+   "mutator": "LogicalOperator",
+   "replacement": "isLocalFileId(id) || pictures.has(id)",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/safeDoc.ts",
+   "line": 31,
+   "col": 55,
+   "mutator": "OptionalChaining",
+   "replacement": "attrs['start']",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/safeDoc.ts",
+   "line": 32,
+   "col": 46,
+   "mutator": "OptionalChaining",
+   "replacement": "attrs['checked']",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 80,
+   "col": 59,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 80,
+   "col": 74,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 80,
+   "col": 87,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 80,
+   "col": 102,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 86,
+   "col": 3,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 90,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 93,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 93,
+   "col": 47,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 93,
+   "col": 47,
+   "mutator": "EqualityOperator",
+   "replacement": "error.code !== 'storage_unconfigured'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 93,
+   "col": 62,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 93,
+   "col": 93,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 93,
+   "col": 101,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 120,
+   "col": 84,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 120,
+   "col": 84,
+   "mutator": "EqualityOperator",
+   "replacement": "memory.texts.size >= 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 120,
+   "col": 84,
+   "mutator": "EqualityOperator",
+   "replacement": "memory.texts.size <= 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 124,
+   "col": 50,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 124,
+   "col": 50,
+   "mutator": "LogicalOperator",
+   "replacement": "file.done || file.kind === 'attachment'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 124,
+   "col": 63,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 144,
+   "col": 58,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 144,
+   "col": 66,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 167,
+   "col": 57,
+   "mutator": "LogicalOperator",
+   "replacement": "storedId(id) && (keep.has(id) ? id : undefined)",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 177,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 178,
+   "col": 24,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 180,
+   "col": 24,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 192,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 193,
+   "col": 25,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 205,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 205,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 205,
+   "col": 59,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 209,
+   "col": 11,
+   "mutator": "AssignmentOperator",
+   "replacement": "why &&= noMoreFiles(error)",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 215,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 245,
+   "col": 23,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 13,
+   "mutator": "BooleanLiteral",
+   "replacement": "error instanceof ApiError && error.code === 'already_stored'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 15,
+   "mutator": "LogicalOperator",
+   "replacement": "error instanceof ApiError || error.code === 'already_stored'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 44,
+   "mutator": "EqualityOperator",
+   "replacement": "error.code !== 'already_stored'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 246,
+   "col": 44,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 251,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 21,
+   "mutator": "LogicalOperator",
+   "replacement": "problem.status >= 400 && problem.status < 500 && problem.code === 'desk_unconfigured'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 22,
+   "mutator": "EqualityOperator",
+   "replacement": "problem.status > 400",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 22,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 47,
+   "mutator": "EqualityOperator",
+   "replacement": "problem.status >= 500",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 47,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 47,
+   "mutator": "EqualityOperator",
+   "replacement": "problem.status <= 500",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 72,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 279,
+   "col": 89,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/tickets.ts",
+   "line": 27,
+   "col": 41,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/tickets.ts",
+   "line": 61,
+   "col": 87,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/tickets.ts",
+   "line": 61,
+   "col": 95,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/title.ts",
+   "line": 25,
+   "col": 7,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 53,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 57,
+   "col": 37,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 59,
+   "col": 41,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 59,
+   "col": 50,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "LogicalOperator",
+   "replacement": "(status === 401 || code === 'no_desk' || code === 'desk_not_found') && code === 'ticket_not_found'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "LogicalOperator",
+   "replacement": "status === 401 && code === 'no_desk'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "LogicalOperator",
+   "replacement": "(status === 401 || code === 'no_desk') && code === 'desk_not_found'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 7,
+   "mutator": "EqualityOperator",
+   "replacement": "status !== 401",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 25,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 25,
+   "mutator": "EqualityOperator",
+   "replacement": "code !== 'no_desk'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 34,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 47,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 47,
+   "mutator": "EqualityOperator",
+   "replacement": "code !== 'desk_not_found'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 56,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 76,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 76,
+   "mutator": "EqualityOperator",
+   "replacement": "code !== 'ticket_not_found'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 85,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 62,
+   "col": 105,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 63,
+   "col": 12,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 63,
+   "col": 20,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 98,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 162,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 162,
+   "col": 11,
+   "mutator": "LogicalOperator",
+   "replacement": "current || !current.progress",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/lib/download.ts",
+   "line": 21,
+   "col": 49,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/download.ts",
+   "line": 22,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/download.ts",
+   "line": 22,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/download.ts",
+   "line": 22,
+   "col": 7,
+   "mutator": "EqualityOperator",
+   "replacement": "webAddress(url) === null",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/download.ts",
+   "line": 22,
+   "col": 33,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 24,
+   "col": 50,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/editTicket.ts",
+   "line": 25,
+   "col": 40,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/leaveGuard.ts",
+   "line": 20,
+   "col": 31,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/localeContext.ts",
+   "line": 11,
+   "col": 31,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/newTicket.ts",
+   "line": 63,
+   "col": 40,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/safeDoc.ts",
+   "line": 66,
+   "col": 102,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 133,
+   "col": 55,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 133,
+   "col": 55,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 133,
+   "col": 55,
+   "mutator": "LogicalOperator",
+   "replacement": "file.done || file.kind === 'attachment'",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 133,
+   "col": 68,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 133,
+   "col": 68,
+   "mutator": "EqualityOperator",
+   "replacement": "file.kind !== 'attachment'",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 133,
+   "col": 82,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 155,
+   "col": 25,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 155,
+   "col": 33,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 180,
+   "col": 34,
+   "mutator": "BooleanLiteral",
+   "replacement": "present.has(file.id)",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 192,
+   "col": 27,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 192,
+   "col": 35,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 215,
+   "col": 27,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 215,
+   "col": 35,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 240,
+   "col": 29,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 240,
+   "col": 37,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 242,
+   "col": 29,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 242,
+   "col": 37,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 256,
+   "col": 27,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 256,
+   "col": 35,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 261,
+   "col": 71,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 261,
+   "col": 71,
+   "mutator": "EqualityOperator",
+   "replacement": "memory.texts.size >= 0",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/saveTicket.ts",
+   "line": 261,
+   "col": 71,
+   "mutator": "EqualityOperator",
+   "replacement": "memory.texts.size <= 0",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/session.ts",
+   "line": 53,
+   "col": 33,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 157,
+   "col": 42,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/lib/uploads.ts",
+   "line": 185,
+   "col": 31,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  }
+ ],
+ "accepted": [],
+ "scope_note": "desk-portal/src/lib only (types.ts and tests excluded); 8 source-scanning or out-of-package test files set aside for the run, so survivors they would kill are counted as survivors. Survivors are not triaged one by one: see qe-report.md."
+}

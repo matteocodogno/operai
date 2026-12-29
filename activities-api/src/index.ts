@@ -12,6 +12,7 @@ import { maintenanceGate } from "./lib/maintenance";
 import { handleProblemError, problem, validationHook } from "./lib/problem";
 import { setupOpenAPI } from "./openapi/registry";
 import { systemRouter } from "./system/system.routes";
+import { deskTicketsRouter } from "./system/deskTickets.routes";
 import { taskMeetingsRouter } from "./system/taskMeetings.routes";
 import { tasksRouter } from "./tasks/tasks.routes";
 import { filesRouter } from "./files/files.routes";
@@ -44,12 +45,15 @@ app.use("*", maintenanceGate());
 
 // A global cap on request bodies: an activity body is at most 10 000 characters, so 64 KiB
 // is generous. Refused as a 413 Problem before anything is parsed. Creating or editing an
-// activity may carry a task's description (≤ 128 KiB of JSON, ADR 20261113-task-description-files-in-activities-api-bucket), so those two writes
-// get a larger cap; nothing else does (a file's bytes never pass through here).
+// activity may carry a task's description (≤ 128 KiB of JSON, ADR 20261113-task-description-files-in-activities-api-bucket), so those writes, a
+// person's and the service desk's (specs/20261221-service-desk-portal R-B2), get a larger cap; nothing else does (a file's
+// bytes never pass through here).
 export const MAX_REQUEST_BODY_BYTES = 64 * 1024;
 export const MAX_ACTIVITY_WRITE_BYTES = 192 * 1024;
 const isActivityWrite = (method: string, path: string) =>
-  (method === "POST" && path === "/activities") || (method === "PATCH" && /^\/activities\/[^/]+$/.test(path));
+  (method === "POST" && path === "/activities") ||
+  (method === "PATCH" && /^\/activities\/[^/]+$/.test(path)) ||
+  ((method === "PUT" || method === "PATCH") && /^\/system\/v1\/desk-tickets\/[^/]+$/.test(path));
 const tooLarge = (c: Context) => problem({ status: 413, detail: "Request body is too large" }, c.req.path);
 const defaultLimit = bodyLimit({ maxSize: MAX_REQUEST_BODY_BYTES, onError: tooLarge });
 const activityWriteLimit = bodyLimit({ maxSize: MAX_ACTIVITY_WRITE_BYTES, onError: tooLarge });
@@ -62,6 +66,7 @@ app.route("/", healthRouter);
 app.route("/", activitiesRouter);
 app.route("/", tasksRouter);
 app.route("/", systemRouter);
+app.route("/", deskTicketsRouter);
 app.route("/", taskMeetingsRouter);
 app.route("/", filesRouter);
 

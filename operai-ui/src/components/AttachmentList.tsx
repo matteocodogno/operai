@@ -9,6 +9,10 @@ export type AttachmentItem = {
   sizeBytes: number
   /** Chosen but not uploaded yet (shown, not downloadable). */
   pending?: boolean
+  /** A few words about this file, shown after its size ("From a guest"). The app's copy. */
+  note?: string
+  /** False: no remove button on this file, whatever `onRemove` (it is someone else's). Absent = true. */
+  removable?: boolean
 }
 
 export type AttachmentListProps = {
@@ -57,9 +61,10 @@ const defaultFormatSize = (bytes: number): string => {
 
 /**
  * AttachmentList — the files of a record as a compact list: each name (a button that downloads it,
- * when the app can), its size, and a remove button for whoever may; an add button that opens the
- * file dialog (several files at once). The list is the app's state: this component never uploads,
- * downloads or deletes, it asks. Nothing is shown for an empty list without `onAdd`.
+ * when the app can), its size (and the item's `note`), and a remove button for whoever may, on every
+ * file not marked `removable: false`; an add button that opens the file dialog (several files at once).
+ * The list is the app's state: this component never uploads, downloads or deletes, it asks. Nothing is
+ * shown for an empty list without `onAdd`.
  */
 export function AttachmentList({
   items,
@@ -97,9 +102,10 @@ export function AttachmentList({
               )}
               <span className="attachment-list-meta">
                 {formatSize(item.sizeBytes)}
+                {item.note ? ` · ${item.note}` : ''}
                 {item.pending && copy.pending ? ` · ${copy.pending}` : ''}
               </span>
-              {onRemove && (
+              {onRemove && item.removable !== false && (
                 <Button
                   size="sm"
                   variant="ghost"

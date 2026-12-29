@@ -112,15 +112,27 @@ export function createServiceTokenProvider(options: ServiceTokenProviderOptions)
 }
 // shared-copy:end serviceToken
 
-/**
- * The provider wired from the environment, or `null` when the crm-api group is not
- * configured (env.ts): company lookups then answer "unavailable".
- */
-export const serviceTokens: ServiceTokenProvider | null =
-  env.CRM_INTERNAL_URL && env.SERVICE_CLIENT_ID && env.SERVICE_CLIENT_SECRET
+/** What decides whether there is a service credential to speak of (env.ts has checked that the halves come together). */
+export interface ServiceTokenSettings {
+  readonly AUTH_BASE_URL: string;
+  readonly CRM_INTERNAL_URL?: string | undefined;
+  readonly ACTIVITIES_INTERNAL_URL?: string | undefined;
+  readonly SERVICE_CLIENT_ID?: string | undefined;
+  readonly SERVICE_CLIENT_SECRET?: string | undefined;
+}
+
+export function serviceTokensFromEnv(settings: ServiceTokenSettings): ServiceTokenProvider | null {
+  return (settings.CRM_INTERNAL_URL || settings.ACTIVITIES_INTERNAL_URL) && settings.SERVICE_CLIENT_ID && settings.SERVICE_CLIENT_SECRET
     ? createServiceTokenProvider({
-        baseUrl: env.AUTH_BASE_URL,
-        clientId: env.SERVICE_CLIENT_ID,
-        clientSecret: env.SERVICE_CLIENT_SECRET,
+        baseUrl: settings.AUTH_BASE_URL,
+        clientId: settings.SERVICE_CLIENT_ID,
+        clientSecret: settings.SERVICE_CLIENT_SECRET,
       })
     : null;
+}
+
+/**
+ * The provider wired from the environment, or `null` when neither crm-api nor activities-api is configured (env.ts):
+ * company lookups and team reads then answer "unavailable", and the desk-ticket path "not configured".
+ */
+export const serviceTokens: ServiceTokenProvider | null = serviceTokensFromEnv(env);

@@ -99,12 +99,14 @@ client and never a secret.
 | `estimai.estimates.read` | estimai-api `GET /system/estimates/{id}/summary` | projects-api |
 | `projects.purchase-orders.read` (specs/20261103-projects-handoff; the retired contracts scope now refuses to start) | projects-api `GET /system/purchase-orders` | crm-api |
 | `meetings.hosts.read` (specs/20261112-time-tracking, ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route) | meetings-api `GET /system/meetings/hosts` — which host record (today a CRM deal) each meeting is linked to, `{id, host}` and nothing else; its `sub` allowlist is `system:hours-api` | the client `hours-api`, alone |
+| `teams:read` (specs/20261126-teams) | auth `GET /system/teams` | projects-api |
+| `desk-tickets.write` (specs/20261221-service-desk-portal) | activities-api `/system/v1/desk-tickets/*` — a desk's tickets and their files; its `sub` allowlist is `system:projects-api` | projects-api only |
 
-Locally, `projects-api` needs `crm.companies.read crm.deals.read crm.contacts.read
-estimai.estimates.read notifications.push`, `crm-api` needs `notifications.push emails.send
+Locally, `projects-api` needs its eight scopes, `crm.companies.read crm.deals.read crm.contacts.read
+estimai.estimates.read notifications.push teams:read emails.send desk-tickets.write`, `crm-api` needs `notifications.push emails.send
 projects.purchase-orders.read` and `hours-api` needs `meetings.hosts.read` alone (see `.env.example` and
-`tools/env-doctor`). In production the `hours-api` client is added to `SERVICE_CLIENTS` only **after** the
-auth that knows the scope is live: an unknown scope refuses to start (ADR 20261108-crm-pushes-deal-links-to-estimai).
+`tools/env-doctor`). In production the `hours-api` client, and `projects-api`'s `desk-tickets.write` with its
+`emails.send`, are added to `SERVICE_CLIENTS` only **after** the auth that knows the scope is live: an unknown scope refuses to start (ADR 20261108-crm-pushes-deal-links-to-estimai).
 
 ## Commands
 

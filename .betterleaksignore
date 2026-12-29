@@ -172,4 +172,17 @@ social-api/test-support/env.ts:generic-credential-uri:29
 social-api/src/lib/env.test.ts:generic-credential-uri:12
 social-api/.env.example:generic-credential-uri:15
 social-api/src/thumbnails/copy.test.ts:generic-credential-uri:46
-compose.yaml:generic-password:579
+compose.yaml:generic-password:588
+
+# specs/20261221-service-desk* (QE round 1, defect 3): the docs quote the local compose default test database URL
+# (postgres:postgres@localhost:5435/<service>_test, the same literal as compose.yaml) — a placeholder, not a secret;
+# the QE report quotes it once more. Path-scoped, so a rebase or squash does not invalidate the entries.
+specs/20261221-service-desk/tasks.md:generic-credential-uri:24
+specs/20261221-service-desk/qe-report.md:generic-credential-uri:76
+specs/20261221-service-desk-guest-erasure/plan.md:generic-credential-uri:133
+specs/20261221-service-desk-portal/plan.md:generic-credential-uri:501
+specs/20261221-service-desk-portal/plan.md:generic-credential-uri:502
+# Tests of refused addresses, with made-up credentials (`u:sentinel-pw`, `user:pw`): a database that is not a test one, and a privacy
+# notice address that carries a password.
+notify-api/src/test-support/testDatabase.test.ts:generic-credential-uri:11
+desk-portal/src/buildConfig.test.ts:generic-credential-uri:38

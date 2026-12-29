@@ -28,6 +28,8 @@ datasource db {
 //   task_blocker  task_blocker_not_self      a task never blocks itself
 //   activity_file  activity_file_size        1 byte to 20 MiB
 //                  activity_file_stored_pair  storedAt is set exactly when status is stored
+//                  activity_file_uploader   exactly one of uploadedByUserId and uploadedByGuestId (20261223120000)
+//   activity  activity_author_or_ticket      only a ticket may have no author (20261223120000)
 // Same-host blockers and cycles stay application checks (AC-4.3), as in crm-api.
 
 enum ActivityKind {
@@ -76,7 +78,8 @@ model Activity {
   /// <= 10000 characters (application check)
   body              String?
   occurredAt        DateTime
-  authorUserId      String
+  /// Null only on a ticket a guest or an application opened (specs/20261221-service-desk-portal; CHECK activity_author_or_ticket).
+  authorUserId      String?
   // Task-only fields (type = task), enforced by a CHECK.
   dueDate           DateTime?    @db.Date
   assigneeUserId    String?
@@ -105,6 +108,10 @@ model Activity {
   meetingCancelled  Boolean      @default(false)
   /// US-9: crm only (CHECK activity_details_visibility_crm_only); chosen and changed by the author.
   detailsVisibility DetailsVisibility @default(everyone)
+  /// specs/20261221-service-desk AC-6.6: the external mark of a ticket, the id of the desk guest who owns it (an opaque
+  /// string; the guest's identity lives only in projects-api). Projects tasks only (CHECK activity_ticket_shape), set at
+  /// creation and never changed (trigger activity_ticket_mark_immutable).
+  ticketGuestId     String?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
@@ -123,6 +130,7 @@ model Activity {
   @@index([dealId])
   @@index([assigneeUserId, completedAt])
   @@index([dueDate])
+  // The partial index activity_ticket_list ("hostId", "createdAt" DESC WHERE "ticketGuestId" IS NOT NULL) is in the migration.
   @@map("activity")
 }
 
@@ -236,7 +244,11 @@ model ActivityFile {
   sizeBytes        Int
   /// `activities/<activityId>/<id>`: fixed server-side.
   objectKey        String             @unique
-  uploadedByUserId String
+  /// Exactly one uploader (CHECK activity_file_uploader): a colleague, or the desk guest (opaque id) who uploaded it.
+  uploadedByUserId String?
+  uploadedByGuestId String?
+  /// True only on a file declared by the request that opened its ticket (R-B1); no user route writes it.
+  declaredAtCreate Boolean            @default(false)
   createdAt        DateTime           @default(now())
   storedAt         DateTime?
 

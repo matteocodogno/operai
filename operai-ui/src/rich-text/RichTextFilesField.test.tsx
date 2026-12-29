@@ -52,8 +52,18 @@ const copy = {
 
 const STORED: DeferredFile[] = [{ id: 'f-1', kind: 'attachment', name: 'offer.pdf', sizeBytes: 2048 }]
 
-function Harness({ onState, onDoc }: { onState: (files: DeferredFiles) => void; onDoc: (doc: RichTextDoc) => void }) {
-  const [stored] = useState(STORED)
+function Harness({
+  onState,
+  onDoc,
+  initial = STORED,
+  injectStyles,
+}: {
+  onState: (files: DeferredFiles) => void
+  onDoc: (doc: RichTextDoc) => void
+  initial?: DeferredFile[]
+  injectStyles?: boolean
+}) {
+  const [stored] = useState(initial)
   const files = useDeferredFiles(stored)
   onState(files)
   return (
@@ -69,6 +79,7 @@ function Harness({ onState, onDoc }: { onState: (files: DeferredFiles) => void; 
       check={(file) => (file.size > 10 ? `${file.name} is too large` : null)}
       copy={copy}
       testIdPrefix="d"
+      {...(injectStyles === undefined ? {} : { injectStyles })}
     />
   )
 }
@@ -133,5 +144,27 @@ describe('RichTextFilesView', () => {
 
     rerender(<RichTextFilesView doc={null} attachments={[]} resolveImageUrl={async () => ''} onDownload={onDownload} copy={viewCopy} testIdPrefix="v" />)
     expect(screen.queryByTestId('v-view')).toBeNull()
+  })
+})
+
+describe('RichTextFilesField — optional members', () => {
+  it('a stored file that is not removable has no remove button; a file chosen here keeps one', async () => {
+    const theirs: DeferredFile = { id: 'f-2', kind: 'attachment', name: 'theirs.pdf', sizeBytes: 10, removable: false }
+    render(<Harness initial={[...STORED, theirs]} onState={() => {}} onDoc={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Remove theirs.pdf' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove offer.pdf' })).toBeTruthy()
+
+    await userEvent.upload(screen.getByTestId('d-files-input'), new File(['pdf'], 'mine.pdf', { type: 'application/pdf' }))
+    expect(screen.getByRole('button', { name: 'Remove mine.pdf' })).toBeTruthy()
+  })
+
+  it('passes injectStyles to its editor', () => {
+    const tags = () => document.querySelectorAll('style')
+    tags().forEach((tag) => tag.remove())
+    render(<Harness injectStyles={false} onState={() => {}} onDoc={() => {}} />)
+    expect(tags()).toHaveLength(0)
+    cleanup()
+    render(<Harness onState={() => {}} onDoc={() => {}} />)
+    expect(document.querySelectorAll('style[data-tiptap-style]')).toHaveLength(1)
   })
 })

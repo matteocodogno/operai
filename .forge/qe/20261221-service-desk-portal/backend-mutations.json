@@ -1,0 +1,506 @@
+{
+ "revision": "a9d645ef (M1..), dab869b8 (T35-1..T35-9), fbadab51 (Q01..Q35)",
+ "method": "one hand mutation at a time, the file restored after each",
+ "mutants": [
+  {
+   "id": "M1",
+   "what": "erased guest session still accepted (AC-2.6)",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "equivalent",
+   "failingTests": 0,
+   "why": "an erased guest has no address by the database check desk_guest_erased_shape, so the erasedAt test is covered twice"
+  },
+  {
+   "id": "M2",
+   "what": "expired session accepted (AC-3.6)",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M3",
+   "what": "inactive desk still listed (AC-2.6)",
+   "file": "projects-api/src/desk/portal/desks.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M4",
+   "what": "guest may remove a staff file (AC-5.8)",
+   "file": "projects-api/src/desk/portal/tickets.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M5",
+   "what": "closed project shows ticket editable (AC-5.10)",
+   "file": "projects-api/src/desk/portal/tickets.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M6",
+   "what": "no limit on wrong code entries (AC-3.4)",
+   "file": "projects-api/src/desk/portal/signIn.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M7",
+   "what": "a used code works again (AC-3.5)",
+   "file": "projects-api/src/desk/portal/signIn.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M8",
+   "what": "sign-out keeps the session (AC-3.7)",
+   "file": "projects-api/src/desk/portal/portal.routes.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M9",
+   "what": "contacts offered to a reader (AC-2.10)",
+   "file": "projects-api/src/desk/desk.contacts.ts",
+   "result": "killed",
+   "failingTests": 5
+  },
+  {
+   "id": "M10",
+   "what": "edit accepted on a closed project (AC-5.10)",
+   "file": "projects-api/src/desk/portal/writes.routes.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M11",
+   "what": "internal tasks readable through the ticket routes (AC-4.4)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 4
+  },
+  {
+   "id": "M12",
+   "what": "another guest may edit (AC-5.7)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 1
+  },
+  {
+   "id": "M13",
+   "what": "a start between read and write is overwritten (AC-5.6)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 1
+  },
+  {
+   "id": "M14",
+   "what": "nobody is told of a guest's ticket (AC-5.4)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M15",
+   "what": "'not done' leaves out in-progress tickets (AC-4.2)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 1
+  },
+  {
+   "id": "M16",
+   "what": "sign-in code address kept by notify (AC-3.1)",
+   "file": "notify-api/src/system/emails.routes.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "T35-1",
+   "what": "a fourth write at once is let through (>= becomes >)",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 8,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-2",
+   "what": "a place is never given back",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 21,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-3",
+   "what": "giving back twice frees two places",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-4",
+   "what": "giving one back frees all of the guest",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-5",
+   "what": "places shared by all guests",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-6",
+   "what": "place not given back when the handler throws",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 7,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-7",
+   "what": "place given back before the write ends",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 6,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-8",
+   "what": "no Retry-After on the refusal",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-9",
+   "what": "the edit route takes the gate without the place",
+   "file": "projects-api/src/desk/portal/writes.routes.ts",
+   "result": "killed",
+   "failingTests": 6,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "Q01",
+   "what": "a sign-in code lives 100 minutes, not 10",
+   "file": "projects-api/src/desk/portal/signIn.ts",
+   "line": 20,
+   "result": "killed",
+   "failingTests": 77,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q02",
+   "what": "the per-guest code limit is never charged",
+   "file": "projects-api/src/desk/portal/signIn.ts",
+   "line": 74,
+   "result": "killed",
+   "failingTests": 3,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q03",
+   "what": "no response floor on sign-in answers",
+   "file": "projects-api/src/desk/portal/signIn.ts",
+   "line": 19,
+   "result": "killed",
+   "failingTests": 8,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q04",
+   "what": "a session lasts 48 hours, not 24",
+   "file": "projects-api/src/desk/portal/session.ts",
+   "line": 12,
+   "result": "killed",
+   "failingTests": 4,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q05",
+   "what": "the session cookie is readable by scripts",
+   "file": "projects-api/src/desk/portal/session.ts",
+   "line": 17,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q06",
+   "what": "a removed list entry still opens the desk",
+   "file": "projects-api/src/desk/portal/desks.ts",
+   "line": 21,
+   "result": "killed",
+   "failingTests": 16,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q07",
+   "what": "a cancelled project takes changes",
+   "file": "projects-api/src/desk/portal/desks.ts",
+   "line": 58,
+   "result": "killed",
+   "failingTests": 4,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q08",
+   "what": "the desk's own title is ignored",
+   "file": "projects-api/src/desk/portal/desks.ts",
+   "line": 57,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q09",
+   "what": "a ticket in progress is editable",
+   "file": "projects-api/src/desk/portal/tickets.ts",
+   "line": 107,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q10",
+   "what": "the owner name is taken from any desk",
+   "file": "projects-api/src/desk/portal/tickets.ts",
+   "line": 68,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q11",
+   "what": "a signed-in guest with no desk gets 200",
+   "file": "projects-api/src/desk/portal/portal.routes.ts",
+   "line": 150,
+   "result": "killed",
+   "failingTests": 4,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q12",
+   "what": "the source limit on code entry is not applied",
+   "file": "projects-api/src/desk/portal/portal.routes.ts",
+   "line": 84,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q13",
+   "what": "sign-out leaves the cookie",
+   "file": "projects-api/src/desk/portal/portal.routes.ts",
+   "line": 113,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q14",
+   "what": "files of a new ticket are not charged to the hourly limit",
+   "file": "projects-api/src/desk/portal/writes.routes.ts",
+   "line": 171,
+   "result": "killed",
+   "failingTests": 6,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q15",
+   "what": "11 files accepted with a new ticket",
+   "file": "projects-api/src/desk/portal/writes.routes.ts",
+   "line": 74,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q16",
+   "what": "an edit removes staff pictures dropped from the text",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "line": 365,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q17",
+   "what": "a replay by another guest is answered with the ticket",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "line": 249,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q18",
+   "what": "a replay reaches a ticket of another project",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "line": 248,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q19",
+   "what": "a replay offers upload links after the first hour",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "line": 259,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q20",
+   "what": "Done lists the tickets not done",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "line": 162,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q21",
+   "what": "tickets listed oldest first",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "line": 165,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q22",
+   "what": "an 21st file is accepted",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 133,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q23",
+   "what": "files still on their way do not count",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 131,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q24",
+   "what": "a guest confirms a staff file",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 162,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q25",
+   "what": "a later upload is confirmed after its hour",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 164,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q26",
+   "what": "a new link for a declared file after the hour",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 191,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q27",
+   "what": "a picture the text still shows is removed",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 203,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q28",
+   "what": "a file is removed from a ticket already started",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 199,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q29",
+   "what": "a pending file can be downloaded",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 224,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q30",
+   "what": "a picture is downloaded as attachment and an attachment inline",
+   "file": "activities-api/src/system/deskTickets.files.ts",
+   "line": 231,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q31",
+   "what": "the guest access email is kept with its address",
+   "file": "notify-api/src/system/emails.routes.ts",
+   "line": 87,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q32",
+   "what": "any caller may send a sign-in code",
+   "file": "notify-api/src/system/emails.routes.ts",
+   "line": 88,
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q33",
+   "what": "the sender name ignores the desk's title",
+   "file": "notify-api/src/system/emails.routes.ts",
+   "line": 285,
+   "result": "killed",
+   "failingTests": 4,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q34",
+   "what": "the desk name is not clipped or stripped",
+   "file": "notify-api/src/system/emailTemplates.ts",
+   "line": 568,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  },
+  {
+   "id": "Q35",
+   "what": "the sender name keeps an at sign",
+   "file": "notify-api/src/channels/senderName.ts",
+   "line": 27,
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "fbadab51"
+  }
+ ]
+}

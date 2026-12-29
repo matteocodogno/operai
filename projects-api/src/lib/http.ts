@@ -79,6 +79,10 @@ export function assertVersion(current: number, expected: number): void {
 export const isRecordNotFound = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2025";
 
+/** Prisma's unique-constraint violation: the row exists already, usually because a concurrent writer inserted it first. */
+export const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
+
 /** The 404 of a record a compare-and-set found gone: a detail, or a coded error of the record's own. */
 export type Gone = string | (() => ProblemError);
 

@@ -28,12 +28,12 @@ const props = (over: Partial<ConfirmDialogProps> = {}) => ({
 
 const confirmButton = () => screen.getByTestId('confirm-dialog-confirm')
 
-/** The declarations of the first rule whose selector is exactly `selector`, in tokens.css. */
+/** The declarations of the first rule whose selector is exactly `selector`, in tokens.core.css. */
 function rule(selector: string): string {
-  const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8')
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.core.css'), 'utf8')
   const escaped = selector.replace(/[.>[\]()*+?^$|\\]/g, '\\$&').replace(/ /g, '\\s+')
   const match = new RegExp(`(?:^|[},/\\s])${escaped}\\s*\\{([^}]*)\\}`, 'm').exec(css)
-  if (!match) throw new Error(`no rule for ${selector} in tokens.css`)
+  if (!match) throw new Error(`no rule for ${selector} in tokens.core.css`)
   return match[1].replace(/\s+/g, ' ').trim()
 }
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import "../test-support/testAuth";
 import {
   announce,
+  announceFrom,
   clip,
   createNotifier,
   FALLBACK_ACTOR,
@@ -322,5 +323,106 @@ describe("announce (fire-and-forget after the write, AC-6.4)", () => {
     const calls = stubIdentities("Ada");
     await announce(ctx("Bearer user-jwt"), spec);
     expect(calls).toHaveLength(0);
+  });
+});
+
+// specs/20261221-service-desk-portal T3: the actor of a sentence may be a label said in each language. A person's name is one
+// string in both, and every body it makes is pinned here in full, so the change cannot move a byte of it.
+describe("every notification body for a person, in both languages", () => {
+  const targets: Record<string, NotifyTarget> = { deal: crmDeal, company: crmCompany, project };
+  const context = {
+    deal: { en: "Deal: Grid analytics.", it: "Opportunità: Grid analytics." },
+    company: { en: "Company: Acme AG.", it: "Azienda: Acme AG." },
+    project: { en: "Project: Smart meter rollout.", it: "Progetto: Smart meter rollout." },
+  };
+  const cases = [
+    ["task_assigned", task, "Ada assigned you a task, due 31.12.2026.", "Ada ti ha assegnato un'attività, da completare entro 31.12.2026."],
+    ["task_assigned", { ...task, dueDate: null }, "Ada assigned you a task.", "Ada ti ha assegnato un'attività."],
+    ["activity_participant_added", task, "Ada added you to this task.", "Ada ti ha aggiunto a questa attività."],
+    ["task_unblocked", task, "Ada completed the last task this one was waiting on.", "Ada ha completato l'ultima attività da cui questa dipendeva."],
+  ] as const;
+
+  for (const [where, target] of Object.entries(targets)) {
+    it(`is unchanged on a ${where}`, () => {
+      const lines = context[where as keyof typeof context];
+      for (const [kind, activity, en, italian] of cases) {
+        const n = renderNotification(kind, { activity, target }, "Ada");
+        expect(n.body).toBe(`${en} ${lines.en}`);
+        expect(n.it.body).toBe(`${italian} ${lines.it}`);
+      }
+    });
+  }
+});
+
+describe("an actor that is a label, one per language (AC-5.4)", () => {
+  const desk = { en: "The service desk", it: "Il service desk" };
+  const spec = { kind: "task_assigned", activityId: "act-1", recipientIds: ["a"], activity: { ...task, dueDate: null }, target: project } as const;
+
+  afterEach(() => setNotifierForTests(null));
+
+  it("each body says it in its own language", () => {
+    const n = renderNotification("task_assigned", spec, desk);
+    expect(n.body).toBe("The service desk assigned you a task. Project: Smart meter rollout.");
+    expect(n.it.body).toBe("Il service desk ti ha assegnato un'attività. Progetto: Smart meter rollout.");
+    expect(n.title).toBe("New task: Call the client");
+  });
+
+  it("is clipped like a name, each language on its own", () => {
+    const n = renderNotification("task_assigned", spec, { en: "e".repeat(300), it: "i".repeat(300) });
+    expect(n.body.startsWith(`${"e".repeat(99)}… assigned you a task.`)).toBe(true);
+    expect(n.it.body.startsWith(`${"i".repeat(99)}… ti ha assegnato`)).toBe(true);
+  });
+
+  it("announceFrom hands the notifier the event with the label and no actor id, without asking auth", async () => {
+    const events: NotifyEvent[] = [];
+    setNotifierForTests({
+      async notify(e) {
+        events.push(e);
+      },
+    });
+    const realFetch = globalThis.fetch;
+    let asked = 0;
+    globalThis.fetch = (async () => {
+      asked++;
+      return Response.json({ users: [] });
+    }) as unknown as typeof fetch;
+    try {
+      announceFrom(desk, spec);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(asked).toBe(0);
+    expect(events).toEqual([{ ...spec, actorId: null, actorName: desk }]);
+  });
+
+  it("nobody is left out as the actor, and each recipient is pushed once with both languages", async () => {
+    const { calls, notifier } = harness();
+    await notifier.notify({ ...spec, actorId: null, actorName: desk, recipientIds: ["a", "a", null] });
+    expect(calls.map((c) => c.body["recipientId"])).toEqual(["a"]);
+    expect(calls[0]!.body).toMatchObject({
+      body: "The service desk assigned you a task. Project: Smart meter rollout.",
+      email: true,
+      it: { body: "Il service desk ti ha assegnato un'attività. Progetto: Smart meter rollout." },
+    });
+  });
+
+  it("announceFrom never throws, and tells nobody when there is no recipient or no notifier", async () => {
+    const events: NotifyEvent[] = [];
+    announceFrom(desk, spec); // no notifier wired
+    setNotifierForTests({
+      async notify(e) {
+        events.push(e);
+      },
+    });
+    announceFrom(desk, { ...spec, recipientIds: [null, undefined, ""] });
+    expect(events).toEqual([]);
+    setNotifierForTests({ notify: () => Promise.reject(new Error("boom")) });
+    announceFrom(desk, spec);
+    setNotifierForTests({
+      notify: () => {
+        throw new Error("sync boom");
+      },
+    });
+    await quiet(async () => announceFrom(desk, spec));
   });
 });

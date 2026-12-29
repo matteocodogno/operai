@@ -4,6 +4,7 @@
 **Status:** Accepted — amends ADR 20261006-user-directory-endpoint-capability-gated for one endpoint (its `{ id, name, email, entity }` directory, its gate and its "no role or any other attribute" rule for `GET /authz/users/directory` are unchanged; see Decision 3). Specs/20261103-projects-handoff, tasks.md § Architecture notes and § Security rules; the security design review is `specs/20261103-projects-handoff/security-review.md` (T18, PASS-WITH-CHANGES, every medium folded in before the code was written). Taken at rigor `mvp` without an architect — review before merge.
 **Deciders:** wellD
 **Project:** Operai
+**Amended 2026-12-23:** point 7 (the desk's contacts, and one copy of a chosen contact into a desk entry), by specs/20261221-service-desk-portal (plan § Architecture P15; ledger D41, D42, A26). See the dated amendment at the end of point 7.
 
 ---
 
@@ -134,6 +135,11 @@ option; the security check of the referent read was made a gate before any of it
      decision (D49, Q4) — an internal, admin-assigned audience within one controller. Narrowing
      email and phone to manage holders, the project manager and the ops-manager remains an option,
      not a requirement.
+   - ***Amended 2026-12-23 (desk contacts; specs/20261221-service-desk-portal, plan § Architecture P15 and § API contracts, ledger D41, D42, A26).*** Points 1 to 6 and the rest of point 7 stand, with these changes:
+     - **A third contact route.** projects-api gains `GET /projects/{id}/desk/contacts` (a list) and `GET /projects/{id}/desk/contacts/{contactId}` (one contact), reading the project's own company's contacts from crm-api `GET /system/contacts` (`crm.contacts.read`). The company is read from the project's row; the client never names one. The same rules as the two routes above apply: `Cache-Control: no-store`, nothing cached or stored, one identical 404 for an unknown, archived or other company's contact, and 503 `crm_unavailable` when the CRM cannot answer. The list carries a contact's name and job title only; the single read carries its name and address.
+     - **The gate of the new route is narrower than this point's audience.** It is `project:manage` for the project's entity, the capability of the people who pick a desk's guests. A reader without it gets no list and makes no CRM call. This point's audience (every `projects:access` holder) is not extended to the desk's contacts.
+     - **One allowed copy, and only one.** When a manager chooses a contact for a desk, its name and address are copied as typed values into that desk's guest entry (ledger D41). No link to the contact is kept, and no later read of the CRM is made for that entry. This is the only place a CRM contact's personal data is copied in projects-api. This point's "no copy and no cache … an erasure in the CRM takes effect at the next read" does **not** hold for that entry: a contact later changed, archived or erased in the CRM changes nothing on the desk (ledger A26). Erasure in both places is a manual step that A26 requires; the plan adds no automatic path. The owner must confirm this consequence for the CRM's erasure rule (specs/20261101-crm AC-2.4) before this is relied on.
+     - All other statements of point 7 stand: no referent or contact is copied into a purchase order or any other table, nothing is cached, and no contact data reaches a log, a notification or an error body.
 
 ## Failure shape
 

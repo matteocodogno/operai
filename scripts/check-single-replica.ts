@@ -28,7 +28,7 @@ export interface SingleReplica {
 export const SINGLE_REPLICA: readonly SingleReplica[] = [
   {
     service: "projects-api",
-    why: "its team-read limiters are per process (specs/20261126-teams D13, D15, R12): a second replica doubles TEAM_READ_SERVICE_LIMIT (2 400 / 10 min) past auth's `teams` allowance (3 000). First divide the figures in projects-api/src/lib/rateLimiter.ts by the replica count or move the windows to a shared store (ADR 20261126-teams-… escalation trigger)",
+    why: "its team-read limiters are per process (specs/20261126-teams D13, D15, R12): a second replica doubles TEAM_READ_SERVICE_LIMIT (2 400 / 10 min) past auth's `teams` allowance (3 000). Its limiters on the service desk are per process too (specs/20261221-service-desk-portal R-B6): the sign-in code limits, the verify limit, the add-guest limit, the guest-write limits (20 ticket creations and 60 files an hour) and the guests' places for a write (R-S1: 3 at the same time, which keep one guest from taking all of activities-api's database connections), each doubled by a second replica. First divide the figures in projects-api/src/lib/rateLimiter.ts by the replica count or move the windows to a shared store (ADR 20261126-teams-… escalation trigger)",
   },
   {
     service: "notify-api",

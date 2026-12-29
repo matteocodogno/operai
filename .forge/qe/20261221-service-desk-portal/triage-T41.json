@@ -1,0 +1,471 @@
+{
+  "task": "T41",
+  "revision": "f58069f553f0bd25aaa9bbc73baa87c05c022cef",
+  "score": {
+    "desk-portal/src/components/NewTicketForm.tsx": {
+      "before": 76.1,
+      "after": 92.0,
+      "alive_after": 26
+    },
+    "desk-portal/src/components/TicketFields.tsx": {
+      "before": 74.3,
+      "after": 93.5,
+      "alive_after": 7
+    },
+    "desk-portal/src/components/EditTicketForm.tsx": {
+      "before": 69.1,
+      "after": 97.2,
+      "alive_after": 7
+    },
+    "desk-portal/src/components/LeaveGuard.tsx": {
+      "before": 86.3,
+      "after": 90.2,
+      "alive_after": 5
+    },
+    "desk-portal/src/pages/NewTicketPage.tsx": {
+      "before": 42.9,
+      "after": 57.1,
+      "alive_after": 3
+    },
+    "total": {
+      "before": 73.9,
+      "after": 93.5,
+      "alive_before": 192,
+      "alive_after": 48
+    }
+  },
+  "survivors": [
+    {
+      "path": "desk-portal/src/components/EditTicketForm.tsx",
+      "line": 69,
+      "col": 24,
+      "mutator": "BooleanLiteral",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "The mount effect sets `alive.current` to true before anything reads it."
+    },
+    {
+      "path": "desk-portal/src/components/EditTicketForm.tsx",
+      "line": 75,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "A dependency list holding a constant runs the effect once, as the empty list does."
+    },
+    {
+      "path": "desk-portal/src/components/EditTicketForm.tsx",
+      "line": 78,
+      "col": 18,
+      "mutator": "StringLiteral",
+      "replacement": "``",
+      "class": "equivalent",
+      "why": "The screen before this one is the ticket's read view, `ticket:\u2026`, so an empty name still differs and the heading takes the focus."
+    },
+    {
+      "path": "desk-portal/src/components/EditTicketForm.tsx",
+      "line": 140,
+      "col": 13,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "Only a `blocked` result has a `code`, so the first operand adds nothing to the second."
+    },
+    {
+      "path": "desk-portal/src/components/EditTicketForm.tsx",
+      "line": 144,
+      "col": 11,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "Setting state on the unmounted form does nothing."
+    },
+    {
+      "path": "desk-portal/src/components/EditTicketForm.tsx",
+      "line": 149,
+      "col": 5,
+      "mutator": "OptionalChaining",
+      "replacement": "asking(anyway)",
+      "class": "equivalent",
+      "why": "The dialog that calls `answer` is drawn only while `asking` is set."
+    },
+    {
+      "path": "desk-portal/src/components/EditTicketForm.tsx",
+      "line": 160,
+      "col": 11,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "Setting state on the unmounted form does nothing."
+    },
+    {
+      "path": "desk-portal/src/components/LeaveGuard.tsx",
+      "line": 18,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "A dependency list of constants or of stable callbacks: the callback or value keeps the same identity either way."
+    },
+    {
+      "path": "desk-portal/src/components/LeaveGuard.tsx",
+      "line": 27,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "A dependency list of constants or of stable callbacks: the callback or value keeps the same identity either way."
+    },
+    {
+      "path": "desk-portal/src/components/LeaveGuard.tsx",
+      "line": 40,
+      "col": 5,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "A dependency list of constants or of stable callbacks: the callback or value keeps the same identity either way."
+    },
+    {
+      "path": "desk-portal/src/components/LeaveGuard.tsx",
+      "line": 48,
+      "col": 52,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[]",
+      "class": "equivalent",
+      "why": "A dependency list of constants or of stable callbacks: the callback or value keeps the same identity either way."
+    },
+    {
+      "path": "desk-portal/src/components/LeaveGuard.tsx",
+      "line": 63,
+      "col": 47,
+      "mutator": "OptionalChaining",
+      "replacement": "guard.discard()",
+      "class": "equivalent",
+      "why": "`useUnsavedWork`, the only caller of `hold`, always gives `discard`."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 23,
+      "col": 39,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The extra entry is a string with no `kind` and no `local`, so it is neither listed nor sent, and the stored count is passed as 0."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 24,
+      "col": 64,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "The rejection message is never read: the picture node shows its own \"not available\" text for any rejection."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 34,
+      "col": 7,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "Without this early return a non-ApiError has no status and no code and reaches the same \"unconfirmed\" outcome; an unknown kind draws that banner too."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 34,
+      "col": 44,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "Without this early return a non-ApiError has no status and no code and reaches the same \"unconfirmed\" outcome; an unknown kind draws that banner too."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 34,
+      "col": 52,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "Without this early return a non-ApiError has no status and no code and reaches the same \"unconfirmed\" outcome; an unknown kind draws that banner too."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 36,
+      "col": 25,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "masked",
+      "why": "On `no_desk` the session's `request` has already put the no-access state, so GuestLayout replaces the page and this form's outcome is never drawn."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 36,
+      "col": 34,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "masked",
+      "why": "On `no_desk` the session's `request` has already put the no-access state, so GuestLayout replaces the page and this form's outcome is never drawn."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 43,
+      "col": 10,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "Any outcome kind with no branch of its own falls to the last banner, which is the \"unconfirmed\" one."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 43,
+      "col": 18,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "Any outcome kind with no branch of its own falls to the last banner, which is the \"unconfirmed\" one."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 59,
+      "col": 17,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "The form is drawn only under GuestLayout for a signed-in guest, so the other arm is never taken."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 59,
+      "col": 69,
+      "mutator": "StringLiteral",
+      "replacement": "\"Stryker was here!\"",
+      "class": "equivalent",
+      "why": "The form is drawn only under GuestLayout for a signed-in guest, so the other arm is never taken."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 76,
+      "col": 24,
+      "mutator": "BooleanLiteral",
+      "replacement": "false",
+      "class": "equivalent",
+      "why": "The mount effect sets `alive.current` to true before anything reads it."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 82,
+      "col": 6,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "A dependency list holding a constant runs the effect once, as the empty list does."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 130,
+      "col": 13,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "It differs only once the form is unmounted, where setting state does nothing."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 130,
+      "col": 59,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "An outcome with another or no kind draws the same \"unconfirmed\" banner."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 130,
+      "col": 67,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "An outcome with another or no kind draws the same \"unconfirmed\" banner."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 141,
+      "col": 32,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The extra string in the links list matches no file id, so every file asks for its link as before."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 177,
+      "col": 11,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "class": "masked",
+      "why": "After the guest has left, the setters do nothing and `settleTaken` returns at its own `alive` check; only an unseen read may be added."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 190,
+      "col": 11,
+      "mutator": "ConditionalExpression",
+      "replacement": "true",
+      "class": "equivalent",
+      "why": "Setting state on the unmounted form does nothing."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 228,
+      "col": 15,
+      "mutator": "OptionalChaining",
+      "replacement": "outcome.kind",
+      "class": "equivalent",
+      "why": "This arm is reached only when `closed || outcome` holds and `closed` is false, so `outcome` is not null."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 232,
+      "col": 106,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "The extra string in the links list matches no file id, so every file asks for its link as before."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 239,
+      "col": 15,
+      "mutator": "OptionalChaining",
+      "replacement": "outcome.kind",
+      "class": "equivalent",
+      "why": "This arm is reached only when `closed || outcome` holds and `closed` is false, so `outcome` is not null."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 241,
+      "col": 15,
+      "mutator": "OptionalChaining",
+      "replacement": "outcome.kind",
+      "class": "equivalent",
+      "why": "This arm is reached only when `closed || outcome` holds and `closed` is false, so `outcome` is not null."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 243,
+      "col": 15,
+      "mutator": "OptionalChaining",
+      "replacement": "outcome.kind",
+      "class": "equivalent",
+      "why": "This arm is reached only when `closed || outcome` holds and `closed` is false, so `outcome` is not null."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 245,
+      "col": 15,
+      "mutator": "OptionalChaining",
+      "replacement": "outcome.kind",
+      "class": "equivalent",
+      "why": "This arm is reached only when `closed || outcome` holds and `closed` is false, so `outcome` is not null."
+    },
+    {
+      "path": "desk-portal/src/components/NewTicketForm.tsx",
+      "line": 265,
+      "col": 94,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The router carries the current `deskId` over when the params object leaves it out."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFields.tsx",
+      "line": 51,
+      "col": 15,
+      "mutator": "OptionalChaining",
+      "replacement": "submit.current.focus",
+      "class": "equivalent",
+      "why": "The send button is mounted whenever `busy` is true, so the ref is set."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFields.tsx",
+      "line": 62,
+      "col": 5,
+      "mutator": "OptionalChaining",
+      "replacement": "root.current?.querySelector<HTMLElement>(selector).focus",
+      "class": "equivalent",
+      "why": "The effect runs with the form mounted and each selector matches one of its fields."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFields.tsx",
+      "line": 62,
+      "col": 5,
+      "mutator": "OptionalChaining",
+      "replacement": "root.current.querySelector",
+      "class": "equivalent",
+      "why": "The effect runs with the form mounted and each selector matches one of its fields."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFields.tsx",
+      "line": 83,
+      "col": 9,
+      "mutator": "OptionalChaining",
+      "replacement": "root.current.querySelectorAll",
+      "class": "equivalent",
+      "why": "`root.current` is set whenever this runs: from a click inside it or from an effect after mount."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFields.tsx",
+      "line": 83,
+      "col": 106,
+      "mutator": "ArrayDeclaration",
+      "replacement": "[\"Stryker was here\"]",
+      "class": "equivalent",
+      "why": "`root.current` is set whenever this runs: from a click inside it or from an effect after mount."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFields.tsx",
+      "line": 93,
+      "col": 35,
+      "mutator": "OptionalChaining",
+      "replacement": "root.current.querySelector",
+      "class": "equivalent",
+      "why": "`root.current` is set whenever this runs: from a click inside it or from an effect after mount."
+    },
+    {
+      "path": "desk-portal/src/components/TicketFields.tsx",
+      "line": 94,
+      "col": 5,
+      "mutator": "OptionalChaining",
+      "replacement": "next.focus",
+      "class": "equivalent",
+      "why": "`next` always exists: the Attach files button is always drawn and is the fallback."
+    },
+    {
+      "path": "desk-portal/src/pages/NewTicketPage.tsx",
+      "line": 11,
+      "col": 32,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "`useParams` without `from` returns the current match, which holds the same `deskId`."
+    },
+    {
+      "path": "desk-portal/src/pages/NewTicketPage.tsx",
+      "line": 11,
+      "col": 40,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "class": "equivalent",
+      "why": "`useParams` without `from` returns the current match, which holds the same `deskId`."
+    },
+    {
+      "path": "desk-portal/src/pages/NewTicketPage.tsx",
+      "line": 26,
+      "col": 45,
+      "mutator": "ObjectLiteral",
+      "replacement": "{}",
+      "class": "equivalent",
+      "why": "The router carries the current `deskId` over when the params object leaves it out."
+    }
+  ]
+}

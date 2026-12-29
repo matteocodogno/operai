@@ -19,7 +19,7 @@
  *    light and the dark theme, and the focus ring 3:1. Since INC-23 every badge is the
  *    library's `StatusBadge`: what it paints is read from the RENDERED element (its
  *    `.badge-<tone>` class) and resolved through the real `.badge*` rules and colour
- *    values in @operai/ui's `tokens.css` (read-only here), then the WCAG 2.x
+ *    values in @operai/ui's `tokens.core.css` (read-only here), then the WCAG 2.x
  *    relative-luminance ratio is computed. Status is carried by label + icon + colour,
  *    never colour alone (asserted too).
  */
@@ -671,7 +671,7 @@ type Rgb = [number, number, number]
 
 const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8')
 // The suite's tokens live in @operai/ui since ADR 20261031-shared-ui-library-consumed-as-source (shell/src/styles/tokens.css only @imports them).
-const TOKENS_CSS = read('../../operai-ui/src/styles/tokens.css')
+const TOKENS_CSS = read('../../operai-ui/src/styles/tokens.core.css')
 const INDEX_CSS = read('./index.css')
 
 /** The declarations of the first rule whose selector line matches `selector`. */
@@ -744,7 +744,7 @@ const tokenName = (value: string | undefined, what: string): string => {
 const BADGE_BASE = declarationsOf(TOKENS_CSS, /^\s*\.badge\s*\{/m)
 
 /**
- * What a rendered badge paints, read off the real DOM and the real tokens.css (INC-23: the
+ * What a rendered badge paints, read off the real DOM and the real tokens.core.css (INC-23: the
  * library `Badge` paints through its `.badge` / `.badge-<tone>` classes, which set
  * `--badge-tone` (the tint) and `--badge-text` (the label)). Also asserts the non-colour
  * signal: an aria-hidden icon beside the label.

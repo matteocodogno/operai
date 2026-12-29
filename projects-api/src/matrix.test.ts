@@ -24,7 +24,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { setupTestAuth } from "./test-support/testAuth";
 import { teamReadPersonLimiter } from "./lib/rateLimiter";
-import { PERSONAS, app, call, crm, db, makeDeal, makeTeam, resetWorld, seedDealProject, teamsAuth, type PersonaName } from "./test-support/world";
+import { PERSONAS, app, call, crm, db, makeContact, makeDeal, makeTeam, resetWorld, seedDealProject, teamsAuth, type PersonaName } from "./test-support/world";
 
 beforeEach(async () => {
   await resetWorld();
@@ -270,6 +270,78 @@ const SPECS: Record<string, RouteSpec> = {
     ok: 204,
     prepare: async (entity) => ({ method: "DELETE", path: `/projects/${(await withTerms(entity)).id}/terms`, ifMatch: 1 }),
   },
+  // A project's service desk (specs/20261221-service-desk T6, AC-1.3): read by every holder of access, activated by `project:manage`
+  // for the PROJECT's entity.
+  "GET /projects/:id/desk": {
+    need: "access",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      return { method: "GET", path: `/projects/${id}/desk` };
+    },
+  },
+  "POST /projects/:id/desk": {
+    need: "manage",
+    ok: 201,
+    prepare: async (entity) => ({
+      method: "POST",
+      path: `/projects/${await withProject(entity)}/desk`,
+      body: { defaultAssigneeId: "user-pm-ch" },
+    }),
+  },
+  // T7: deactivate, reactivate or reassign a desk: `project:manage` for the PROJECT's entity, `If-Match` required.
+  "PATCH /projects/:id/desk": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      return { method: "PATCH", path: `/projects/${id}/desk`, body: { active: false }, ifMatch: 1 };
+    },
+  },
+  // T8: the desk's list. `project:manage` for the PROJECT's entity; an add needs an active desk and an address outside wellD's domains.
+  "POST /projects/:id/desk/guests": {
+    need: "manage",
+    ok: 201,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      return { method: "POST", path: `/projects/${id}/desk/guests`, body: { email: "guest@client.test", name: "A guest" } };
+    },
+  },
+  "DELETE /projects/:id/desk/guests/:guestId": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      const desk = await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      const guest = await db.deskGuest.create({ data: { email: "listed@client.test" } });
+      await db.serviceDeskEntry.create({ data: { deskId: desk.id, guestId: guest.id, addedById: "user-pm-ch" } });
+      return { method: "DELETE", path: `/projects/${id}/desk/guests/${guest.id}` };
+    },
+  },
+  // The client's CRM contacts for the add form (specs/20261221-service-desk-portal T10): the gates of an add, so `project:manage`
+  // for the PROJECT's entity, the company read from its row.
+  "GET /projects/:id/desk/contacts": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      return { method: "GET", path: `/projects/${id}/desk/contacts` };
+    },
+  },
+  "GET /projects/:id/desk/contacts/:contactId": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      crm.contacts = [makeContact({ id: "matrix-contact" })];
+      return { method: "GET", path: `/projects/${id}/desk/contacts/matrix-contact` };
+    },
+  },
   "PUT /projects/:id/purchase-order/bexio-order": {
     need: "bexio",
     ok: 200,
@@ -353,10 +425,36 @@ const PUBLIC = new Set(["GET /health", "GET /openapi.json", "GET /docs"]);
  */
 const SYSTEM = new Set(["GET /system/purchase-orders"]);
 
+/**
+ * The guests' routes (specs/20261221-service-desk-portal): no Operai token opens one, so the persona matrix below does not
+ * apply. Their own gate lives in src/desk/portal/*.test.ts; what is asserted here is the list itself, and that no user,
+ * whatever they hold, passes it. `POST /test/desk-session` is deliberately in no list: the test environment has
+ * `ENABLE_TEST_AUTH` off, so the app must not serve it.
+ */
+const PORTAL = new Set([
+  "DELETE /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId",
+  "PATCH /portal/v1/desks/:deskId/tickets/:ticketId",
+  "POST /portal/v1/desks/:deskId/tickets",
+  "POST /portal/v1/desks/:deskId/tickets/:ticketId/files",
+  "POST /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/confirm",
+  "POST /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/upload",
+  "GET /portal/v1/desks/:deskId/tickets",
+  "GET /portal/v1/desks/:deskId/tickets/:ticketId",
+  "GET /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/url",
+  "GET /portal/v1/me",
+  "GET /portal/v1/title",
+  "POST /portal/v1/sign-in/code",
+  "POST /portal/v1/sign-in/verify",
+  "POST /portal/v1/sign-out",
+]);
+
+/** The one guests' route that asks for no session: the default title, the same to everyone (US-10, AC-10.9). */
+const PORTAL_OPEN = new Set(["GET /portal/v1/title"]);
+
 const routes = [
   ...new Set(app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`)),
 ]
-  .filter((key) => !PUBLIC.has(key) && !SYSTEM.has(key))
+  .filter((key) => !PUBLIC.has(key) && !SYSTEM.has(key) && !PORTAL.has(key))
   .sort();
 
 const concrete = (path: string) => path.replace(/:[a-zA-Z]+/g, "some-id");
@@ -437,6 +535,9 @@ async function snapshot(): Promise<string> {
     await db.purchaseOrder.findMany({ orderBy: { id: "asc" } }),
     await db.projectMember.findMany({ orderBy: [{ projectId: "asc" }, { userId: "asc" }] }),
     await db.attachedTeam.findMany({ orderBy: [{ projectId: "asc" }, { teamId: "asc" }] }),
+    await db.serviceDesk.findMany({ orderBy: { id: "asc" } }),
+    await db.serviceDeskEntry.findMany({ orderBy: [{ deskId: "asc" }, { guestId: "asc" }] }),
+    await db.deskGuest.findMany({ orderBy: { id: "asc" } }),
   ]);
 }
 
@@ -770,5 +871,28 @@ describe("authorization matrix: auth outage", () => {
 
   it("serves again once auth is back", async () => {
     expect((await call("GET", "/scope", { as: "admin" })).status).toBe(200);
+  });
+});
+
+describe("authorization matrix: the guests' routes", () => {
+  const served = () => app.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} ${r.path}`);
+
+  it("serves exactly the portal routes listed, and no test route", () => {
+    expect([...new Set(served().filter((key) => key.split(" ")[1]!.startsWith("/portal/")))].sort()).toEqual([...PORTAL].sort());
+    expect(served().filter((key) => key.split(" ")[1]!.startsWith("/test/"))).toEqual([]);
+  });
+
+  it("`/title` answers the default to anyone, with no token at all", async () => {
+    for (const key of PORTAL_OPEN) {
+      const res = await call("GET", split(key)[1], { as: null });
+      expect({ key, status: res.status, body: res.json }).toEqual({ key, status: 200, body: { title: "Service desk WellD" } });
+    }
+  });
+
+  it.each(PERSONA_NAMES)("%s: an Operai token is not a guest session", async (persona) => {
+    for (const key of [...PORTAL].filter((route) => route.startsWith("GET ") && !PORTAL_OPEN.has(route))) {
+      const res = await call("GET", concrete(split(key)[1]), { as: persona });
+      expect({ key, status: res.status, code: res.json.code }).toEqual({ key, status: 401, code: "sign_in_required" });
+    }
   });
 });

@@ -315,7 +315,7 @@ describe('Tabs and TabNav wrap (opt-in)', () => {
   })
 
   it('the stylesheet wraps the list and never scrolls it sideways', () => {
-    const css = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8')
+    const css = readFileSync(join(process.cwd(), 'src/styles/tokens.core.css'), 'utf8')
     const rule = (selector: string) => {
       const start = css.indexOf(`${selector} {`)
       expect(start, `${selector} rule`).toBeGreaterThan(-1)

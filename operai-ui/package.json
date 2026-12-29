@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/styles/tokens.css",
+    "./tokens.core.css": "./src/styles/tokens.core.css",
     "./rich-text": "./src/richText.ts",
     "./board": "./src/board.ts"
   },

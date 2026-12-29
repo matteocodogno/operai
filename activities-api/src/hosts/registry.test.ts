@@ -67,8 +67,8 @@ describe("host registry", () => {
       expect(projects.assignees).toBe("host_list");
       expect(projects.accessAppId).toBe("projects");
     });
-    it("has no related entities", () => {
-      expect(projects.relatedTypes).toEqual([]);
+    it("asks the host for related guests only (a guest of the project's desk, never a contact or a deal)", () => {
+      expect([...projects.relatedTypes]).toEqual(["guest"]);
     });
     it("points a notice at the project page", () => {
       expect(projects.links.task("p1")).toBe("/projects/p1");

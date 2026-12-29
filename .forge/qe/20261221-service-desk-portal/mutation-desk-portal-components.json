@@ -1,0 +1,4275 @@
+{
+ "summary": {
+  "mutants": 2188,
+  "detected": 1681,
+  "survived": 467,
+  "no_coverage": 36,
+  "excluded": 4,
+  "compiler_generated": 0,
+  "score": 77.0,
+  "covered_score": 78.3,
+  "files": {
+   "desk-portal/src/components/DeskMenu.tsx": {
+    "detected": 11,
+    "survived": 6,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 64.7
+   },
+   "desk-portal/src/components/DeskShell.tsx": {
+    "detected": 19,
+    "survived": 2,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 90.5
+   },
+   "desk-portal/src/components/EditTicketForm.tsx": {
+    "detected": 170,
+    "survived": 69,
+    "no_coverage": 7,
+    "other": 0,
+    "generated": 0,
+    "score": 69.1
+   },
+   "desk-portal/src/components/LeaveGuard.tsx": {
+    "detected": 44,
+    "survived": 6,
+    "no_coverage": 1,
+    "other": 1,
+    "generated": 0,
+    "score": 86.3
+   },
+   "desk-portal/src/components/LocaleProvider.tsx": {
+    "detected": 12,
+    "survived": 1,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 92.3
+   },
+   "desk-portal/src/components/NewTicketForm.tsx": {
+    "detected": 248,
+    "survived": 72,
+    "no_coverage": 6,
+    "other": 0,
+    "generated": 0,
+    "score": 76.1
+   },
+   "desk-portal/src/components/PortalFrame.tsx": {
+    "detected": 81,
+    "survived": 8,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 91.0
+   },
+   "desk-portal/src/components/RetryLoad.tsx": {
+    "detected": 1,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/components/SavedNotice.tsx": {
+    "detected": 17,
+    "survived": 1,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 94.4
+   },
+   "desk-portal/src/components/Screen.tsx": {
+    "detected": 1,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/components/SessionProvider.tsx": {
+    "detected": 188,
+    "survived": 59,
+    "no_coverage": 5,
+    "other": 0,
+    "generated": 0,
+    "score": 74.6
+   },
+   "desk-portal/src/components/SignInAgain.tsx": {
+    "detected": 28,
+    "survived": 10,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 73.7
+   },
+   "desk-portal/src/components/SignInSteps.tsx": {
+    "detected": 298,
+    "survived": 84,
+    "no_coverage": 12,
+    "other": 1,
+    "generated": 0,
+    "score": 75.6
+   },
+   "desk-portal/src/components/StartingView.tsx": {
+    "detected": 1,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/components/TicketDescription.tsx": {
+    "detected": 13,
+    "survived": 4,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 76.5
+   },
+   "desk-portal/src/components/TicketFields.tsx": {
+    "detected": 78,
+    "survived": 26,
+    "no_coverage": 1,
+    "other": 2,
+    "generated": 0,
+    "score": 74.3
+   },
+   "desk-portal/src/components/TicketFiles.tsx": {
+    "detected": 38,
+    "survived": 7,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 84.4
+   },
+   "desk-portal/src/components/TicketList.tsx": {
+    "detected": 86,
+    "survived": 14,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 86.0
+   },
+   "desk-portal/src/components/TicketState.tsx": {
+    "detected": 5,
+    "survived": 0,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 100.0
+   },
+   "desk-portal/src/components/UploadStatus.tsx": {
+    "detected": 73,
+    "survived": 17,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 81.1
+   },
+   "desk-portal/src/components/UploadsProvider.tsx": {
+    "detected": 2,
+    "survived": 14,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 12.5
+   },
+   "desk-portal/src/components/views.tsx": {
+    "detected": 8,
+    "survived": 4,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 66.7
+   },
+   "desk-portal/src/pages/DeskPage.tsx": {
+    "detected": 23,
+    "survived": 12,
+    "no_coverage": 1,
+    "other": 0,
+    "generated": 0,
+    "score": 63.9
+   },
+   "desk-portal/src/pages/GuestLayout.tsx": {
+    "detected": 44,
+    "survived": 7,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 86.3
+   },
+   "desk-portal/src/pages/HomePage.tsx": {
+    "detected": 17,
+    "survived": 4,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 81.0
+   },
+   "desk-portal/src/pages/NewTicketPage.tsx": {
+    "detected": 3,
+    "survived": 4,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 42.9
+   },
+   "desk-portal/src/pages/NoAccessPage.tsx": {
+    "detected": 2,
+    "survived": 2,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 50.0
+   },
+   "desk-portal/src/pages/SignInPage.tsx": {
+    "detected": 36,
+    "survived": 6,
+    "no_coverage": 0,
+    "other": 0,
+    "generated": 0,
+    "score": 85.7
+   },
+   "desk-portal/src/pages/TicketPage.tsx": {
+    "detected": 134,
+    "survived": 28,
+    "no_coverage": 3,
+    "other": 0,
+    "generated": 0,
+    "score": 81.2
+   }
+  },
+  "scope": "files"
+ },
+ "undetected": [
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 31,
+   "col": 27,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 31,
+   "col": 51,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 34,
+   "col": 43,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 34,
+   "col": 43,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 34,
+   "col": 43,
+   "mutator": "EqualityOperator",
+   "replacement": "desk.id !== currentId",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/DeskMenu.tsx",
+   "line": 34,
+   "col": 79,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/DeskShell.tsx",
+   "line": 45,
+   "col": 53,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/DeskShell.tsx",
+   "line": 45,
+   "col": 64,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 69,
+   "col": 24,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 75,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 78,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 82,
+   "col": 6,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 82,
+   "col": 22,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 82,
+   "col": 22,
+   "mutator": "EqualityOperator",
+   "replacement": "canonical(doc) === start.base.text",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 83,
+   "col": 5,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 84,
+   "col": 5,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 97,
+   "col": 23,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 99,
+   "col": 12,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 99,
+   "col": 12,
+   "mutator": "ArithmeticOperator",
+   "replacement": "added.size + removed.size + titles.size - texts.size",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 99,
+   "col": 12,
+   "mutator": "ArithmeticOperator",
+   "replacement": "added.size + removed.size - titles.size",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 99,
+   "col": 12,
+   "mutator": "ArithmeticOperator",
+   "replacement": "added.size - removed.size",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 105,
+   "col": 13,
+   "mutator": "LogicalOperator",
+   "replacement": "running.current && wrote()",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 105,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 109,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 111,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 112,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 113,
+   "col": 10,
+   "mutator": "MethodExpression",
+   "replacement": "title",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 114,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 117,
+   "col": 18,
+   "mutator": "MethodExpression",
+   "replacement": "files.files",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 117,
+   "col": 37,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 117,
+   "col": 47,
+   "mutator": "BooleanLiteral",
+   "replacement": "file.local",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 118,
+   "col": 9,
+   "mutator": "EqualityOperator",
+   "replacement": "kept + wantedFiles(form).length >= MAX_STORED_FILES",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 118,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 118,
+   "col": 9,
+   "mutator": "ArithmeticOperator",
+   "replacement": "kept - wantedFiles(form).length",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 133,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 137,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 137,
+   "col": 16,
+   "mutator": "LogicalOperator",
+   "replacement": "result.kind !== 'kept' || result.kind !== 'gone'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 137,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 137,
+   "col": 32,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 137,
+   "col": 42,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 137,
+   "col": 58,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 13,
+   "mutator": "LogicalOperator",
+   "replacement": "result.kind === 'blocked' || result.code === 'project_not_open'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 13,
+   "mutator": "EqualityOperator",
+   "replacement": "result.kind !== 'blocked'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 29,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 42,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 42,
+   "mutator": "EqualityOperator",
+   "replacement": "result.code !== 'project_not_open'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 140,
+   "col": 58,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 144,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 149,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "asking(anyway)",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 154,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 160,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 171,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 171,
+   "col": 39,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 187,
+   "col": 17,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 187,
+   "col": 17,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 187,
+   "col": 17,
+   "mutator": "EqualityOperator",
+   "replacement": "fieldProblem !== 'title'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 187,
+   "col": 34,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 190,
+   "col": 16,
+   "mutator": "LogicalOperator",
+   "replacement": "doc && start.doc",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 193,
+   "col": 29,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 193,
+   "col": 43,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 193,
+   "col": 43,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 193,
+   "col": 43,
+   "mutator": "EqualityOperator",
+   "replacement": "current !== 'title'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 193,
+   "col": 55,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 196,
+   "col": 19,
+   "mutator": "MethodExpression",
+   "replacement": "files.files",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 216,
+   "col": 80,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 223,
+   "col": 18,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 223,
+   "col": 18,
+   "mutator": "EqualityOperator",
+   "replacement": "outcome.removed.length >= 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 224,
+   "col": 87,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 226,
+   "col": 18,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 226,
+   "col": 18,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 226,
+   "col": 18,
+   "mutator": "LogicalOperator",
+   "replacement": "outcome.added.length > 0 || <p className=\"wrap-anywhere\">{t.alreadyAdded(outcome.added.join(', '))}</p>",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 226,
+   "col": 18,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 226,
+   "col": 18,
+   "mutator": "EqualityOperator",
+   "replacement": "outcome.added.length >= 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 226,
+   "col": 18,
+   "mutator": "EqualityOperator",
+   "replacement": "outcome.added.length <= 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/LeaveGuard.tsx",
+   "line": 35,
+   "col": 30,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/LeaveGuard.tsx",
+   "line": 36,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/LeaveGuard.tsx",
+   "line": 36,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/LeaveGuard.tsx",
+   "line": 36,
+   "col": 15,
+   "mutator": "EqualityOperator",
+   "replacement": "guards.current.size !== 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/LeaveGuard.tsx",
+   "line": 36,
+   "col": 49,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/LeaveGuard.tsx",
+   "line": 63,
+   "col": 47,
+   "mutator": "OptionalChaining",
+   "replacement": "guard.discard()",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/LocaleProvider.tsx",
+   "line": 16,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 34,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 36,
+   "col": 25,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 36,
+   "col": 34,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 36,
+   "col": 47,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 36,
+   "col": 56,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 40,
+   "col": 41,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 40,
+   "col": 50,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 41,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 41,
+   "col": 16,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 41,
+   "col": 43,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 41,
+   "col": 51,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 43,
+   "col": 10,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 43,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 48,
+   "col": 3,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 48,
+   "col": 3,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 48,
+   "col": 3,
+   "mutator": "LogicalOperator",
+   "replacement": "error instanceof ApiError || error.code !== 'id_taken'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 49,
+   "col": 3,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 49,
+   "col": 3,
+   "mutator": "EqualityOperator",
+   "replacement": "error.code === 'id_taken'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 49,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 50,
+   "col": 4,
+   "mutator": "LogicalOperator",
+   "replacement": "error.status >= 400 && error.status < 500 && ['storage_unavailable', 'storage_unconfigured', 'desk_unconfigured'].includes(error.code)",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 50,
+   "col": 5,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 50,
+   "col": 5,
+   "mutator": "EqualityOperator",
+   "replacement": "error.status > 400",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 50,
+   "col": 28,
+   "mutator": "EqualityOperator",
+   "replacement": "error.status <= 500",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 50,
+   "col": 28,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 50,
+   "col": 28,
+   "mutator": "EqualityOperator",
+   "replacement": "error.status >= 500",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 51,
+   "col": 5,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 51,
+   "col": 6,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 51,
+   "col": 29,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 51,
+   "col": 53,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 59,
+   "col": 17,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 76,
+   "col": 24,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 77,
+   "col": 19,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 79,
+   "col": 18,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 80,
+   "col": 23,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 82,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 84,
+   "col": 58,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 88,
+   "col": 18,
+   "mutator": "LogicalOperator",
+   "replacement": "!desk.acceptsTickets && outcome?.kind === 'closed'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 88,
+   "col": 42,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 88,
+   "col": 60,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 130,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 130,
+   "col": 39,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 130,
+   "col": 39,
+   "mutator": "LogicalOperator",
+   "replacement": "outcomeOf(error) || {\n  kind: 'unconfirmed'\n}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 130,
+   "col": 59,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 130,
+   "col": 67,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 134,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 141,
+   "col": 32,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 148,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 150,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 151,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 157,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 174,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 176,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 177,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 186,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 186,
+   "col": 57,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 190,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 206,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 206,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 206,
+   "col": 15,
+   "mutator": "EqualityOperator",
+   "replacement": "fieldProblem !== 'title'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 206,
+   "col": 32,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 212,
+   "col": 27,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 212,
+   "col": 41,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 212,
+   "col": 41,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 212,
+   "col": 41,
+   "mutator": "EqualityOperator",
+   "replacement": "current !== 'title'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 212,
+   "col": 53,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 228,
+   "col": 15,
+   "mutator": "OptionalChaining",
+   "replacement": "outcome.kind",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 232,
+   "col": 106,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 239,
+   "col": 15,
+   "mutator": "OptionalChaining",
+   "replacement": "outcome.kind",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 241,
+   "col": 15,
+   "mutator": "OptionalChaining",
+   "replacement": "outcome.kind",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 243,
+   "col": 15,
+   "mutator": "OptionalChaining",
+   "replacement": "outcome.kind",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 245,
+   "col": 15,
+   "mutator": "OptionalChaining",
+   "replacement": "outcome.kind",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 265,
+   "col": 94,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 43,
+   "col": 82,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 45,
+   "col": 35,
+   "mutator": "LogicalOperator",
+   "replacement": "defaultTitle && BUILT_IN_TITLE",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 48,
+   "col": 25,
+   "mutator": "OptionalChaining",
+   "replacement": "(router.matches.at(-1)?.params as {\n  deskId?: string;\n} | undefined).deskId",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 55,
+   "col": 74,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 58,
+   "col": 41,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 58,
+   "col": 47,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 71,
+   "col": 13,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/PortalFrame.tsx",
+   "line": 72,
+   "col": 13,
+   "mutator": "OptionalChaining",
+   "replacement": "main.current.focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SavedNotice.tsx",
+   "line": 12,
+   "col": 63,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 12,
+   "col": 3,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 12,
+   "col": 3,
+   "mutator": "LogicalOperator",
+   "replacement": "error instanceof ApiError || error.status === status",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 12,
+   "col": 32,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 23,
+   "col": 38,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 24,
+   "col": 71,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 35,
+   "col": 24,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 39,
+   "col": 28,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 40,
+   "col": 68,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 44,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 51,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 51,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 51,
+   "col": 9,
+   "mutator": "EqualityOperator",
+   "replacement": "next.status === 'signed_in'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 51,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 51,
+   "col": 52,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 52,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 59,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 59,
+   "col": 34,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 61,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 61,
+   "col": 34,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 68,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 72,
+   "col": 69,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 72,
+   "col": 69,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 72,
+   "col": 69,
+   "mutator": "EqualityOperator",
+   "replacement": "before.status !== 'no_desk'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 72,
+   "col": 87,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 74,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 77,
+   "col": 22,
+   "mutator": "UpdateOperator",
+   "replacement": "--reads.current",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 81,
+   "col": 46,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 83,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 83,
+   "col": 60,
+   "mutator": "AssignmentOperator",
+   "replacement": "generation.current -= 1",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 85,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 88,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 92,
+   "col": 40,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 92,
+   "col": 51,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 96,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 99,
+   "col": 9,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 99,
+   "col": 19,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 101,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 104,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 105,
+   "col": 30,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 111,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 111,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 111,
+   "col": 42,
+   "mutator": "EqualityOperator",
+   "replacement": "error.status > 200",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 111,
+   "col": 65,
+   "mutator": "EqualityOperator",
+   "replacement": "error.status <= 300",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 113,
+   "col": 16,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 118,
+   "col": 5,
+   "mutator": "AssignmentOperator",
+   "replacement": "reads.current -= 1",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 119,
+   "col": 5,
+   "mutator": "AssignmentOperator",
+   "replacement": "generation.current -= 1",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 121,
+   "col": 12,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 122,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 130,
+   "col": 45,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 132,
+   "col": 13,
+   "mutator": "AssignmentOperator",
+   "replacement": "reads.current -= 1",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 135,
+   "col": 13,
+   "mutator": "AssignmentOperator",
+   "replacement": "reads.current -= 1",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 144,
+   "col": 5,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 154,
+   "col": 13,
+   "mutator": "LogicalOperator",
+   "replacement": "holds.current === 0 || now.status === 'signed_in'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 154,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 154,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 154,
+   "col": 36,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 159,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 163,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 174,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 15,
+   "col": 10,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "!sender.current && active instanceof HTMLElement || active !== document.body",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "!sender.current || active instanceof HTMLElement",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 28,
+   "col": 61,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 32,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 35,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 35,
+   "col": 17,
+   "mutator": "OptionalChaining",
+   "replacement": "sender.current.focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInAgain.tsx",
+   "line": 62,
+   "col": 26,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 55,
+   "col": 38,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 57,
+   "col": 36,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 58,
+   "col": 52,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 59,
+   "col": 56,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 61,
+   "col": 46,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 71,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "field.focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 72,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 72,
+   "col": 23,
+   "mutator": "OptionalChaining",
+   "replacement": "field.select",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 75,
+   "col": 22,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 75,
+   "col": 22,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 75,
+   "col": 22,
+   "mutator": "EqualityOperator",
+   "replacement": "step !== 'email'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 75,
+   "col": 31,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 79,
+   "col": 18,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 80,
+   "col": 21,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 85,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 89,
+   "col": 23,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 95,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 96,
+   "col": 19,
+   "mutator": "MethodExpression",
+   "replacement": "email",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 97,
+   "col": 30,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 97,
+   "col": 30,
+   "mutator": "EqualityOperator",
+   "replacement": "value.length < 254",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 114,
+   "col": 22,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 124,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 125,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 125,
+   "col": 11,
+   "mutator": "EqualityOperator",
+   "replacement": "error.status > 200",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 125,
+   "col": 34,
+   "mutator": "EqualityOperator",
+   "replacement": "error.status <= 300",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 133,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "verifying && error.status === 401 || error.code === 'sign_in_failed'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 133,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 133,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "verifying || error.status === 401",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 133,
+   "col": 22,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 133,
+   "col": 46,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 135,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 139,
+   "col": 16,
+   "mutator": "LogicalOperator",
+   "replacement": "error.status === 503 || error.code === 'desk_unconfigured'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 139,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 139,
+   "col": 40,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 141,
+   "col": 16,
+   "mutator": "LogicalOperator",
+   "replacement": "error.code === 'validation_failed' || error.field === 'email'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 141,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 141,
+   "col": 54,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 143,
+   "col": 16,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 143,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 16,
+   "mutator": "LogicalOperator",
+   "replacement": "error.code === 'validation_failed' || error.field === 'code'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 16,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 16,
+   "mutator": "EqualityOperator",
+   "replacement": "error.code !== 'validation_failed'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 31,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 158,
+   "col": 7,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 166,
+   "col": 16,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 166,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 174,
+   "col": 14,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 181,
+   "col": 7,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 183,
+   "col": 16,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 183,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 186,
+   "col": 14,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 187,
+   "col": 7,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 194,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 201,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 202,
+   "col": 8,
+   "mutator": "LogicalOperator",
+   "replacement": "step === 'code' || asked",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 202,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 202,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 213,
+   "col": 82,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 227,
+   "col": 27,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 230,
+   "col": 37,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 233,
+   "col": 33,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 251,
+   "col": 33,
+   "mutator": "MethodExpression",
+   "replacement": "[asked ? sentenceId : null, control['aria-describedby']]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 256,
+   "col": 27,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 259,
+   "col": 25,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 262,
+   "col": 35,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 278,
+   "col": 76,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 281,
+   "col": 45,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 287,
+   "col": 76,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 287,
+   "col": 76,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 287,
+   "col": 76,
+   "mutator": "EqualityOperator",
+   "replacement": "busy !== 'verify'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 287,
+   "col": 85,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 288,
+   "col": 14,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 288,
+   "col": 23,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 290,
+   "col": 41,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 290,
+   "col": 50,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 290,
+   "col": 68,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 290,
+   "col": 77,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 291,
+   "col": 14,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 291,
+   "col": 23,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 294,
+   "col": 47,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 294,
+   "col": 82,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 304,
+   "col": 88,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 310,
+   "col": 27,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketDescription.tsx",
+   "line": 28,
+   "col": 12,
+   "mutator": "MethodExpression",
+   "replacement": "files.every(file => file.id === fileId && file.kind === 'image')",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketDescription.tsx",
+   "line": 28,
+   "col": 33,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketDescription.tsx",
+   "line": 28,
+   "col": 95,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketDescription.tsx",
+   "line": 31,
+   "col": 5,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 51,
+   "col": 15,
+   "mutator": "OptionalChaining",
+   "replacement": "submit.current.focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 59,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 59,
+   "col": 11,
+   "mutator": "LogicalOperator",
+   "replacement": "focus.on === 'files' && focus.on === 'too_many_files'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 59,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 59,
+   "col": 24,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 59,
+   "col": 35,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 59,
+   "col": 48,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 62,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "root.current?.querySelector<HTMLElement>(selector).focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 62,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "root.current.querySelector",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 82,
+   "col": 25,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 83,
+   "col": 9,
+   "mutator": "LogicalOperator",
+   "replacement": "root.current?.querySelectorAll<HTMLElement>(`[data-testid^=\"${testIdPrefix}-files-remove-\"]`) && []",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 83,
+   "col": 9,
+   "mutator": "OptionalChaining",
+   "replacement": "root.current.querySelectorAll",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 85,
+   "col": 46,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 86,
+   "col": 36,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 87,
+   "col": 9,
+   "mutator": "EqualityOperator",
+   "replacement": "at > 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 87,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 89,
+   "col": 3,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 89,
+   "col": 19,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 91,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 93,
+   "col": 18,
+   "mutator": "LogicalOperator",
+   "replacement": "buttons()[at] && root.current?.querySelector<HTMLElement>(`[data-testid=\"${testIdPrefix}-files-add\"]`)",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 93,
+   "col": 35,
+   "mutator": "OptionalChaining",
+   "replacement": "root.current.querySelector",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 94,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "next.focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 106,
+   "col": 15,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 106,
+   "col": 27,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 113,
+   "col": 46,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 139,
+   "col": 19,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFiles.tsx",
+   "line": 28,
+   "col": 23,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFiles.tsx",
+   "line": 34,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFiles.tsx",
+   "line": 37,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFiles.tsx",
+   "line": 43,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFiles.tsx",
+   "line": 45,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFiles.tsx",
+   "line": 59,
+   "col": 24,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFiles.tsx",
+   "line": 59,
+   "col": 36,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 27,
+   "col": 91,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 28,
+   "col": 5,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 66,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 67,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "list.current?.querySelectorAll('a')[focusRow.current].focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 67,
+   "col": 5,
+   "mutator": "OptionalChaining",
+   "replacement": "list.current.querySelectorAll",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 72,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 73,
+   "col": 13,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 73,
+   "col": 24,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 78,
+   "col": 39,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 78,
+   "col": 39,
+   "mutator": "EqualityOperator",
+   "replacement": "added.length >= 0",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 82,
+   "col": 15,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 107,
+   "col": 23,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 107,
+   "col": 45,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/TicketList.tsx",
+   "line": 141,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 25,
+   "col": 23,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 26,
+   "col": 19,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 27,
+   "col": 20,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 28,
+   "col": 18,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 29,
+   "col": 22,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 30,
+   "col": 28,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 31,
+   "col": 13,
+   "mutator": "BooleanLiteral",
+   "replacement": "here.current",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 31,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 31,
+   "col": 13,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 31,
+   "col": 28,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 34,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 52,
+   "col": 65,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 52,
+   "col": 83,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 56,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 58,
+   "col": 51,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 58,
+   "col": 65,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadStatus.tsx",
+   "line": 96,
+   "col": 12,
+   "mutator": "LogicalOperator",
+   "replacement": "why || <p>{why}</p>",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 21,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 21,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 21,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 21,
+   "mutator": "LogicalOperator",
+   "replacement": "state.status === 'signed_out' && state.status === 'no_desk'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 21,
+   "mutator": "EqualityOperator",
+   "replacement": "state.status !== 'signed_out'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 38,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 54,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 54,
+   "mutator": "EqualityOperator",
+   "replacement": "state.status !== 'no_desk'",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 10,
+   "col": 71,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 11,
+   "col": 19,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 12,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 12,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 12,
+   "col": 20,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/UploadsProvider.tsx",
+   "line": 13,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 23,
+   "col": 9,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 33,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 42,
+   "col": 51,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/views.tsx",
+   "line": 42,
+   "col": 62,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 16,
+   "col": 32,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 16,
+   "col": 40,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 17,
+   "col": 39,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 17,
+   "col": 47,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 20,
+   "col": 17,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 36,
+   "col": 27,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 37,
+   "col": 46,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 37,
+   "col": 57,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 37,
+   "col": 79,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 48,
+   "col": 23,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 49,
+   "col": 23,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 57,
+   "col": 23,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 14,
+   "col": 35,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 14,
+   "col": 45,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 15,
+   "col": 18,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 24,
+   "col": 71,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 33,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 33,
+   "col": 8,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/GuestLayout.tsx",
+   "line": 33,
+   "col": 20,
+   "mutator": "BooleanLiteral",
+   "replacement": "stale",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/HomePage.tsx",
+   "line": 11,
+   "col": 17,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/HomePage.tsx",
+   "line": 14,
+   "col": 86,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/HomePage.tsx",
+   "line": 15,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/HomePage.tsx",
+   "line": 18,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/NewTicketPage.tsx",
+   "line": 11,
+   "col": 32,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/NewTicketPage.tsx",
+   "line": 11,
+   "col": 40,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/NewTicketPage.tsx",
+   "line": 14,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/NewTicketPage.tsx",
+   "line": 26,
+   "col": 45,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/NoAccessPage.tsx",
+   "line": 10,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/NoAccessPage.tsx",
+   "line": 11,
+   "col": 3,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 15,
+   "col": 30,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 15,
+   "col": 38,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 22,
+   "col": 21,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 22,
+   "col": 101,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 27,
+   "col": 7,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/SignInPage.tsx",
+   "line": 34,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 35,
+   "col": 42,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 35,
+   "col": 50,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 42,
+   "col": 24,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 55,
+   "col": 91,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 56,
+   "col": 5,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 62,
+   "col": 26,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 77,
+   "col": 5,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 84,
+   "col": 7,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 88,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 90,
+   "col": 23,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 91,
+   "col": 19,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 93,
+   "col": 18,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 94,
+   "col": 22,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 96,
+   "col": 6,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 101,
+   "col": 9,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 101,
+   "col": 15,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 128,
+   "col": 26,
+   "mutator": "OptionalChaining",
+   "replacement": "heading.current.focus",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 130,
+   "col": 55,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 161,
+   "col": 18,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 170,
+   "col": 21,
+   "mutator": "ArrowFunction",
+   "replacement": "() => undefined",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 170,
+   "col": 37,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 195,
+   "col": 31,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 195,
+   "col": 39,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 196,
+   "col": 18,
+   "mutator": "StringLiteral",
+   "replacement": "``",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 205,
+   "col": 19,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 207,
+   "col": 38,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 207,
+   "col": 49,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 269,
+   "col": 17,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "Survived"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 114,
+   "col": 57,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 118,
+   "col": 77,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 158,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 158,
+   "col": 11,
+   "mutator": "ConditionalExpression",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 158,
+   "col": 26,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 187,
+   "col": 43,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/EditTicketForm.tsx",
+   "line": 227,
+   "col": 83,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/LeaveGuard.tsx",
+   "line": 22,
+   "col": 22,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 24,
+   "col": 64,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 34,
+   "col": 44,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 34,
+   "col": 52,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 59,
+   "col": 69,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 157,
+   "col": 57,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/NewTicketForm.tsx",
+   "line": 206,
+   "col": 41,
+   "mutator": "CallExpression",
+   "replacement": ";",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 59,
+   "col": 45,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 60,
+   "col": 11,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 60,
+   "col": 21,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 60,
+   "col": 43,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SessionProvider.tsx",
+   "line": 104,
+   "col": 40,
+   "mutator": "BooleanLiteral",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 89,
+   "col": 35,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 89,
+   "col": 35,
+   "mutator": "EqualityOperator",
+   "replacement": "next !== 'code'",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 89,
+   "col": 44,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 89,
+   "col": 53,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 125,
+   "col": 61,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 54,
+   "mutator": "ConditionalExpression",
+   "replacement": "true",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 54,
+   "mutator": "EqualityOperator",
+   "replacement": "error.field !== 'code'",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 70,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 144,
+   "col": 78,
+   "mutator": "BlockStatement",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 145,
+   "col": 25,
+   "mutator": "BooleanLiteral",
+   "replacement": "false",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 146,
+   "col": 16,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/SignInSteps.tsx",
+   "line": 146,
+   "col": 25,
+   "mutator": "StringLiteral",
+   "replacement": "\"\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/components/TicketFields.tsx",
+   "line": 83,
+   "col": 106,
+   "mutator": "ArrayDeclaration",
+   "replacement": "[\"Stryker was here\"]",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/pages/DeskPage.tsx",
+   "line": 20,
+   "col": 69,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 62,
+   "col": 78,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 206,
+   "col": 27,
+   "mutator": "ObjectLiteral",
+   "replacement": "{}",
+   "status": "NoCoverage"
+  },
+  {
+   "path": "desk-portal/src/pages/TicketPage.tsx",
+   "line": 227,
+   "col": 69,
+   "mutator": "StringLiteral",
+   "replacement": "\"Stryker was here!\"",
+   "status": "NoCoverage"
+  }
+ ],
+ "revision": "dab869b8",
+ "note": "src/components and src/pages, all new in this feature. Run in place with 8 source-scanning test files set aside, before this pass added UploadsProvider.test.tsx (3 cases; both mutants of its two lines checked by hand now fail). Survivors not accepted as equivalent and not triaged one by one."
+}

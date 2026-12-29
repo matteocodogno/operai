@@ -1,7 +1,7 @@
 /**
  * The design tokens' NAMES and roles, for code that needs them as data
  * (Storybook's foundations pages, a chart picking series colours). The VALUES
- * live only in styles/tokens.css — read them at runtime with
+ * live only in styles/tokens.core.css — read them at runtime with
  * `getComputedStyle(document.documentElement).getPropertyValue(name)`, never
  * copy a hex value into TypeScript.
  */
